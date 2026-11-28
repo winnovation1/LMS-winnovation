@@ -48,6 +48,7 @@ export function HomePage() {
 
   const allCourseCards = (coursesData ?? []).map((c, i) => ({
     id: c.id + '-' + i,
+    courseId: c.id,
     title: c.name,
     status:
       c.status === 'in_progress'
@@ -271,8 +272,10 @@ export function HomePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {filteredCourses.map((course) => (
-              <div
+              <Link
                 key={course.id}
+                to={`/student/courses/${course.courseId}`}
+
                 className="course-card rounded-2xl border border-slate-200/80 bg-white/90 overflow-hidden flex flex-col justify-between shadow-2xs group"
               >
                 {/* 2D Abstract Graphic Header */}
@@ -349,7 +352,7 @@ export function HomePage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
