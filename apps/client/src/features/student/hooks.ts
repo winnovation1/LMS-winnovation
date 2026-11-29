@@ -27,7 +27,16 @@ import {
   MOCK_UPCOMING_EVENTS,
   MOCK_WEEKLY_PROGRESS,
 } from './mockData';
-import type { CourseStatus, CourseSummary, MentorSession, ProblemStatement, Sprint, StudentStats } from './types';
+import type {
+  CourseStatus,
+  CourseSummary,
+  MentorSession,
+  ProblemStatement,
+  Sprint,
+  StudentStats,
+  EventItem,
+  EventStatus,
+} from './types';
 
 // Each hook below is a thin useQuery wrapper around static mock data — Phase
 // 3+ backend (Citadel, sessions, events) doesn't exist yet. Swapping to the
@@ -36,7 +45,10 @@ import type { CourseStatus, CourseSummary, MentorSession, ProblemStatement, Spri
 // is the one hook already swapped over, by Phase 2.
 
 export function useStudentStats() {
-return useQuery({ queryKey: ['student', 'stats'], queryFn: () => apiRequest<StudentStats>('/api/student-stats/me') });
+  return useQuery({
+    queryKey: ['student', 'stats'],
+    queryFn: () => apiRequest<StudentStats>('/api/student-stats/me'),
+  });
 }
 
 const ENROLLMENTS_KEY = ['student', 'enrollments'];
@@ -378,7 +390,9 @@ export function useProblemStatements() {
     queryKey: PROBLEM_STATEMENTS_KEY,
     queryFn: async () => {
       try {
-        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>('/api/problem-statements');
+        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>(
+          '/api/problem-statements'
+        );
         return (r.problemStatements ?? []).map(toProblemStatement);
       } catch (err) {
         console.warn('Could not fetch problem statements, fallback to empty list:', err);
@@ -481,9 +495,30 @@ export function useCreateBooking() {
     },
   });
 }
+function eventToEventItem(e: EventDto): EventItem {
+  const start = new Date(e.scheduledAt);
+  return {
+    id: e.id,
+    title: e.title,
+    dayLabel: String(start.getDate()).padStart(2, '0'),
+    monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
+    timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    location: e.venue ?? 'TBA',
+    status: start.getTime() > Date.now() ? 'upcoming' : 'completed',
+    description: e.description ?? 'No description available.',
+    whatToExpect: e.agenda,
+    participants: `${e.registeredCount} Participants`,
+  };
+}
 
 export function useEvents() {
-  return useQuery({ queryKey: ['student', 'events'], queryFn: () => Promise.resolve(MOCK_EVENTS) });
+  return useQuery({
+    queryKey: ['student', 'events'],
+    queryFn: async () => {
+      const r = await apiRequest<{ events: EventDto[] }>('/api/events');
+      return (r.events ?? []).map(eventToEventItem);
+    },
+  });
 }
 
 type CalendarEntryItem = {
