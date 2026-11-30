@@ -6,7 +6,6 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs } from '../../components/ui/Tabs';
 import { Button } from '../../components/ui/Button';
-import { PageLoading } from '../../components/ui/PageLoading';
 
 type TabValue = 'all' | EventStatus;
 
@@ -46,7 +45,15 @@ export function EventsPage() {
     events.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1] ?? events[0];
 
   if (isLoading) {
-    return <PageLoading />;
+    return (
+      <div>
+        <div className="mb-6 h-7 w-40 animate-pulse rounded bg-slate-200" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="h-96 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-96 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+      </div>
+    );
   }
 
   const isRegistered = selected ? (registered[selected.id] ?? false) : false;
