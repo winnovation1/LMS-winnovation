@@ -25,7 +25,6 @@ import {
   useStudentUpcomingEvents,
   useCalendarEntries,
 } from '../../features/student/hooks';
-import { PageLoading } from '../../components/ui/PageLoading';
 
 export function HomePage() {
   const { user } = useAuth();
@@ -41,7 +40,22 @@ export function HomePage() {
   const [eventTab, setEventTab] = useState<'upcoming' | 'registered'>('upcoming');
 
   if (statsLoading || coursesLoading || eventsLoading || mentorLoading || featuredLoading) {
-    return <PageLoading />;
+    return (
+      <div className="p-6">
+        <div className="mb-6 h-8 w-72 animate-pulse rounded bg-slate-200" />
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+      </div>
+    );
   }
 
   const firstName = user?.email.split('@')[0] ?? 'student1';
