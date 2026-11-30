@@ -150,6 +150,7 @@ export interface EventItem {
   description: string;
   whatToExpect: string[];
   participants: string;
+  type?: string;
 }
 
 export type CalendarCategory = 'course' | 'mentorship' | 'workshop' | 'event' | 'personal';

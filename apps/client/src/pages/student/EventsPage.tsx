@@ -29,6 +29,7 @@ export function EventsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [registered, setRegistered] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
   const events = data ?? [];
 
   const filtered = useMemo(() => {
@@ -36,9 +37,10 @@ export function EventsPage() {
     return events.filter((event) => {
       const matchesTab = tab === 'all' || event.status === tab;
       const matchesQuery = q === '' || event.title.toLowerCase().includes(q);
-      return matchesTab && matchesQuery;
+      const matchesType = typeFilter === 'all' || event.type === typeFilter;
+      return matchesTab && matchesQuery && matchesType;
     });
-  }, [events, tab, query]);
+  }, [events, tab, query, typeFilter]);
 
   const selected =
     events.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1] ?? events[0];
@@ -67,6 +69,17 @@ export function EventsPage() {
               placeholder="Search events..."
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
             />
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            >
+              <option value="all">All types</option>
+              <option value="hackathon">Hackathon</option>
+              <option value="seminar">Seminar</option>
+              <option value="workshop">Workshop</option>
+              <option value="other">Other</option>
+            </select>
           </div>
           <div className="flex flex-col divide-y divide-slate-100 p-4">
             {filtered.map((event) => {

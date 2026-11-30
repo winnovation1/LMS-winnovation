@@ -500,6 +500,7 @@ function eventToEventItem(e: EventDto): EventItem {
   return {
     id: e.id,
     title: e.title,
+    type: e.type,
     dayLabel: String(start.getDate()).padStart(2, '0'),
     monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
     timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
