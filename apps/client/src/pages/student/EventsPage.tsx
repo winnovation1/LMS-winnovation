@@ -41,8 +41,7 @@ export function EventsPage() {
     });
   }, [events, tab, query, typeFilter]);
 
-  const selected =
-    events.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1] ?? events[0];
+  const selected = filtered.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1];
 
   if (isLoading) {
     return (
