@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Role } from '@forge-loom/shared-types';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -8,7 +9,7 @@ import { ROLE_HOME_PATH } from './auth/roleHome';
 import { AppShell } from './layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
-import { HomePage } from './pages/student/HomePage';
+
 import { CoursesPage } from './pages/student/CoursesPage';
 import { CatalogPage } from './pages/student/CatalogPage';
 import { CourseDetailPage } from './pages/student/CourseDetailPage';
@@ -40,7 +41,7 @@ import { DashboardPage as MemberDashboardPage } from './pages/member/DashboardPa
 import { DashboardPage as AdminDashboardPage } from './pages/admin/DashboardPage';
 import { CourseListPage } from './pages/course-admin/CourseListPage';
 import { CourseEditorPage } from './pages/course-admin/CourseEditorPage';
-
+const HomePage = lazy(() => import('./pages/student/HomePage').then((m) => ({ default: m.HomePage })));
 function RootRedirect() {
   const { status, user } = useAuth();
 
@@ -79,84 +80,86 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/verify/:token" element={<VerifyCertificatePage />} />
+        <Suspense fallback="Loading...">
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/verify/:token" element={<VerifyCertificatePage />} />
 
-          <Route element={<RequireAuth />}>
-            <Route element={<AppShell />}>
-              {roleSection(
-                Role.Student,
-                <>
-                  <Route index element={<HomePage />} />
-                  <Route path="courses" element={<CoursesPage />} />
-                  <Route path="courses/:id" element={<CourseDetailPage />} />
-                  <Route path="catalog" element={<CatalogPage />} />
-                  <Route path="calendar" element={<CalendarPage />} />
-                  <Route path="tracker" element={<TrackerPage />} />
-                  <Route path="citadel" element={<CitadelHubPage />} />
-                  <Route path="citadel/sprints" element={<SprintCyclesPage />} />
-                  <Route path="citadel/problem-statement" element={<ProblemStatementPage />} />
-                  <Route path="citadel/progress-report" element={<ProgressReportPage />} />
-                  <Route path="citadel/feedback" element={<FeedbackPage />} />
-                  <Route path="mentor" element={<MentorSessionsPage />} />
-                  <Route path="certifications" element={<CertificationsPage />} />
-                  <Route path="events" element={<EventsPage />} />
-                </>
-              )}
+            <Route element={<RequireAuth />}>
+              <Route element={<AppShell />}>
+                {roleSection(
+                  Role.Student,
+                  <>
+                    <Route index element={<HomePage />} />
+                    <Route path="courses" element={<CoursesPage />} />
+                    <Route path="courses/:id" element={<CourseDetailPage />} />
+                    <Route path="catalog" element={<CatalogPage />} />
+                    <Route path="calendar" element={<CalendarPage />} />
+                    <Route path="tracker" element={<TrackerPage />} />
+                    <Route path="citadel" element={<CitadelHubPage />} />
+                    <Route path="citadel/sprints" element={<SprintCyclesPage />} />
+                    <Route path="citadel/problem-statement" element={<ProblemStatementPage />} />
+                    <Route path="citadel/progress-report" element={<ProgressReportPage />} />
+                    <Route path="citadel/feedback" element={<FeedbackPage />} />
+                    <Route path="mentor" element={<MentorSessionsPage />} />
+                    <Route path="certifications" element={<CertificationsPage />} />
+                    <Route path="events" element={<EventsPage />} />
+                  </>
+                )}
 
-              {roleSection(
-                Role.Mentor,
-                <>
-                  <Route index element={<MentorDashboardPage />} />
-                  <Route path="students" element={<MentorStudentsPage />} />
-                  <Route path="teams" element={<MentorTeamsPage />} />
-                  <Route path="sessions" element={<MentorSessionsRolePage />} />
-                </>
-              )}
+                {roleSection(
+                  Role.Mentor,
+                  <>
+                    <Route index element={<MentorDashboardPage />} />
+                    <Route path="students" element={<MentorStudentsPage />} />
+                    <Route path="teams" element={<MentorTeamsPage />} />
+                    <Route path="sessions" element={<MentorSessionsRolePage />} />
+                  </>
+                )}
 
-              {roleSection(
-                Role.Trainer,
-                <>
-                  <Route index element={<TrainerDashboardPage />} />
-                  <Route path="courses/:id" element={<TrainerCourseSessionsPage />} />
-                </>
-              )}
-              {roleSection(Role.Speaker, <Route index element={<SpeakerDashboardPage />} />)}
+                {roleSection(
+                  Role.Trainer,
+                  <>
+                    <Route index element={<TrainerDashboardPage />} />
+                    <Route path="courses/:id" element={<TrainerCourseSessionsPage />} />
+                  </>
+                )}
+                {roleSection(Role.Speaker, <Route index element={<SpeakerDashboardPage />} />)}
 
-              {roleSection(
-                Role.Hr,
-                <>
-                  <Route index element={<HrDashboardPage />} />
-                  <Route path="talent-pool" element={<TalentPoolPage />} />
-                </>
-              )}
+                {roleSection(
+                  Role.Hr,
+                  <>
+                    <Route index element={<HrDashboardPage />} />
+                    <Route path="talent-pool" element={<TalentPoolPage />} />
+                  </>
+                )}
 
-              {roleSection(Role.Sponsor, <Route index element={<SponsorDashboardPage />} />)}
-              {roleSection(Role.CollegeAdmin, <Route index element={<CollegeDashboardPage />} />)}
-              {roleSection(
-                Role.CommunityLeader,
-                <Route index element={<CommunityDashboardPage />} />
-              )}
-              {roleSection(Role.MediaPartner, <Route index element={<MediaDashboardPage />} />)}
-              {roleSection(Role.Member, <Route index element={<MemberDashboardPage />} />)}
-              {roleSection(Role.ForgeAdmin, <Route index element={<AdminDashboardPage />} />)}
+                {roleSection(Role.Sponsor, <Route index element={<SponsorDashboardPage />} />)}
+                {roleSection(Role.CollegeAdmin, <Route index element={<CollegeDashboardPage />} />)}
+                {roleSection(
+                  Role.CommunityLeader,
+                  <Route index element={<CommunityDashboardPage />} />
+                )}
+                {roleSection(Role.MediaPartner, <Route index element={<MediaDashboardPage />} />)}
+                {roleSection(Role.Member, <Route index element={<MemberDashboardPage />} />)}
+                {roleSection(Role.ForgeAdmin, <Route index element={<AdminDashboardPage />} />)}
 
-              {roleSection(
-                Role.CourseAdmin,
-                <>
-                  <Route index element={<CourseListPage />} />
-                  <Route path="courses/new" element={<CourseEditorPage />} />
-                  <Route path="courses/:id/edit" element={<CourseEditorPage />} />
-                </>
-              )}
+                {roleSection(
+                  Role.CourseAdmin,
+                  <>
+                    <Route index element={<CourseListPage />} />
+                    <Route path="courses/new" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/edit" element={<CourseEditorPage />} />
+                  </>
+                )}
+              </Route>
             </Route>
-          </Route>
 
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="*" element={<RootRedirect />} />
-        </Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="*" element={<RootRedirect />} />
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );
