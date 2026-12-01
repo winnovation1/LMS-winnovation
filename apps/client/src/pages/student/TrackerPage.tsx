@@ -273,11 +273,10 @@ export function TrackerPage() {
                           (active, index) => (
                             <span
                               key={index}
-                              className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
-                                active
+                              className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition-all ${active
                                   ? 'bg-[#2161F5] text-white shadow-xs'
                                   : 'bg-slate-200/80 text-slate-400'
-                              }`}
+                                }`}
                             >
                               {WEEKDAY_LETTERS[index]}
                             </span>
@@ -310,7 +309,7 @@ export function TrackerPage() {
             <div>
               {/* Header */}
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-base font-bold text-slate-900">Weekly Progress</h2>
+                <h2 className="text-base font-bold text-slate-900">Weekly Progress<span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Sample data</span></h2>
                 <div className="flex items-center gap-2">
                   <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 border border-emerald-100">
                     {weekly?.changeLabel ?? '↑ +12% from last week'}
