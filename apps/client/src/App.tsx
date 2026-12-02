@@ -14,7 +14,7 @@ import { CoursesPage } from './pages/student/CoursesPage';
 import { CatalogPage } from './pages/student/CatalogPage';
 import { CourseDetailPage } from './pages/student/CourseDetailPage';
 import { CalendarPage } from './pages/student/CalendarPage';
-import { TrackerPage } from './pages/student/TrackerPage';
+
 import { MentorSessionsPage } from './pages/student/MentorSessionsPage';
 import { EventsPage } from './pages/student/EventsPage';
 import { CitadelHubPage } from './pages/student/citadel/CitadelHubPage';
@@ -42,6 +42,7 @@ import { DashboardPage as AdminDashboardPage } from './pages/admin/DashboardPage
 import { CourseListPage } from './pages/course-admin/CourseListPage';
 import { CourseEditorPage } from './pages/course-admin/CourseEditorPage';
 const HomePage = lazy(() => import('./pages/student/HomePage').then((m) => ({ default: m.HomePage })));
+const TrackerPage = lazy(() => import('./pages/student/TrackerPage').then((m) => ({ default: m.TrackerPage })));
 function RootRedirect() {
   const { status, user } = useAuth();
 
