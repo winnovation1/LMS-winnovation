@@ -16,7 +16,6 @@ import { CourseDetailPage } from './pages/student/CourseDetailPage';
 import { CalendarPage } from './pages/student/CalendarPage';
 
 import { MentorSessionsPage } from './pages/student/MentorSessionsPage';
-import { EventsPage } from './pages/student/EventsPage';
 import { CitadelHubPage } from './pages/student/citadel/CitadelHubPage';
 import { SprintCyclesPage } from './pages/student/citadel/SprintCyclesPage';
 import { ProblemStatementPage } from './pages/student/citadel/ProblemStatementPage';
@@ -43,6 +42,7 @@ import { CourseListPage } from './pages/course-admin/CourseListPage';
 import { CourseEditorPage } from './pages/course-admin/CourseEditorPage';
 const HomePage = lazy(() => import('./pages/student/HomePage').then((m) => ({ default: m.HomePage })));
 const TrackerPage = lazy(() => import('./pages/student/TrackerPage').then((m) => ({ default: m.TrackerPage })));
+const EventsPage = lazy(() => import('./pages/student/EventsPage').then((m) => ({ default: m.EventsPage })));
 function RootRedirect() {
   const { status, user } = useAuth();
 
