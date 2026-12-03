@@ -348,7 +348,7 @@ export function TrackerPage() {
       {/* FULL WIDTH: Subject Progress Card */}
       <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white/80 p-5 sm:p-6 shadow-xs backdrop-blur-xl transition-all duration-300 hover:shadow-md animate-tracker-fade-3">
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-base font-bold text-slate-900">Subject Progress</h2>
+          <h2 className="text-base font-bold text-slate-900">Subject Progress<span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Sample data</span></h2>
           <NavLink
             to="/student/courses"
             className="group flex items-center gap-1 text-xs font-semibold text-[#2161F5] hover:text-blue-700 transition-colors"
