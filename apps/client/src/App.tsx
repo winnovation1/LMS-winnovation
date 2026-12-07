@@ -121,6 +121,9 @@ const CourseListPage = lazy(() =>
 const CourseEditorPage = lazy(() =>
   import('./pages/course-admin/CourseEditorPage').then((m) => ({ default: m.CourseEditorPage }))
 );
+const CourseStudentsPage = lazy(() =>
+  import('./pages/course-admin/CourseStudentsPage').then((m) => ({ default: m.CourseStudentsPage }))
+);
 
 function RootRedirect() {
   const { status, user } = useAuth();
@@ -237,6 +240,7 @@ export function App() {
                     <Route index element={<CourseListPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/students" element={<CourseStudentsPage />} />
                   </>
                 )}
               </Route>

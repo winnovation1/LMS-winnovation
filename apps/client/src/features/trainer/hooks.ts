@@ -65,6 +65,8 @@ export function useUpdateSession(courseId: string | undefined) {
       }).then((r) => r.session),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['trainer', 'sessions', courseId] });
+      // Attendance is what offline completion shows in the roster.
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'roster', courseId] });
     },
   });
 }
@@ -102,7 +104,9 @@ export function useIssueCertificate(courseId: string | undefined) {
         method: 'POST',
         body: {},
       }).then((r) => r.certificate),
-    onSuccess: () => {
+    // Settled, not just success: a 409 "already issued" means the roster on
+    // screen is stale too.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['trainer', 'roster', courseId] });
     },
   });

@@ -487,15 +487,11 @@ export function useMyCitadelTeam() {
 export function useMyCertificates() {
   return useQuery({
     queryKey: ['student', 'certificates'],
-    queryFn: async () => {
-      try {
-        const r = await apiRequest<{ certificates: CertificateDto[] }>('/api/certificates/mine');
-        return r.certificates ?? [];
-      } catch (err) {
-        console.warn('Could not fetch certificates, fallback to empty list:', err);
-        return [];
-      }
-    },
+    // Errors propagate: a failed load must not look like "no certificates yet".
+    queryFn: () =>
+      apiRequest<{ certificates: CertificateDto[] }>('/api/certificates/mine').then(
+        (r) => r.certificates ?? []
+      ),
   });
 }
 

@@ -5,7 +5,14 @@ export interface CertificateDto {
   token: string;
   issuedAt: string;
   verifyUrl: string;
+  /** Signed link valid ~1 hour from when the list was fetched. Prefer GET /:id/download. */
   downloadUrl: string;
+}
+
+/** GET /api/certificates/:id/download — a freshly signed, short-lived link. */
+export interface CertificateDownloadDto {
+  url: string;
+  expiresAt: string;
 }
 
 // Deliberately minimal — a public, unauthenticated, rate-limited endpoint
@@ -50,4 +57,30 @@ export interface CourseCompletionDto {
   /** The course's completion rule is met (online: every lesson; offline: attendance policy). */
   isComplete: boolean;
   attendance?: AttendanceSummaryDto;
+}
+
+/**
+ * - online_all_lessons: every lesson on the current syllabus must be complete.
+ * - offline_attendance: at least OFFLINE_MIN_ATTENDANCE_PERCENT of held
+ *   sessions attended, at least one session held, none still scheduled.
+ */
+export type CertificateEligibilityPolicy = 'online_all_lessons' | 'offline_attendance';
+
+export interface CertificateEligibilityDto {
+  status: 'issued' | 'eligible' | 'not_eligible';
+  policy: CertificateEligibilityPolicy;
+  /** Why the certificate can't be issued yet; empty unless status is not_eligible. */
+  reasons: string[];
+}
+
+/** GET /api/certificates/status — one entry per course the student is enrolled in. */
+export interface StudentCertificateStatusDto {
+  enrollmentId: string;
+  courseId: string;
+  courseTitle: string;
+  deliveryMode: 'online' | 'offline';
+  enrollmentStatus: 'active' | 'completed';
+  completion: CourseCompletionDto;
+  eligibility: CertificateEligibilityDto;
+  certificateId: string | null;
 }

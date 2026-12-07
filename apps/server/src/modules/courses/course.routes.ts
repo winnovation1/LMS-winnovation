@@ -35,7 +35,13 @@ courseRouter.get(
 );
 courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
 courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
-courseRouter.get('/:id/roster', authenticate, authorize(Role.Trainer), asyncHandler(getRoster));
+// Trainer of the course or its owning course admin (checked in the service).
+courseRouter.get(
+  '/:id/roster',
+  authenticate,
+  authorize(Role.Trainer, Role.CourseAdmin),
+  asyncHandler(getRoster)
+);
 courseRouter.get('/:id/assessments', authenticate, asyncHandler(listAssessments));
 courseRouter.post('/:id/assessments', authenticate, asyncHandler(createAssessment));
 courseRouter.get(
