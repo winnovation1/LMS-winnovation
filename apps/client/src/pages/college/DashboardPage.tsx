@@ -1,11 +1,22 @@
 
 import { useState, type FormEvent } from 'react';
-import { CalendarPlus, GraduationCap, Users, UserCheck, UserX, BookOpen } from 'lucide-react';
+import {
+  CalendarPlus,
+  GraduationCap,
+  Users,
+  UserCheck,
+  UserX,
+  BookOpen,
+  ClipboardCheck,
+  TrendingUp,
+  AlertCircle,
+} from 'lucide-react';
 import { useCollegePlacements } from '../../features/college/data';
 import {
   useCollegeFaculty,
   useCollegePrograms,
   useCollegeStatistics,
+  useCollegeAttendanceReport,
 } from '../../features/college/hooks';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -20,6 +31,13 @@ export function DashboardPage() {
   const { data: statistics, isLoading: statisticsLoading } = useCollegeStatistics();
   const { data: placements, isLoading: placementsLoading } = useCollegePlacements();
 
+  const {
+    data: attendanceReport,
+    isLoading: attendanceLoading,
+    isError: attendanceError,
+    refetch: refetchAttendance,
+  } = useCollegeAttendanceReport();
+
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [hosted, setHosted] = useState(false);
@@ -28,7 +46,8 @@ export function DashboardPage() {
     programsLoading ||
     facultyLoading ||
     statisticsLoading ||
-    placementsLoading
+    placementsLoading ||
+    attendanceLoading
   ) {
     return <PageLoading />;
   }
@@ -47,6 +66,19 @@ export function DashboardPage() {
   const totalFaculty = statistics?.totalFaculty ?? 0;
   const totalTrainers = statistics?.totalTrainers ?? 0;
   const totalMentors = statistics?.totalMentors ?? 0;
+
+  const totalPresent =
+    attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
+  const totalAbsent =
+    attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
+  const totalExcused =
+    attendanceReport?.reduce((sum, item) => sum + item.excused, 0) ?? 0;
+  const totalMarked = totalPresent + totalAbsent + totalExcused;
+
+  const overallAttendance =
+    totalPresent + totalAbsent > 0
+      ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100)
+      : 0;
 
   const PROGRAM_BADGE = {
     published: { tone: 'green' as const, label: 'Active' },
@@ -71,7 +103,7 @@ export function DashboardPage() {
           College Dashboard
         </h1>
         <p className="text-sm text-slate-500">
-          Overview of students, faculty, programs, and placement performance.
+          Overview of students, faculty, programs, attendance, and placement performance.
         </p>
       </div>
 
@@ -129,25 +161,19 @@ export function DashboardPage() {
             <div className="rounded-xl bg-blue-50 p-3">
               <Users size={18} className="text-blue-600" />
               <p className="mt-2 text-xs text-slate-500">Total</p>
-              <p className="text-2xl font-bold text-blue-700">
-                {totalStudents}
-              </p>
+              <p className="text-2xl font-bold text-blue-700">{totalStudents}</p>
             </div>
 
             <div className="rounded-xl bg-green-50 p-3">
               <UserCheck size={18} className="text-green-600" />
               <p className="mt-2 text-xs text-slate-500">Active</p>
-              <p className="text-2xl font-bold text-green-700">
-                {activeStudents}
-              </p>
+              <p className="text-2xl font-bold text-green-700">{activeStudents}</p>
             </div>
 
             <div className="rounded-xl bg-amber-50 p-3">
               <UserX size={18} className="text-amber-600" />
               <p className="mt-2 text-xs text-slate-500">Inactive</p>
-              <p className="text-2xl font-bold text-amber-700">
-                {inactiveStudents}
-              </p>
+              <p className="text-2xl font-bold text-amber-700">{inactiveStudents}</p>
             </div>
           </div>
 
@@ -197,25 +223,19 @@ export function DashboardPage() {
             <div className="rounded-xl bg-blue-50 p-3">
               <Users size={18} className="text-blue-600" />
               <p className="mt-2 text-xs text-slate-500">Total Faculty</p>
-              <p className="text-2xl font-bold text-blue-700">
-                {totalFaculty}
-              </p>
+              <p className="text-2xl font-bold text-blue-700">{totalFaculty}</p>
             </div>
 
             <div className="rounded-xl bg-purple-50 p-3">
               <BookOpen size={18} className="text-purple-600" />
               <p className="mt-2 text-xs text-slate-500">Trainers</p>
-              <p className="text-2xl font-bold text-purple-700">
-                {totalTrainers}
-              </p>
+              <p className="text-2xl font-bold text-purple-700">{totalTrainers}</p>
             </div>
 
             <div className="rounded-xl bg-orange-50 p-3">
               <GraduationCap size={18} className="text-orange-600" />
               <p className="mt-2 text-xs text-slate-500">Mentors</p>
-              <p className="text-2xl font-bold text-orange-700">
-                {totalMentors}
-              </p>
+              <p className="text-2xl font-bold text-orange-700">{totalMentors}</p>
             </div>
           </div>
 
@@ -244,6 +264,190 @@ export function DashboardPage() {
           </div>
         </Card>
       </div>
+
+      {/* Course-wise Attendance Report */}
+      <Card>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="text-blue-600" size={21} />
+              <h2 className="font-semibold text-slate-900">
+                Course-wise Attendance Report
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Attendance recorded by trainers for your college students
+            </p>
+          </div>
+
+          <Button type="button" onClick={() => refetchAttendance()}>
+          </Button>
+        </div>
+
+        {attendanceError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertCircle size={18} />
+              <p className="text-sm font-medium">
+                Unable to load attendance report.
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-red-600">
+              Please check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchAttendance()}
+              className="mt-3 text-sm font-semibold text-red-700 underline"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-blue-50 p-3">
+                <BookOpen size={18} className="text-blue-600" />
+                <p className="mt-2 text-xs text-slate-500">Courses</p>
+                <p className="text-2xl font-bold text-blue-700">
+                  {attendanceReport?.length ?? 0}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-green-50 p-3">
+                <UserCheck size={18} className="text-green-600" />
+                <p className="mt-2 text-xs text-slate-500">Present</p>
+                <p className="text-2xl font-bold text-green-700">{totalPresent}</p>
+              </div>
+
+              <div className="rounded-xl bg-red-50 p-3">
+                <UserX size={18} className="text-red-600" />
+                <p className="mt-2 text-xs text-slate-500">Absent</p>
+                <p className="text-2xl font-bold text-red-700">{totalAbsent}</p>
+              </div>
+
+              <div className="rounded-xl bg-amber-50 p-3">
+                <AlertCircle size={18} className="text-amber-600" />
+                <p className="mt-2 text-xs text-slate-500">Excused</p>
+                <p className="text-2xl font-bold text-amber-700">{totalExcused}</p>
+              </div>
+            </div>
+
+            <div className="mb-5 rounded-xl border border-slate-100 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <TrendingUp size={18} className="text-blue-600" />
+                  <span className="text-sm font-medium text-slate-700">
+                    Overall Attendance
+                  </span>
+                </div>
+                <span className="text-xl font-bold text-slate-900">
+                  {overallAttendance}%
+                </span>
+              </div>
+
+              <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-green-500 transition-all"
+                  style={{ width: `${overallAttendance}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Based on present and absent records. Excused records are excluded.
+                {` ${totalMarked} total records.`}
+              </p>
+            </div>
+
+            {!attendanceReport?.length ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
+                <ClipboardCheck
+                  size={34}
+                  className="mx-auto text-slate-300"
+                />
+                <p className="mt-3 text-sm font-medium text-slate-600">
+                  No course attendance data available yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Courses with active or completed college enrollments will appear
+                  here. Attendance will update after trainers mark students present,
+                  absent, or excused.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500">
+                      <th className="px-3 py-3 font-medium">Course</th>
+                      <th className="px-3 py-3 text-center font-medium">Enrolled</th>
+                      <th className="px-3 py-3 text-center font-medium">Present</th>
+                      <th className="px-3 py-3 text-center font-medium">Absent</th>
+                      <th className="px-3 py-3 text-center font-medium">Excused</th>
+                      <th className="px-3 py-3 text-center font-medium">Attendance</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {attendanceReport.map((course) => (
+                      <tr
+                        key={course.courseId}
+                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
+                      >
+                        <td className="px-3 py-4">
+                          <p className="text-sm font-semibold text-slate-800">
+                            {course.courseTitle}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {course.totalRecords} attendance records
+                          </p>
+                        </td>
+
+                        <td className="px-3 py-4 text-center text-sm font-medium text-slate-700">
+                          {course.studentsEnrolled}
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-green-700">
+                            {course.present}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-red-600">
+                            {course.absent}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-amber-600">
+                            {course.excused}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-sm font-bold text-slate-800">
+                              {course.attendancePercentage}%
+                            </span>
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-green-500"
+                                style={{
+                                  width: `${course.attendancePercentage}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
 
       {/* Programs and Faculty Overview */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -231,6 +231,9 @@ model User {
   sessionsAsTrainer       CourseSession[]         @relation("CourseSessionTrainer")
   teamsAsMentor           Team[]                  @relation("TeamMentor")
   teamsAsTrainer          Team[]                  @relation("TeamTrainer")
+  loginActivities         LoginActivity[]
+  // Login history
+
 
   @@index([role])
 }
@@ -933,4 +936,13 @@ model Placement {
   updatedAt DateTime        @updatedAt
 
   @@index([studentId])
+}
+model LoginActivity {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  loginAt   DateTime @default(now())
+
+  @@index([userId, loginAt(sort: Desc)])
+  @@index([loginAt(sort: Desc)])
 }
