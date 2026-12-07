@@ -4,6 +4,7 @@ import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import { ensureSprintsForTeam } from '../sprints/sprint.service.js';
+import { calculateBuilderScoreBreakdown } from '../scoring/scoreCalculator.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import type { CreateTeamInput, UpdateTeamInput } from './team.validation.js';
 
@@ -145,6 +146,255 @@ export async function getMentorAssignedStudents(mentorUserId: string) {
   });
 
   return profiles;
+}
+
+function formatShortDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export async function getMentorAssignedStudentsView(mentorUserId: string) {
+  const profiles = await getMentorAssignedStudents(mentorUserId);
+  if (profiles.length === 0) {
+    return { students: [], profiles: {} };
+  }
+
+  const studentUserIds = profiles.map((p) => p.userId);
+  const teamIds = Array.from(
+    new Set(profiles.flatMap((p) => p.teamMemberships.map((m) => m.teamId)))
+  );
+
+  // Batch related data sequentially to avoid concurrent Neon wake spikes while eliminating N+1 queries.
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentUserIds },
+      status: { in: ['active', 'completed'] },
+    },
+    include: {
+      course: {
+        include: {
+          syllabus: { select: { id: true } },
+          sessions: { select: { id: true } },
+        },
+      },
+    },
+  });
+
+  const videoProgress = await prisma.videoProgress.findMany({
+    where: { studentId: { in: studentUserIds }, completed: true },
+    select: { studentId: true, courseId: true },
+  });
+
+  const attendanceRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: studentUserIds },
+      status: { in: ['present', 'excused'] },
+    },
+    include: { session: { select: { courseId: true } } },
+  });
+
+  const submissions =
+    teamIds.length > 0
+      ? await prisma.milestoneSubmission.findMany({
+          where: { teamId: { in: teamIds } },
+          include: {
+            sprint: { select: { cycleNumber: true } },
+            mentorFeedback: { orderBy: { createdAt: 'desc' } },
+          },
+        })
+      : [];
+
+  const bookings = await prisma.booking.findMany({
+    where: {
+      OR: [
+        { requesterId: { in: studentUserIds }, mentorId: mentorUserId },
+        { requesterId: mentorUserId, mentorId: { in: studentUserIds } },
+        { attendeeIds: { hasSome: studentUserIds }, mentorId: mentorUserId },
+      ],
+    },
+    orderBy: { scheduledAt: 'asc' },
+  });
+
+  const now = new Date();
+  const profileMap: Record<string, unknown> = {};
+  const students = [];
+
+  for (const p of profiles) {
+    const primaryTeam = p.teamMemberships[0]?.team;
+    const sprints = primaryTeam?.sprints ?? [];
+    const avgSprintProgress =
+      sprints.length > 0
+        ? Math.round(sprints.reduce((acc, s) => acc + s.progressPercent, 0) / sprints.length)
+        : 0;
+
+    const status =
+      avgSprintProgress >= 50 ? 'on_track' : avgSprintProgress > 0 ? 'at_risk' : 'not_started';
+
+    const scoreSummary = await calculateBuilderScoreBreakdown(p.userId);
+    const effectiveScore =
+      scoreSummary.builderScore > 0 || p.builderScore === 0
+        ? scoreSummary.builderScore
+        : Math.min(100, p.builderScore);
+
+    // Build course completion list (Citadel project + real active/completed LMS courses)
+    const courses: Array<{ name: string; progressPercent: number }> = [];
+    if (primaryTeam) {
+      courses.push({
+        name: primaryTeam.problemStatement?.title ?? p.course ?? 'Citadel Project',
+        progressPercent: avgSprintProgress,
+      });
+    }
+
+    const studentEnrollments = enrollments.filter((e) => e.studentId === p.userId);
+    for (const enrollment of studentEnrollments) {
+      let progressPercent = 0;
+      if (enrollment.status === 'completed') {
+        progressPercent = 100;
+      } else if (enrollment.course.deliveryMode === 'offline') {
+        const total =
+          enrollment.course.syllabus.length > 0
+            ? enrollment.course.syllabus.length
+            : enrollment.course.sessions.length;
+        const creditedSessionIds = new Set(
+          attendanceRecords
+            .filter((r) => r.studentId === p.userId && r.session.courseId === enrollment.courseId)
+            .map((r) => r.sessionId)
+        );
+        progressPercent =
+          total > 0 ? Math.min(100, Math.round((creditedSessionIds.size / total) * 100)) : 0;
+      } else {
+        const total = enrollment.course.syllabus.length;
+        const done = videoProgress.filter(
+          (v) => v.studentId === p.userId && v.courseId === enrollment.courseId
+        ).length;
+        progressPercent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      }
+
+      courses.push({
+        name: enrollment.course.title,
+        progressPercent,
+      });
+    }
+
+    if (courses.length === 0) {
+      courses.push({
+        name: p.course ?? 'Citadel Project',
+        progressPercent: avgSprintProgress,
+      });
+    }
+
+    // Bookings for this student (including multi-student group sessions via attendeeIds)
+    const studentBookings = bookings.filter(
+      (b) =>
+        b.requesterId === p.userId ||
+        b.mentorId === p.userId ||
+        b.attendeeIds.includes(p.userId)
+    );
+    const nextBooking = studentBookings.find(
+      (b) => b.status === 'upcoming' && b.scheduledAt.getTime() >= now.getTime()
+    );
+
+    const upcomingSessionLabel = nextBooking
+      ? `${formatShortDate(nextBooking.scheduledAt)} · ${nextBooking.scheduledAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : 'No upcoming session';
+
+    // Combine milestone sprint feedback + completed session feedback notes, sorted newest first
+    const studentTeamIds = new Set(p.teamMemberships.map((m) => m.teamId));
+    const milestoneEntries = submissions
+      .filter((s) => studentTeamIds.has(s.teamId))
+      .flatMap((s) =>
+        s.mentorFeedback.map((fb) => ({
+          dateLabel: formatShortDate(fb.createdAt),
+          note: `Sprint Cycle ${s.sprint.cycleNumber}: ${fb.comment}`,
+          rating: fb.rating ?? 5,
+          source: 'milestone' as const,
+          sortTime: fb.createdAt.getTime(),
+        }))
+      );
+
+    const sessionEntries = studentBookings
+      .filter((b) => b.status === 'completed')
+      .map((b) => ({
+        dateLabel: formatShortDate(b.scheduledAt),
+        note:
+          b.note ||
+          `Reviewed deliverables and scope for: "${b.title}". Student demonstrates solid progress.`,
+        rating: 5,
+        source: 'session' as const,
+        sortTime: b.scheduledAt.getTime(),
+      }));
+
+    // Derive session attendance counts from mentor session Attendance notes across completed bookings
+    const studentEmailLower = p.user.email.toLowerCase();
+    let attendanceSessionCount = 0;
+    let attendancePresentCount = 0;
+    for (const b of bookings) {
+      if (b.status !== 'completed' || !b.note || !b.note.includes('Attendance:')) continue;
+      const pattern = /\(([^()]+)\)\s*\[(Present|Absent)\]/gi;
+      let match: RegExpExecArray | null = pattern.exec(b.note);
+      let recordedInBooking: 'present' | 'absent' | null = null;
+      while (match !== null) {
+        if (match[1]?.trim().toLowerCase() === studentEmailLower) {
+          recordedInBooking = match[2]?.toLowerCase() === 'present' ? 'present' : 'absent';
+        }
+        match = pattern.exec(b.note);
+      }
+      if (recordedInBooking !== null) {
+        attendanceSessionCount += 1;
+        if (recordedInBooking === 'present') {
+          attendancePresentCount += 1;
+        }
+      }
+    }
+
+    const mergedFeedback = [...milestoneEntries, ...sessionEntries]
+      .sort((a, b) => b.sortTime - a.sortTime)
+      .slice(0, 8)
+      .map(({ sortTime: _sortTime, ...rest }) => rest);
+
+    const latestTimestamp = Math.max(
+      0,
+      ...milestoneEntries.map((m) => m.sortTime),
+      ...sessionEntries.map((s) => s.sortTime)
+    );
+    const lastActivityLabel =
+      latestTimestamp > 0 ? formatShortDate(new Date(latestTimestamp)) : 'Recent';
+
+    students.push({
+      id: p.userId,
+      name: p.name,
+      email: p.user.email,
+      team: primaryTeam?.name ?? 'No Team',
+      course: courses[0]?.name ?? 'Citadel Project',
+      courseProgressPercent: courses[0]?.progressPercent ?? avgSprintProgress,
+      score: effectiveScore,
+      skills: p.skills,
+      domain: p.domain,
+      linkedIn: p.linkedIn,
+      attendancePresentCount,
+      attendanceSessionCount,
+      lastActivityLabel,
+      status,
+    });
+
+    profileMap[p.userId] = {
+      id: p.userId,
+      name: p.name,
+      email: p.user.email,
+      team: primaryTeam?.name ?? 'No Team',
+      builderScore: effectiveScore,
+      scoreBreakdown: scoreSummary.breakdown,
+      skills: p.skills,
+      domain: p.domain,
+      linkedIn: p.linkedIn,
+      attendancePresentCount,
+      attendanceSessionCount,
+      courses,
+      upcomingSessionLabel,
+      feedbackHistory: mergedFeedback,
+    };
+  }
+
+  return { students, profiles: profileMap };
 }
 
 export async function updateTeam(

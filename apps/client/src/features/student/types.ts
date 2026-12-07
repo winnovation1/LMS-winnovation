@@ -1,8 +1,32 @@
+import type { MilestoneSubmissionDto, SprintStatus as RawSprintStatus } from '@forge-loom/shared-types';
+
+export interface ScoreEventSummary {
+  id: string;
+  category: 'events' | 'project' | 'mentor' | 'team';
+  points: number;
+  reason: string;
+  createdAt: string;
+}
+
 export interface StudentStats {
   coursesEnrolled: number;
   tasksCompleted: number;
   currentStreak: number;
   xpEarned: number;
+  builderScore?: number;
+  scoreBreakdown?: {
+    events: number;
+    project: number;
+    mentor: number;
+    team: number;
+  };
+  scoreWeights?: {
+    events: number;
+    project: number;
+    mentor: number;
+    team: number;
+  };
+  recentScoreEvents?: ScoreEventSummary[];
 }
 
 // pending_payment: checkout started but not paid — no access to lessons yet.
@@ -71,6 +95,7 @@ export interface LearningStreak {
 export interface SprintTask {
   title: string;
   status: 'completed' | 'in_progress' | 'pending';
+  dueDate: string;
   dueLabel: string;
 }
 
@@ -82,13 +107,12 @@ export interface Sprint {
   title: string;
   phase: string;
   status: SprintStatus;
-  // True only when the raw backend status is genuinely "in_progress" — the
-  // display status above collapses in_progress/submitted/reviewed together,
-  // but only in_progress actually accepts a new milestone submission.
+  rawStatus: RawSprintStatus;
   canSubmitMilestone: boolean;
   progressPercent: number;
   dateRangeLabel: string;
   tasks: SprintTask[];
+  submissions: MilestoneSubmissionDto[];
   teamMembers: number;
 }
 

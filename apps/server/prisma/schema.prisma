@@ -842,6 +842,9 @@ model Booking {
   // persistence-layer-only migration.
   mentorId        String
   mentor          User          @relation("BookingMentor", fields: [mentorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // For group mentor sessions, stores all invited student user IDs while
+  // `requesterId` remains the primary student (preserving 1:1 compatibility).
+  attendeeIds     String[]      @default([])
   title           String
   scheduledAt     DateTime
   durationMinutes Int           @default(30)

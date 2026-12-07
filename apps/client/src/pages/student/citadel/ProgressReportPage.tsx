@@ -1,10 +1,16 @@
-import { CheckCircle2, FileText, Rocket, Trophy } from 'lucide-react';
-import { SPRINT_PHASE_LABELS, useMyCitadelTeam } from '../../../features/student/hooks';
+import { Link } from 'react-router-dom';
+import { Rocket, Trophy } from 'lucide-react';
+import {
+  SPRINT_PHASE_LABELS,
+  useMyCitadelTeam,
+  useUpdateMilestoneSubmission,
+} from '../../../features/student/hooks';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { ProgressDonut } from '../../../components/ui/ProgressDonut';
 import { PageLoading } from '../../../components/ui/PageLoading';
+import { MilestoneSubmissionCard } from '../../../components/citadel/MilestoneSubmissionCard';
 import { CitadelSubNav } from './CitadelSubNav';
 
 const STATUS_BADGE: Record<string, { tone: 'blue' | 'green' | 'amber' | 'slate'; label: string }> =
@@ -18,6 +24,7 @@ const STATUS_BADGE: Record<string, { tone: 'blue' | 'green' | 'amber' | 'slate';
 
 export function ProgressReportPage() {
   const { data: team, isLoading } = useMyCitadelTeam();
+  const updateSubmission = useUpdateMilestoneSubmission();
 
   if (isLoading) {
     return <PageLoading />;
@@ -105,32 +112,30 @@ export function ProgressReportPage() {
               {submissions.length === 0 ? (
                 <p className="text-xs text-slate-400">No milestone submitted yet.</p>
               ) : (
-                <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
+                <div className="flex flex-col gap-3 border-t border-slate-100 pt-3">
                   {submissions.map((submission) => (
-                    <div key={submission.id} className="text-xs text-slate-600">
-                      <p className="mb-1 flex items-center gap-1 font-medium text-slate-700">
-                        <FileText size={12} /> Submitted{' '}
-                        {new Date(submission.createdAt).toLocaleDateString()}
-                        {submission.demoDate &&
-                          ` · Demo ${new Date(submission.demoDate).toLocaleDateString()}`}
-                      </p>
-                      {submission.artifactUrls.length > 0 && (
-                        <ul className="ml-4 list-disc text-slate-500">
-                          {submission.artifactUrls.map((url) => (
-                            <li key={url} className="truncate">
-                              {url}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {submission.mentorFeedback.length > 0 && (
-                        <p className="mt-1 flex items-center gap-1 text-green-700">
-                          <CheckCircle2 size={12} /> {submission.mentorFeedback.length} mentor
-                          comment{submission.mentorFeedback.length === 1 ? '' : 's'}
-                        </p>
-                      )}
-                    </div>
+                    <MilestoneSubmissionCard
+                      key={submission.id}
+                      submission={submission}
+                      cycleNumber={sprint.cycleNumber}
+                      canEdit={sprint.status === 'submitted' || sprint.status === 'in_progress'}
+                      isSavingEdit={updateSubmission.isPending}
+                      onSaveEdit={async (payload) => {
+                        await updateSubmission.mutateAsync({
+                          sprintId: sprint.id,
+                          ...payload,
+                        });
+                      }}
+                    />
                   ))}
+                  {submissions.some((s) => s.mentorFeedback.length > 0) && (
+                    <Link
+                      to="/student/citadel/feedback"
+                      className="self-end text-xs font-semibold text-[#2161F5] hover:underline"
+                    >
+                      View full mentor feedback →
+                    </Link>
+                  )}
                 </div>
               )}
             </Card>

@@ -1,13 +1,19 @@
 import { z } from 'zod';
 
-export const createBookingSchema = z.object({
-  counterpartEmail: z.string().email(),
-  title: z.string().min(1),
-  scheduledAt: z.string().min(1),
-  durationMinutes: z.number().int().min(5).optional(),
-  agenda: z.array(z.string()).optional(),
-  meetingLink: z.string().optional(),
-});
+export const createBookingSchema = z
+  .object({
+    counterpartEmail: z.string().email().optional(),
+    counterpartEmails: z.array(z.string().email()).min(1).optional(),
+    title: z.string().min(1),
+    scheduledAt: z.string().min(1),
+    durationMinutes: z.number().int().min(5).optional(),
+    agenda: z.array(z.string()).optional(),
+    meetingLink: z.string().optional(),
+  })
+  .refine((data) => Boolean(data.counterpartEmail) || Boolean(data.counterpartEmails?.length), {
+    message: 'At least one student or counterpart email is required',
+    path: ['counterpartEmails'],
+  });
 
 export const updateBookingSchema = z.object({
   status: z.enum(['upcoming', 'completed', 'cancelled']).optional(),

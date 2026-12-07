@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
-import { CalendarRange, CheckCircle2, Circle, Loader2, Users } from 'lucide-react';
-import { useSprints, useSubmitMilestone } from '../../../features/student/hooks';
-import type { Sprint, SprintStatus } from '../../../features/student/types';
+import { useMemo, useState, type FormEvent } from 'react';
+import { CalendarRange, CheckCircle2, Circle, Clock, Plus, Trash2, Users } from 'lucide-react';
+import {
+  useReplaceSprintTasks,
+  useSprints,
+  useSubmitMilestone,
+  useUpdateMilestoneSubmission,
+} from '../../../features/student/hooks';
+import type { Sprint, SprintStatus, SprintTask } from '../../../features/student/types';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -10,6 +15,7 @@ import { ProgressDonut } from '../../../components/ui/ProgressDonut';
 import { Tabs } from '../../../components/ui/Tabs';
 import { PageLoading } from '../../../components/ui/PageLoading';
 import { Modal } from '../../../components/ui/Modal';
+import { MilestoneSubmissionCard } from '../../../components/citadel/MilestoneSubmissionCard';
 import { CitadelSubNav } from './CitadelSubNav';
 
 type TabValue = 'all' | SprintStatus;
@@ -21,21 +27,34 @@ const TABS: { value: TabValue; label: string }[] = [
   { value: 'upcoming', label: 'Upcoming' },
 ];
 
-const STATUS_BADGE: Record<SprintStatus, { tone: 'blue' | 'green' | 'slate'; label: string }> = {
+const RAW_STATUS_BADGE: Record<
+  Sprint['rawStatus'],
+  { tone: 'blue' | 'green' | 'amber' | 'slate'; label: string }
+> = {
+  not_started: { tone: 'slate', label: 'Upcoming' },
   in_progress: { tone: 'blue', label: 'In Progress' },
-  completed: { tone: 'green', label: 'Completed' },
-  upcoming: { tone: 'slate', label: 'Upcoming' },
+  submitted: { tone: 'amber', label: 'Submitted' },
+  reviewed: { tone: 'amber', label: 'Reviewed' },
+  complete: { tone: 'green', label: 'Completed' },
+};
+
+const NEXT_TASK_STATUS: Record<SprintTask['status'], SprintTask['status']> = {
+  pending: 'in_progress',
+  in_progress: 'completed',
+  completed: 'pending',
 };
 
 const TASK_STATUS_ICON = {
   completed: <CheckCircle2 size={16} className="text-green-600" />,
-  in_progress: <Loader2 size={16} className="text-blue-600" />,
+  in_progress: <Clock size={16} className="shrink-0 text-blue-600" />,
   pending: <Circle size={16} className="text-slate-300" />,
 };
 
 export function SprintCyclesPage() {
   const { data: sprints, isLoading } = useSprints();
   const submitMilestone = useSubmitMilestone();
+  const updateSubmission = useUpdateMilestoneSubmission();
+  const replaceTasks = useReplaceSprintTasks();
   const [tab, setTab] = useState<TabValue>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
@@ -43,7 +62,12 @@ export function SprintCyclesPage() {
   const [demoDate, setDemoDate] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const sprintList = sprints ?? [];
+  const [addingTask, setAddingTask] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
+  const [taskError, setTaskError] = useState<string | null>(null);
+
+  const sprintList = useMemo(() => sprints ?? [], [sprints]);
   const filtered = useMemo(() => {
     return tab === 'all' ? sprintList : sprintList.filter((s) => s.status === tab);
   }, [sprintList, tab]);
@@ -57,6 +81,61 @@ export function SprintCyclesPage() {
     return <PageLoading />;
   }
 
+  const canEditTasks = selected?.rawStatus === 'in_progress';
+
+  async function saveTasksList(nextTasks: SprintTask[]) {
+    if (!selected) return;
+    setTaskError(null);
+    try {
+      await replaceTasks.mutateAsync({
+        sprintId: selected.id,
+        tasks: nextTasks.map((task) => ({
+          title: task.title,
+          status: task.status,
+          dueDate: task.dueDate,
+        })),
+      });
+    } catch {
+      setTaskError('Could not update sprint tasks. Please try again.');
+    }
+  }
+
+  async function handleCycleTask(index: number) {
+    if (!selected || !canEditTasks) return;
+    const nextTasks = selected.tasks.map((task, idx) =>
+      idx === index ? { ...task, status: NEXT_TASK_STATUS[task.status] } : task
+    );
+    await saveTasksList(nextTasks);
+  }
+
+  async function handleDeleteTask(index: number) {
+    if (!selected || !canEditTasks) return;
+    const nextTasks = selected.tasks.filter((_, idx) => idx !== index);
+    await saveTasksList(nextTasks);
+  }
+
+  async function handleAddTask(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !canEditTasks || !newTaskTitle.trim()) return;
+    const dueIso = newTaskDueDate
+      ? new Date(`${newTaskDueDate}T12:00:00`).toISOString()
+      : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const nextTasks: SprintTask[] = [
+      ...selected.tasks,
+      {
+        title: newTaskTitle.trim(),
+        status: 'pending',
+        dueDate: dueIso,
+        dueLabel: new Date(dueIso).toLocaleDateString(),
+      },
+    ];
+    await saveTasksList(nextTasks);
+    setNewTaskTitle('');
+    setNewTaskDueDate('');
+    setAddingTask(false);
+  }
+
   async function handleSubmitMilestone() {
     if (!selected) return;
     setSubmitError(null);
@@ -64,7 +143,7 @@ export function SprintCyclesPage() {
       await submitMilestone.mutateAsync({
         sprintId: selected.id,
         artifactUrls: artifactUrlsText
-          .split(',')
+          .split(/\r?\n|,/)
           .map((url) => url.trim())
           .filter(Boolean),
         demoDate: demoDate || undefined,
@@ -90,7 +169,7 @@ export function SprintCyclesPage() {
           </div>
           <div className="flex flex-col divide-y divide-slate-100 p-4">
             {filtered.map((sprint) => {
-              const badge = STATUS_BADGE[sprint.status];
+              const badge = RAW_STATUS_BADGE[sprint.rawStatus];
               const isSelected = selected?.id === sprint.id;
               return (
                 <button
@@ -122,8 +201,8 @@ export function SprintCyclesPage() {
           <Card>
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <Badge tone="blue">
-                  {selected.status === 'in_progress' ? 'Current Sprint' : selected.title}
+                <Badge tone={RAW_STATUS_BADGE[selected.rawStatus].tone}>
+                  {RAW_STATUS_BADGE[selected.rawStatus].label}
                 </Badge>
                 <h2 className="mt-2 text-lg font-semibold text-slate-900">{selected.title}</h2>
                 <p className="text-sm text-slate-500">{selected.phase}</p>
@@ -153,27 +232,140 @@ export function SprintCyclesPage() {
               </div>
             </div>
 
-            <h3 className="mb-3 text-sm font-semibold text-slate-900">Sprint Tasks</h3>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Sprint Tasks</h3>
+              {canEditTasks && (
+                <button
+                  type="button"
+                  onClick={() => setAddingTask((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                >
+                  <Plus size={12} /> {addingTask ? 'Close' : 'Add Task'}
+                </button>
+              )}
+            </div>
+
+            {addingTask && canEditTasks && (
+              <form
+                onSubmit={handleAddTask}
+                className="mb-3 flex flex-col gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 sm:flex-row sm:items-end"
+              >
+                <div className="flex-1">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Task title
+                  </label>
+                  <Input
+                    required
+                    value={newTaskTitle}
+                    onChange={(e) => setNewTaskTitle(e.target.value)}
+                    placeholder="e.g. Build Sprint REST endpoint"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Due date
+                  </label>
+                  <Input
+                    type="date"
+                    value={newTaskDueDate}
+                    onChange={(e) => setNewTaskDueDate(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" disabled={replaceTasks.isPending} className="shrink-0">
+                  {replaceTasks.isPending ? 'Adding…' : 'Add'}
+                </Button>
+              </form>
+            )}
+
+            {taskError && <p className="mb-2 text-xs text-red-600">{taskError}</p>}
+
             {selected.tasks.length === 0 && (
-              <p className="text-sm text-slate-400">Tasks haven't been set yet.</p>
+              <p className="text-sm text-slate-400">
+                {canEditTasks
+                  ? 'No sprint tasks added yet — click Add Task to plan your deliverables.'
+                  : "Tasks haven't been set yet."}
+              </p>
             )}
             <div className="flex flex-col divide-y divide-slate-100">
-              {selected.tasks.map((task) => (
+              {selected.tasks.map((task, idx) => (
                 <div
-                  key={task.title}
+                  key={`${task.title}-${idx}`}
                   className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
                 >
-                  <span className="flex items-center gap-2 text-sm text-slate-700">
-                    {TASK_STATUS_ICON[task.status]} {task.title}
-                  </span>
-                  <span className="text-xs text-slate-400">{task.dueLabel}</span>
+                  <button
+                    type="button"
+                    disabled={!canEditTasks}
+                    onClick={() => handleCycleTask(idx)}
+                    title={canEditTasks ? 'Click to toggle status (Pending → In Progress → Completed)' : undefined}
+                    className={`flex items-center gap-2 text-left text-sm ${
+                      canEditTasks ? 'cursor-pointer hover:text-blue-700' : 'cursor-default'
+                    } ${task.status === 'completed' ? 'text-slate-400 line-through' : 'text-slate-700'}`}
+                  >
+                    {TASK_STATUS_ICON[task.status]} <span>{task.title}</span>
+                    {task.status === 'in_progress' && (
+                      <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                        In Progress
+                      </span>
+                    )}
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">{task.dueLabel}</span>
+                    {canEditTasks && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTask(idx)}
+                        disabled={replaceTasks.isPending}
+                        title="Remove task"
+                        className="rounded p-1 text-slate-300 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
 
-            {selected.status === 'in_progress' && (
+            {selected.rawStatus === 'in_progress' && (
               <div className="mt-4 rounded-lg bg-blue-50 p-3 text-xs text-blue-700">
-                Keep pushing forward! You're on track to complete this sprint.
+                Complete your tasks and submit your deliverable links when ready for mentor review.
+              </div>
+            )}
+
+            {selected.rawStatus === 'submitted' && (
+              <div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+                Milestone submitted! Your mentor will review your deliverables and share feedback next.
+              </div>
+            )}
+
+            {selected.rawStatus === 'reviewed' && (
+              <div className="mt-4 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
+                Your mentor has reviewed this milestone! Once they mark the cycle complete, your next sprint will unlock.
+              </div>
+            )}
+
+            {selected.submissions.length > 0 && (
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <h3 className="mb-3 text-sm font-semibold text-slate-900">Milestone Cards</h3>
+                <div className="space-y-3">
+                  {selected.submissions.map((submission) => (
+                    <MilestoneSubmissionCard
+                      key={submission.id}
+                      submission={submission}
+                      cycleNumber={selected.cycleNumber}
+                      canEdit={
+                        selected.rawStatus === 'submitted' || selected.rawStatus === 'in_progress'
+                      }
+                      isSavingEdit={updateSubmission.isPending}
+                      onSaveEdit={async (payload) => {
+                        await updateSubmission.mutateAsync({
+                          sprintId: selected.id,
+                          ...payload,
+                        });
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
             )}
 

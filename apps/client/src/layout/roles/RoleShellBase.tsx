@@ -35,7 +35,7 @@ export function RoleShellBase({
   const navItems = user ? ROLE_NAV[user.role] : [];
 
   return (
-    <div className="relative flex min-h-screen dashboard-canvas text-[#15213D] font-sans antialiased overflow-x-hidden">
+    <div className="relative flex min-h-screen dashboard-canvas text-[#15213D] font-sans antialiased overflow-x-clip">
       <div
         aria-hidden="true"
         className={`pointer-events-none fixed -top-24 right-[12%] h-[460px] w-[460px] rounded-full blur-[120px] z-0 ${accentClass}`}

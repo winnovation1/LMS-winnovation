@@ -15,6 +15,11 @@ export const submitMilestoneSchema = z.object({
   demoDate: z.string().optional(),
 });
 
+export const updateMilestoneSchema = z.object({
+  artifactUrls: z.array(z.string().trim().min(1)).min(1, 'Provide at least one deliverable link'),
+  demoDate: z.string().nullable().optional(),
+});
+
 export const addFeedbackSchema = z.object({
   comment: z.string().min(1),
   rating: z.number().int().min(1).max(5).optional(),
@@ -22,4 +27,5 @@ export const addFeedbackSchema = z.object({
 
 export type ReplaceTasksInput = z.infer<typeof replaceTasksSchema>;
 export type SubmitMilestoneInput = z.infer<typeof submitMilestoneSchema>;
+export type UpdateMilestoneInput = z.infer<typeof updateMilestoneSchema>;
 export type AddFeedbackInput = z.infer<typeof addFeedbackSchema>;

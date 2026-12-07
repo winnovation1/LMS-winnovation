@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
@@ -438,6 +439,7 @@ async function fetchMySprints(): Promise<TeamSprintsDto | null> {
 export function useSprints() {
   return useQuery({
     queryKey: ['student', 'sprints'],
+    refetchInterval: 8000,
     queryFn: async () => {
       const data = await fetchMySprints();
       if (!data) return [];
@@ -447,14 +449,17 @@ export function useSprints() {
         title: `Sprint Cycle ${sprint.cycleNumber}`,
         phase: SPRINT_PHASE_LABELS[sprint.cycleNumber - 1] ?? `Cycle ${sprint.cycleNumber}`,
         status: sprintStatusToDisplay(sprint.status),
+        rawStatus: sprint.status,
         canSubmitMilestone: sprint.status === 'in_progress',
         progressPercent: sprint.progressPercent,
         dateRangeLabel: formatDateRange(sprint.startDate, sprint.endDate),
         tasks: sprint.tasks.map((task) => ({
           title: task.title,
           status: task.status,
+          dueDate: task.dueDate,
           dueLabel: new Date(task.dueDate).toLocaleDateString(),
         })),
+        submissions: data.submissionsBySprintId[sprint.id] ?? [],
         teamMembers: data.team.memberCount,
       }));
     },
@@ -484,6 +489,7 @@ export function useMyCitadelTeam() {
   return useQuery({
     queryKey: CITADEL_TEAM_KEY,
     queryFn: fetchMySprints,
+    refetchInterval: 8000,
   });
 }
 
@@ -517,6 +523,142 @@ export function useSubmitMilestone() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
       void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'activity'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+    },
+  });
+}
+
+export function useUpdateMilestoneSubmission() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      submissionId,
+      artifactUrls,
+      demoDate,
+    }: {
+      sprintId: string;
+      submissionId: string;
+      artifactUrls: string[];
+      demoDate?: string | null;
+    }) =>
+      apiRequest(`/api/sprints/${sprintId}/submissions/${submissionId}`, {
+        method: 'PATCH',
+        body: { artifactUrls, demoDate },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'activity'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+    },
+  });
+}
+
+function formatOptimisticDueLabel(dueDate: string): string {
+  const parsed = new Date(dueDate);
+  return Number.isNaN(parsed.getTime()) ? dueDate : parsed.toLocaleDateString();
+}
+
+export function useReplaceSprintTasks() {
+  const queryClient = useQueryClient();
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const inFlightCountRef = useRef(0);
+
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      tasks,
+    }: {
+      sprintId: string;
+      tasks: Array<{
+        title: string;
+        status: 'pending' | 'in_progress' | 'completed';
+        dueDate: string;
+      }>;
+    }) => {
+      // Serialize task updates so rapid consecutive clicks land in strict click order on remote Neon.
+      const runSave = () =>
+        apiRequest(`/api/sprints/${sprintId}/tasks`, {
+          method: 'PUT',
+          body: { tasks },
+        });
+      const queuedSave = saveQueueRef.current.then(runSave, runSave);
+      saveQueueRef.current = queuedSave.catch(() => undefined);
+      return queuedSave;
+    },
+    onMutate: async ({ sprintId, tasks }) => {
+      inFlightCountRef.current += 1;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: SPRINTS_KEY }),
+        queryClient.cancelQueries({ queryKey: CITADEL_TEAM_KEY }),
+      ]);
+
+      const previousSprints = queryClient.getQueryData<Sprint[]>(SPRINTS_KEY);
+      const previousCitadelTeam = queryClient.getQueryData<TeamSprintsDto | null>(CITADEL_TEAM_KEY);
+
+      const completedCount = tasks.filter((task) => task.status === 'completed').length;
+      const progressPercent = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+      queryClient.setQueryData<Sprint[]>(SPRINTS_KEY, (old) =>
+        old?.map((sprint) => {
+          if (sprint.id !== sprintId) return sprint;
+          return {
+            ...sprint,
+            progressPercent,
+            tasks: tasks.map((task) => {
+              const matchedTask =
+                sprint.tasks.find((existing) => existing.dueDate === task.dueDate && existing.title === task.title) ??
+                sprint.tasks.find((existing) => existing.dueDate === task.dueDate);
+              return {
+                title: task.title,
+                status: task.status,
+                dueDate: task.dueDate,
+                dueLabel: matchedTask?.dueLabel ?? formatOptimisticDueLabel(task.dueDate),
+              };
+            }),
+          };
+        })
+      );
+
+      queryClient.setQueryData<TeamSprintsDto | null>(CITADEL_TEAM_KEY, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          sprints: old.sprints.map((sprint) =>
+            sprint.id === sprintId
+              ? {
+                  ...sprint,
+                  tasks: tasks.map((task) => ({ ...task })),
+                  progressPercent,
+                }
+              : sprint
+          ),
+        };
+      });
+
+      return { previousSprints, previousCitadelTeam };
+    },
+    onError: (_err, _variables, context) => {
+      if (inFlightCountRef.current > 1) return;
+      if (context?.previousSprints !== undefined) {
+        queryClient.setQueryData(SPRINTS_KEY, context.previousSprints);
+      }
+      if (context?.previousCitadelTeam !== undefined) {
+        queryClient.setQueryData(CITADEL_TEAM_KEY, context.previousCitadelTeam);
+      }
+    },
+    onSettled: () => {
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+      if (inFlightCountRef.current === 0) {
+        void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
+        void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+        void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+        void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+      }
     },
   });
 }

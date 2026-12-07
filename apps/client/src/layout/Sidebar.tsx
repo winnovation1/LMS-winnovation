@@ -46,7 +46,7 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 sm:w-64 flex-col justify-between border-r border-slate-200/70 bg-white/85 backdrop-blur-xl p-5 transition-transform duration-300 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 sm:w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/70 bg-white/85 backdrop-blur-xl p-5 transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:h-screen lg:self-start lg:translate-x-0 ${
           open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >

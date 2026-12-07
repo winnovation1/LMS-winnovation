@@ -19,56 +19,78 @@ export async function createBooking(
   viewer: AuthenticatedUser,
   input: CreateBookingInput
 ): Promise<Booking> {
+  const rawEmails = [
+    ...(input.counterpartEmail ? [input.counterpartEmail] : []),
+    ...(input.counterpartEmails ?? []),
+  ];
+  const emails = Array.from(
+    new Set(rawEmails.map((email) => email.trim().toLowerCase()).filter(Boolean))
+  );
+  const primaryEmail = emails[0];
+  if (!primaryEmail) {
+    throw new ApiError(400, 'At least one student or counterpart email is required');
+  }
+
   let requesterId: string;
   let mentorId: string;
+  let attendeeIds: string[] = [];
 
   if (viewer.role === Role.Sponsor) {
     const collegeAdmin = await prisma.user.findFirst({
-      where: { email: input.counterpartEmail, role: toPrismaEnum<PrismaRole>(Role.CollegeAdmin) },
+      where: {
+        email: { equals: primaryEmail, mode: 'insensitive' },
+        role: toPrismaEnum<PrismaRole>(Role.CollegeAdmin),
+      },
     });
     if (!collegeAdmin) {
-      throw new ApiError(400, `No college admin account found for ${input.counterpartEmail}`);
+      throw new ApiError(400, `No college admin account found for ${primaryEmail}`);
     }
     requesterId = viewer.userId;
     mentorId = collegeAdmin.id;
   } else if (viewer.role === Role.Student) {
     const mentor = await prisma.user.findFirst({
       where: {
-        email: input.counterpartEmail,
+        email: { equals: primaryEmail, mode: 'insensitive' },
         role: toPrismaEnum<PrismaRole>(Role.Mentor),
         collegeId: viewer.collegeId,
       },
     });
     if (!mentor) {
-      throw new ApiError(
-        400,
-        `No mentor account found for ${input.counterpartEmail} at this college`
-      );
+      throw new ApiError(400, `No mentor account found for ${primaryEmail} at this college`);
     }
     requesterId = viewer.userId;
     mentorId = mentor.id;
   } else {
-    const student = await prisma.user.findFirst({
+    const students = await prisma.user.findMany({
       where: {
-        email: input.counterpartEmail,
         role: toPrismaEnum<PrismaRole>(Role.Student),
         collegeId: viewer.collegeId,
+        OR: emails.map((email) => ({ email: { equals: email, mode: 'insensitive' } })),
       },
     });
-    if (!student) {
+    const foundByEmail = new Map(students.map((s) => [s.email.toLowerCase(), s]));
+    const missing = emails.filter((email) => !foundByEmail.has(email));
+    if (missing.length > 0) {
       throw new ApiError(
         400,
-        `No student account found for ${input.counterpartEmail} at this college`
+        `No student account found at this college for: ${missing.join(', ')}`
       );
     }
-    requesterId = student.id;
+
+    const orderedStudents = emails
+      .map((email) => foundByEmail.get(email))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    requesterId = orderedStudents[0]!.id;
     mentorId = viewer.userId;
+    attendeeIds = Array.from(new Set(orderedStudents.map((s) => s.id)));
   }
 
   const booking = await prisma.booking.create({
     data: {
       requesterId,
       mentorId,
+      attendeeIds,
       title: input.title,
       scheduledAt: new Date(input.scheduledAt),
       durationMinutes: input.durationMinutes ?? 30,
@@ -77,12 +99,20 @@ export async function createBooking(
     },
   });
 
-  const notifyUserId = viewer.userId === requesterId ? mentorId : requesterId;
-  await createNotification(
-    notifyUserId,
-    'booking_created',
-    `New session scheduled: ${input.title}`,
-    `Scheduled for ${new Date(input.scheduledAt).toLocaleString()}`
+  const recipientIds =
+    attendeeIds.length > 0 && viewer.userId === mentorId
+      ? attendeeIds
+      : [viewer.userId === requesterId ? mentorId : requesterId];
+
+  await Promise.all(
+    recipientIds.map((notifyUserId) =>
+      createNotification(
+        notifyUserId,
+        'booking_created',
+        `New session scheduled: ${input.title}`,
+        `Scheduled for ${new Date(input.scheduledAt).toLocaleString()}`
+      )
+    )
   );
 
   return booking;
@@ -90,7 +120,13 @@ export async function createBooking(
 
 export async function listMyBookings(viewer: AuthenticatedUser): Promise<Booking[]> {
   return prisma.booking.findMany({
-    where: { OR: [{ requesterId: viewer.userId }, { mentorId: viewer.userId }] },
+    where: {
+      OR: [
+        { requesterId: viewer.userId },
+        { mentorId: viewer.userId },
+        { attendeeIds: { has: viewer.userId } },
+      ],
+    },
     orderBy: { scheduledAt: 'desc' },
   });
 }
@@ -128,17 +164,27 @@ export async function updateBooking(
     },
   });
 
-  const otherPartyId =
-    viewer.userId === booking.requesterId ? booking.mentorId : booking.requesterId;
+  const notifyRecipientIds =
+    viewer.userId === booking.requesterId
+      ? [booking.mentorId]
+      : Array.from(new Set([booking.requesterId, ...booking.attendeeIds]));
 
   if (statusChanged && input.status === 'cancelled') {
-    await createNotification(otherPartyId, 'booking_cancelled', `Session cancelled: ${booking.title}`);
+    await Promise.all(
+      notifyRecipientIds.map((uid) =>
+        createNotification(uid, 'booking_cancelled', `Session cancelled: ${booking.title}`)
+      )
+    );
   } else if (rescheduled && nextScheduledAt) {
-    await createNotification(
-      otherPartyId,
-      'booking_created',
-      `Session rescheduled: ${booking.title}`,
-      `New time: ${nextScheduledAt.toLocaleString()}`
+    await Promise.all(
+      notifyRecipientIds.map((uid) =>
+        createNotification(
+          uid,
+          'booking_created',
+          `Session rescheduled: ${booking.title}`,
+          `New time: ${nextScheduledAt.toLocaleString()}`
+        )
+      )
     );
   }
 

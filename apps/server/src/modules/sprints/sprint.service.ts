@@ -1,4 +1,4 @@
-import { Role } from '@forge-loom/shared-types';
+import { Role, type TeamMemberSummaryDto } from '@forge-loom/shared-types';
 import type { MilestoneFeedback, MilestoneSubmission, Sprint, SprintTask } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -11,6 +11,7 @@ import type {
   AddFeedbackInput,
   ReplaceTasksInput,
   SubmitMilestoneInput,
+  UpdateMilestoneInput,
 } from './sprint.validation.js';
 
 export type SprintWithTasks = Sprint & { tasks: SprintTask[] };
@@ -94,6 +95,7 @@ export interface TeamSprintsView {
   problemStatementTitle: string | null;
   trainerEmail: string | null;
   mentorEmail: string | null;
+  members: TeamMemberSummaryDto[];
   investorAccessGranted: boolean;
 }
 
@@ -123,6 +125,7 @@ export async function getTeamSprintsView(
     submissionsBySprintId.set(submission.sprintId, bucket);
   }
 
+  const memberUserIds = team.members.map((m) => m.studentUserId);
   const [problemStatement, trainer, mentor, investorGrant] = await Promise.all([
     team.problemStatementId
       ? prisma.problemStatement.findUnique({ where: { id: team.problemStatementId } })
@@ -132,6 +135,25 @@ export async function getTeamSprintsView(
     prisma.investorAccessGrant.findUnique({ where: { teamId } }),
   ]);
 
+  const memberProfiles =
+    memberUserIds.length > 0
+      ? await prisma.studentProfile.findMany({
+          where: { userId: { in: memberUserIds } },
+          include: { user: { select: { email: true } } },
+        })
+      : [];
+
+  const profileByUserId = new Map(memberProfiles.map((p) => [p.userId, p]));
+  const members: TeamMemberSummaryDto[] = team.members
+    .map((m) => profileByUserId.get(m.studentUserId))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .map((p) => ({
+      studentId: p.userId,
+      name: p.name,
+      email: p.user.email,
+      domain: p.domain,
+    }));
+
   return {
     team,
     sprints,
@@ -139,6 +161,7 @@ export async function getTeamSprintsView(
     problemStatementTitle: problemStatement?.title ?? null,
     trainerEmail: trainer?.email ?? null,
     mentorEmail: mentor?.email ?? null,
+    members,
     investorAccessGranted: Boolean(investorGrant),
   };
 }
@@ -212,6 +235,39 @@ export async function submitMilestone(
 
   await prisma.sprint.update({ where: { id: sprintId }, data: { status: 'submitted' } });
   return submission;
+}
+
+export async function updateMilestoneSubmission(
+  sprintId: string,
+  submissionId: string,
+  viewer: AuthenticatedUser,
+  input: UpdateMilestoneInput
+): Promise<MilestoneSubmissionWithFeedback> {
+  const { sprint, team } = await getOwnedSprint(sprintId);
+  if (!isTeamMember(team, viewer.userId)) {
+    throw new ApiError(403, 'Only team members can edit milestone deliverables');
+  }
+  if (sprint.status !== 'submitted' && sprint.status !== 'in_progress') {
+    throw new ApiError(400, `Cannot edit deliverables once a sprint is "${sprint.status}"`);
+  }
+
+  const existing = await prisma.milestoneSubmission.findFirst({
+    where: { id: submissionId, sprintId: sprint.id },
+  });
+  if (!existing) {
+    throw new ApiError(404, 'Milestone submission not found');
+  }
+
+  return prisma.milestoneSubmission.update({
+    where: { id: existing.id },
+    data: {
+      artifactUrls: input.artifactUrls,
+      ...(input.demoDate !== undefined && {
+        demoDate: input.demoDate ? new Date(input.demoDate) : null,
+      }),
+    },
+    include: { mentorFeedback: true },
+  });
 }
 
 export async function addFeedback(
