@@ -1,12 +1,9 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell,
   CalendarClock,
-  ClipboardList,
-  FileUp,
   Layers,
-  Megaphone,
   Star,
   Users,
   Video,
@@ -30,7 +27,19 @@ import { ProgressDonut } from '../../components/ui/ProgressDonut';
 import { Button } from '../../components/ui/Button';
 import { PageLoading } from '../../components/ui/PageLoading';
 
-type ViewMode = 'team' | 'mentee';
+const StudentRankingsPanel = lazy(() =>
+  import('../../components/mentor/StudentRankingsPanel').then((m) => ({
+    default: m.StudentRankingsPanel,
+  }))
+);
+
+type ViewMode = 'team' | 'mentee' | 'rankings';
+
+const VIEW_TABS: { id: ViewMode; label: string }[] = [
+  { id: 'team', label: 'Team View' },
+  { id: 'mentee', label: 'Mentee View' },
+  { id: 'rankings', label: 'Student Rankings' },
+];
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -68,32 +77,34 @@ export function DashboardPage() {
           <p className="text-sm text-slate-500">
             {view === 'team'
               ? "Here's what's happening with your students today."
-              : 'Guide. Support. Build the future.'}
+              : view === 'rankings'
+                ? 'Rank mentees by Builder Score, inspect details, and mark attendance.'
+                : 'Guide. Support. Build the future.'}
           </p>
         </div>
-        <div className="flex rounded-lg border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setView('team')}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              view === 'team' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Team View
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('mentee')}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              view === 'mentee' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Mentee View
-          </button>
+        <div className="flex flex-wrap rounded-lg border border-slate-200 bg-white p-1">
+          {VIEW_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setView(item.id)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                view === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {view === 'team' ? (
+      {view === 'rankings' ? (
+        <Suspense
+          fallback={<PageLoading variant="rankings" label="Loading student rankings…" />}
+        >
+          <StudentRankingsPanel />
+        </Suspense>
+      ) : view === 'team' ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="flex flex-col gap-6 lg:col-span-2">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -213,7 +224,7 @@ export function DashboardPage() {
                     Schedule Session
                   </Button>
                 </Link>
-                <Link to="/mentor/students">
+                <Link to="/mentor/rankings">
                   <Button variant="secondary" className="w-full flex-col gap-1 py-3">
                     <Users size={18} />
                     View Mentees
@@ -242,7 +253,7 @@ export function DashboardPage() {
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-semibold text-slate-900">Students Requiring Attention</h2>
                 <Link
-                  to="/mentor/students"
+                  to="/mentor/rankings"
                   className="text-sm font-medium text-blue-600 hover:underline"
                 >
                   View All
@@ -257,7 +268,7 @@ export function DashboardPage() {
                 {atRisk?.map((student) => (
                   <Link
                     key={student.id}
-                    to="/mentor/students"
+                    to="/mentor/rankings"
                     className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0 hover:bg-slate-50"
                   >
                     <div className="flex items-center gap-2">

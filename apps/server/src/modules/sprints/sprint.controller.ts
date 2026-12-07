@@ -4,6 +4,7 @@ import {
   addFeedbackSchema,
   replaceTasksSchema,
   submitMilestoneSchema,
+  updateMilestoneSchema,
 } from './sprint.validation.js';
 import * as sprintService from './sprint.service.js';
 import { toMilestoneSubmissionDto, toSprintDto, toTeamSprintsDto } from './sprint.mapper.js';
@@ -51,6 +52,18 @@ export async function submitMilestone(req: Request, res: Response): Promise<void
   const input = submitMilestoneSchema.parse(req.body);
   const submission = await sprintService.submitMilestone(requireParam(req, 'id'), user, input);
   res.status(201).json({ submission: toMilestoneSubmissionDto(submission) });
+}
+
+export async function updateSubmission(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = updateMilestoneSchema.parse(req.body);
+  const submission = await sprintService.updateMilestoneSubmission(
+    requireParam(req, 'id'),
+    requireParam(req, 'submissionId'),
+    user,
+    input
+  );
+  res.json({ submission: toMilestoneSubmissionDto(submission) });
 }
 
 export async function addFeedback(req: Request, res: Response): Promise<void> {

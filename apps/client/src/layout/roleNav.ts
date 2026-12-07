@@ -15,12 +15,12 @@ import {
   Castle,
   UserRound as MentorIcon,
   PartyPopper,
-  Users,
   Layers,
   CalendarClock,
   Search,
   GraduationCap,
   Award,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -49,7 +49,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   ],
   [Role.Mentor]: [
     { label: 'Dashboard', path: '/mentor', icon: Home, end: true },
-    { label: 'Students', path: '/mentor/students', icon: Users, end: true },
+    { label: 'Students & Rankings', path: '/mentor/rankings', icon: Trophy, end: true },
     { label: 'Teams', path: '/mentor/teams', icon: Layers, end: true },
     { label: 'Sessions', path: '/mentor/sessions', icon: CalendarClock, end: true },
   ],

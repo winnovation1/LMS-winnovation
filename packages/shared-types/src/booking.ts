@@ -4,6 +4,8 @@ export interface BookingDto {
   id: string;
   requesterId: string;
   requesterEmail: string;
+  attendeeIds?: string[];
+  attendeeEmails?: string[];
   mentorId: string;
   mentorEmail: string;
   title: string;

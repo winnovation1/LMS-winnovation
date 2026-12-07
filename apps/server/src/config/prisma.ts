@@ -5,8 +5,19 @@ import './env.js';
 
 export const prisma = new PrismaClient();
 
-export async function connectPrisma(): Promise<void> {
-  await prisma.$connect();
+export async function connectPrisma(retries = 3): Promise<void> {
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      await prisma.$connect();
+      return;
+    } catch (err) {
+      if (attempt === retries) {
+        throw err;
+      }
+      // Back off briefly to let Neon auto-suspend wake cleanly on cold starts.
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
 }
 
 export async function disconnectPrisma(): Promise<void> {

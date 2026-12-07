@@ -13,7 +13,7 @@ export function AppShell() {
   const navItems = user ? ROLE_NAV[user.role] : [];
 
   return (
-    <div className="relative flex min-h-screen dashboard-canvas text-[#15213D] font-sans antialiased overflow-x-hidden">
+    <div className="relative flex min-h-screen dashboard-canvas text-[#15213D] font-sans antialiased overflow-x-clip">
       {/* Ambient 2D moving gradient blobs */}
       <div
         aria-hidden="true"
