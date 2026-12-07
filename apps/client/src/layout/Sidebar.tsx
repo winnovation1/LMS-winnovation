@@ -18,6 +18,7 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
   const isCalendar = location.pathname.includes('/calendar');
   const isTracker = location.pathname.includes('/tracker');
   const isCitadel = location.pathname.includes('/citadel');
+  const isCourseAdmin = user?.role === Role.CourseAdmin;
   const userName = user?.email.split('@')[0] ?? 'student1';
   const userInitials = userName.slice(0, 2).toUpperCase();
 
@@ -25,6 +26,8 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
     onNavigate();
     if (user?.role === Role.Student) {
       navigate(isCitadel ? '/student/citadel' : '/student/courses');
+    } else if (isCourseAdmin) {
+      navigate('/course-admin/courses/new');
     } else if (user?.role === Role.Mentor) {
       navigate('/mentor/teams');
     } else if (user) {
@@ -115,7 +118,13 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
             </svg>
 
             <div className="relative z-10 flex items-end justify-between">
-              {isCitadel ? (
+              {isCourseAdmin ? (
+                <div className="flex flex-col">
+                  <span className="text-[11.5px] font-medium text-slate-500">Build</span>
+                  <span className="text-[15px] font-bold text-slate-800 leading-tight">Courses</span>
+                  <span className="text-[11.5px] font-medium text-slate-500 mt-0.5">Inspire Learners</span>
+                </div>
+              ) : isCitadel ? (
                 <div className="flex flex-col">
                   <span className="text-[11.5px] font-medium text-slate-500">Build</span>
                   <span className="text-[15px] font-bold text-slate-800 leading-tight">Skills</span>

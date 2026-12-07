@@ -19,8 +19,8 @@ import {
   Layers,
   CalendarClock,
   Search,
-  GraduationCap,
   Award,
+  LayoutDashboard,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -75,5 +75,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.ForgeAdmin]: [
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.ForgeAdmin], icon: ShieldCheck },
   ],
-  [Role.CourseAdmin]: [{ label: 'My Courses', path: '/course-admin', icon: GraduationCap }],
+  // Not `end`: the editor, roster and preview pages live under /course-admin
+  // and keep Dashboard highlighted.
+  [Role.CourseAdmin]: [{ label: 'Dashboard', path: '/course-admin', icon: LayoutDashboard }],
 };
