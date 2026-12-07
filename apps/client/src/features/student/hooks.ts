@@ -41,7 +41,10 @@ import type {
 // is the one hook already swapped over, by Phase 2.
 
 export function useStudentStats() {
-return useQuery({ queryKey: ['student', 'stats'], queryFn: () => apiRequest<StudentStats>('/api/student-stats/me') });
+  return useQuery({
+    queryKey: ['student', 'stats'],
+    queryFn: () => apiRequest<StudentStats>('/api/student-stats/me'),
+  });
 }
 
 const ENROLLMENTS_KEY = ['student', 'enrollments'];
@@ -531,7 +534,9 @@ export function useProblemStatements() {
     queryKey: PROBLEM_STATEMENTS_KEY,
     queryFn: async () => {
       try {
-        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>('/api/problem-statements');
+        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>(
+          '/api/problem-statements'
+        );
         return (r.problemStatements ?? []).map(toProblemStatement);
       } catch (err) {
         console.warn('Could not fetch problem statements, fallback to empty list:', err);
@@ -637,6 +642,22 @@ export function useCreateBooking() {
     },
   });
 }
+function eventToEventItem(e: EventDto): EventItem {
+  const start = new Date(e.scheduledAt);
+  return {
+    id: e.id,
+    title: e.title,
+    type: e.type,
+    dayLabel: String(start.getDate()).padStart(2, '0'),
+    monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
+    timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    location: e.venue ?? 'TBA',
+    status: start.getTime() > Date.now() ? 'upcoming' : 'completed',
+    description: e.description ?? 'No description available.',
+    whatToExpect: e.agenda,
+    participants: `${e.registeredCount} Participants`,
+  };
+}
 
 export function useRescheduleBooking() {
   const queryClient = useQueryClient();
@@ -665,6 +686,7 @@ export function useEvents() {
           return {
             id: e.id,
             title: e.title,
+            type: e.type,
             dayLabel: String(d.getDate()),
             monthLabel: d.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
             timeLabel: d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),

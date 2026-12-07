@@ -6,7 +6,6 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs } from '../../components/ui/Tabs';
 import { Button } from '../../components/ui/Button';
-import { PageLoading } from '../../components/ui/PageLoading';
 
 type TabValue = 'all' | EventStatus;
 
@@ -28,18 +27,32 @@ export function EventsPage() {
   const [tab, setTab] = useState<TabValue>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [registered, setRegistered] = useState<Record<string, boolean>>({});
-
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
   const events = data ?? [];
 
   const filtered = useMemo(() => {
-    return tab === 'all' ? events : events.filter((event) => event.status === tab);
-  }, [events, tab]);
+    const q = query.trim().toLowerCase();
+    return events.filter((event) => {
+      const matchesTab = tab === 'all' || event.status === tab;
+      const matchesQuery = q === '' || event.title.toLowerCase().includes(q);
+      const matchesType = typeFilter === 'all' || event.type === typeFilter;
+      return matchesTab && matchesQuery && matchesType;
+    });
+  }, [events, tab, query, typeFilter]);
 
-  const selected =
-    events.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1] ?? events[0];
+  const selected = filtered.find((e) => e.id === selectedId) ?? filtered[filtered.length - 1];
 
   if (isLoading) {
-    return <PageLoading />;
+    return (
+      <div>
+        <div className="mb-6 h-7 w-40 animate-pulse rounded bg-slate-200" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="h-96 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-96 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+      </div>
+    );
   }
 
   const isRegistered = selected ? (registered[selected.id] ?? false) : false;
@@ -54,7 +67,32 @@ export function EventsPage() {
           <div className="px-4 pt-2">
             <Tabs tabs={TABS} value={tab} onChange={setTab} />
           </div>
+          <div className="px-4 pb-3">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search events..."
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            />
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            >
+              <option value="all">All types</option>
+              <option value="hackathon">Hackathon</option>
+              <option value="seminar">Seminar</option>
+              <option value="workshop">Workshop</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
           <div className="flex flex-col divide-y divide-slate-100 p-4">
+            {filtered.length === 0 && (
+              <div className="px-4 py-10 text-center text-sm text-slate-500">
+                No events found. Try a different search or filter.
+              </div>
+            )}
             {filtered.map((event) => {
               const badge = STATUS_BADGE[event.status];
               return (
@@ -93,7 +131,9 @@ export function EventsPage() {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
               <div className="absolute bottom-3 left-3 text-white">
-                <span className="text-xs font-semibold uppercase tracking-wider text-blue-300">Live Campus Event</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-blue-300">
+                  Live Campus Event
+                </span>
                 <p className="text-sm font-bold">WinNovation FORGE Studio</p>
               </div>
             </div>
