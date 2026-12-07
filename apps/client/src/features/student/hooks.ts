@@ -789,26 +789,8 @@ export function useVideoProgress(courseId: string | undefined) {
   });
 }
 
-export function useUpdateVideoProgress() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: {
-      courseId: string;
-      dayNumber: number;
-      positionSeconds: number;
-      durationSeconds: number;
-    }) =>
-      apiRequest<{ progress: VideoProgressDto }>('/api/video-progress', {
-        method: 'POST',
-        body: input,
-      }).then((r) => r.progress),
-    onSuccess: (progress) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['student', 'video-progress', progress.courseId],
-      });
-    },
-  });
-}
+// Saving playback progress lives in features/course-player/hooks.ts
+// (useLessonProgressReporter), which writes into this query's cache.
 
 export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
   return useQuery({
