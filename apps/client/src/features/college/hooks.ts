@@ -48,3 +48,24 @@ export function useCollegeStatistics() {
       ).then((response) => response.statistics),
   });
 }
+// College Course-wise Attendance Report
+export interface CollegeCourseAttendanceDto {
+  courseId: string;
+  courseTitle: string;
+  studentsEnrolled: number;
+  present: number;
+  absent: number;
+  excused: number;
+  totalRecords: number;
+  attendancePercentage: number;
+}
+
+export function useCollegeAttendanceReport() {
+  return useQuery({
+    queryKey: ['college', 'attendance-report'],
+    queryFn: () =>
+      apiRequest<{ attendanceReport: CollegeCourseAttendanceDto[] }>(
+        '/api/colleges/mine/attendance'
+      ).then((response) => response.attendanceReport),
+  });
+}

@@ -253,3 +253,140 @@ export async function getCollegeStatistics(
     totalMentors,
   };
 }
+// College Course-wise Attendance Report
+export interface CollegeCourseAttendanceDto {
+  courseId: string;
+  courseTitle: string;
+  studentsEnrolled: number;
+  present: number;
+  absent: number;
+  excused: number;
+  totalRecords: number;
+  attendancePercentage: number;
+}
+
+export async function getCollegeAttendanceReport(
+  collegeId: string
+): Promise<CollegeCourseAttendanceDto[]> {
+  // Get students belonging to this college
+  const students = await prisma.studentProfile.findMany({
+    where: { collegeId },
+    select: { userId: true },
+  });
+
+  const studentIds = students.map((student) => student.userId);
+
+  if (studentIds.length === 0) {
+    return [];
+  }
+
+  // Get active and completed course enrollments
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentIds },
+      status: { in: ['active', 'completed'] },
+    },
+    select: {
+      courseId: true,
+      studentId: true,
+      course: {
+        select: {
+          title: true,
+        },
+      },
+    },
+  });
+
+  if (enrollments.length === 0) {
+    return [];
+  }
+
+  // Count unique enrolled students per course
+  const courseMap = new Map<
+    string,
+    {
+      courseTitle: string;
+      studentIds: Set<string>;
+      present: number;
+      absent: number;
+      excused: number;
+    }
+  >();
+
+  for (const enrollment of enrollments) {
+    if (!courseMap.has(enrollment.courseId)) {
+      courseMap.set(enrollment.courseId, {
+        courseTitle: enrollment.course.title,
+        studentIds: new Set<string>(),
+        present: 0,
+        absent: 0,
+        excused: 0,
+      });
+    }
+
+    courseMap.get(enrollment.courseId)!.studentIds.add(
+      enrollment.studentId
+    );
+  }
+
+  const courseIds = Array.from(courseMap.keys());
+
+  // Read existing trainer attendance records
+  const attendanceRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: studentIds },
+      session: {
+        courseId: { in: courseIds },
+      },
+    },
+    select: {
+      status: true,
+      session: {
+        select: {
+          courseId: true,
+        },
+      },
+    },
+  });
+
+  // Aggregate attendance course-wise
+  for (const record of attendanceRecords) {
+    const course = courseMap.get(record.session.courseId);
+
+    if (!course) continue;
+
+    if (record.status === 'present') {
+      course.present++;
+    } else if (record.status === 'absent') {
+      course.absent++;
+    } else if (record.status === 'excused') {
+      course.excused++;
+    }
+  }
+
+  return Array.from(courseMap.entries()).map(([courseId, course]) => {
+    const totalRecords =
+      course.present + course.absent + course.excused;
+
+    const attendancePercentage =
+      course.present + course.absent > 0
+        ? Number(
+            (
+              (course.present / (course.present + course.absent)) *
+              100
+            ).toFixed(2)
+          )
+        : 0;
+
+    return {
+      courseId,
+      courseTitle: course.courseTitle,
+      studentsEnrolled: course.studentIds.size,
+      present: course.present,
+      absent: course.absent,
+      excused: course.excused,
+      totalRecords,
+      attendancePercentage,
+    };
+  });
+}
