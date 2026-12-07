@@ -3,7 +3,11 @@ import type { AttendanceRecord, CourseSession } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createNotification } from '../notifications/notification.service.js';
+import type { RosterEntryDto } from '@forge-loom/shared-types';
+import { loadEnrollmentEligibility } from '../certificates/certificateEligibility.js';
+import { tryRecordCourseCompletions } from '../progress/courseCompletion.js';
 import {
+  canManageCourseContent,
   canViewCourse,
   isCourseAdminOwner,
   isCourseTrainer,
@@ -79,28 +83,20 @@ export async function listCourseSessions(
   });
 }
 
-export interface RosterEntry {
-  studentId: string;
-  email: string;
-  enrollmentId: string;
-  enrollmentStatus: string;
-}
-
-export async function getRoster(
-  courseId: string,
-  trainerUserId: string
-): Promise<RosterEntry[]> {
+/**
+ * Students on a course (active + completed enrollments) with their
+ * completion and certificate eligibility. Open to the course's trainer and
+ * its owning course admin — the two roles that may issue certificates.
+ */
+export async function getRoster(courseId: string, viewerUserId: string): Promise<RosterEntryDto[]> {
   const course = await requireCourse(courseId);
-
-  if (!isCourseTrainer(course, trainerUserId)) {
+  if (!(await canManageCourseContent(course, viewerUserId))) {
     throw new ApiError(403, 'You do not have access to this course');
   }
 
   const enrollments = await prisma.enrollment.findMany({
-    where: {
-      courseId,
-      status: { in: ['active', 'completed'] },
-    },
+    where: { courseId, status: { in: ['active', 'completed'] } },
+    orderBy: { createdAt: 'asc' },
   });
 
   const students = await prisma.user.findMany({
@@ -108,17 +104,26 @@ export async function getRoster(
       id: { in: enrollments.map((enrollment) => enrollment.studentId) },
     },
   });
+  const emailByStudentId = new Map(students.map((s) => [s.id, s.email]));
+  const eligibility = await loadEnrollmentEligibility(course, enrollments);
 
-  const emailByStudentId = new Map(
-    students.map((student) => [student.id, student.email])
-  );
-
-  return enrollments.map((enrollment) => ({
-    studentId: enrollment.studentId,
-    email: emailByStudentId.get(enrollment.studentId) ?? '',
-    enrollmentId: enrollment.id,
-    enrollmentStatus: enrollment.status,
-  }));
+  return enrollments.flatMap((enrollment) => {
+    const details = eligibility.get(enrollment.id);
+    if (!details) return [];
+    return [
+      {
+        studentId: enrollment.studentId,
+        email: emailByStudentId.get(enrollment.studentId) ?? '',
+        enrollmentId: enrollment.id,
+        enrollmentStatus: enrollment.status,
+        completion: details.completion,
+        eligibility: details.eligibility,
+        certificate: details.certificate
+          ? { id: details.certificate.id, issuedAt: details.certificate.issuedAt.toISOString() }
+          : null,
+      },
+    ];
+  });
 }
 
 async function getOwnedSession(
@@ -180,6 +185,10 @@ export async function updateSession(
       cancelReason,
     },
   });
+
+  // Holding or cancelling a session can finish the course's schedule, which
+  // decides offline completion.
+  await tryRecordCourseCompletions(session.courseId);
 
   if (input.status === 'cancelled') {
     const enrollments = await prisma.enrollment.findMany({
@@ -308,13 +317,16 @@ export async function markAttendance(
     )
   );
 
-  return prisma.courseSession.update({
+  const updated = await prisma.courseSession.update({
     where: { id: sessionId },
     data: {
       status: 'completed',
       cancelReason: null,
     },
   });
+  // Attendance can complete the course for students who now meet the policy.
+  await tryRecordCourseCompletions(course.id);
+  return updated;
 }
 
 export interface AttendanceHistoryRow {

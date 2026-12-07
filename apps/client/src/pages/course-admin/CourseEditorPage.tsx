@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
-  parseYouTubeVideoId,
-  youTubeThumbnailUrl,
+  ArrowLeft,
+  BookOpen,
+  Eye,
+  GraduationCap,
+  ListOrdered,
+  Plus,
+  Trash2,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
+import {
+  SUPPORTED_PAID_COURSE_CURRENCIES,
   type CourseDeliveryMode,
+  type CourseStatus,
   type SyllabusDayDto,
 } from '@forge-loom/shared-types';
 import {
@@ -15,6 +25,24 @@ import {
   useDeleteCourse,
   useUpdateCourseStatus,
 } from '../../features/course-admin/hooks';
+import { useCourseSessions } from '../../features/trainer/hooks';
+import {
+  errorCount,
+  LIMITS,
+  lockedDayIds,
+  newEditorDay,
+  publishReadiness,
+  renumber,
+  syllabusEditProblem,
+  toEditorDays,
+  toSyllabusInput,
+  validateCourseForm,
+  type EditorDay,
+} from '../../features/course-admin/courseForm';
+import { EditorSection, FormField } from '../../features/course-admin/FormField';
+import { CONTROL_CLASS, controlTone, describedBy } from '../../features/course-admin/formStyles';
+import { PublishChecklist } from '../../features/course-admin/PublishChecklist';
+import { SyllabusEditor } from '../../features/course-admin/SyllabusEditor';
 import { Modal } from '../../components/ui/Modal';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -37,18 +65,32 @@ const FIELD_LABELS: Record<string, string> = {
   trainerEmail: 'Trainer',
 };
 
-function renumber(days: SyllabusDayDto[]): SyllabusDayDto[] {
-  return days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
-}
-
 // Sentinel for "the current trainer isn't in the active list (e.g. suspended)
 // — leave the assignment as it is".
 const KEEP_CURRENT_TRAINER = '__keep__';
 
-function hasInvalidVideo(day: SyllabusDayDto): boolean {
-  const value = day.youtubeVideoId?.trim();
-  return Boolean(value) && parseYouTubeVideoId(value!) === null;
-}
+const STATUS_INFO: Record<
+  CourseStatus,
+  { tone: 'slate' | 'green' | 'blue'; label: string; description: string }
+> = {
+  draft: {
+    tone: 'slate',
+    label: 'Draft',
+    description: 'Only you can see this course. Publish it to list it in the student catalog.',
+  },
+  published: {
+    tone: 'green',
+    label: 'Published',
+    description:
+      'Listed in the catalog and open for enrollment. Archive it to stop new enrollments — enrolled students keep access.',
+  },
+  archived: {
+    tone: 'blue',
+    label: 'Archived',
+    description:
+      "Read-only. Enrolled students and the trainer can still open it, but it's no longer in the catalog.",
+  },
+};
 
 interface FormSnapshot {
   title: string;
@@ -77,19 +119,31 @@ function snapshotKey(form: FormSnapshot): string {
   });
 }
 
+type TouchedField = 'title' | 'durationHours' | 'durationDays';
+
 export function CourseEditorPage() {
   const { id } = useParams<{ id: string }>();
   const isEditing = Boolean(id);
   const navigate = useNavigate();
 
   const { data: existing, isLoading, error: loadError } = useCourse(id);
-  const { data: trainers, isLoading: trainersLoading } = useAssignableTrainers();
+  const {
+    data: trainers,
+    isLoading: trainersLoading,
+    error: trainersError,
+  } = useAssignableTrainers();
+  // Held/cancelled sessions pin their syllabus day (offline courses only).
+  const { data: sessions } = useCourseSessions(
+    existing?.deliveryMode === 'offline' ? existing.id : undefined
+  );
   const createCourse = useCreateCourse();
   const updateCourse = useUpdateCourse(id ?? '');
   const updateStatus = useUpdateCourseStatus(id ?? '');
   const deleteCourse = useDeleteCourse(id ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -98,12 +152,19 @@ export function CourseEditorPage() {
   const [durationDays, setDurationDays] = useState('0');
   const [price, setPrice] = useState('0');
   const [currency, setCurrency] = useState('INR');
-  const [syllabus, setSyllabus] = useState<SyllabusDayDto[]>([]);
+  const [syllabus, setSyllabus] = useState<EditorDay[]>([]);
   // '' = no trainer; otherwise a trainer email or KEEP_CURRENT_TRAINER.
   const [trainerEmail, setTrainerEmail] = useState('');
   const [initialTrainerEmail, setInitialTrainerEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [touched, setTouched] = useState<Set<TouchedField>>(new Set());
+  const [showAllErrors, setShowAllErrors] = useState(false);
+  const [syllabusNotice, setSyllabusNotice] = useState<string | null>(null);
+  const [focusDayKey, setFocusDayKey] = useState<string | null>(null);
+  // Synchronous guard: state updates land a render late, so a fast double
+  // click could otherwise send two save/publish requests.
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (!existing) return;
@@ -114,7 +175,7 @@ export function CourseEditorPage() {
     setDurationDays(String(existing.durationDays));
     setPrice(String(existing.price));
     setCurrency(existing.currency);
-    setSyllabus(existing.syllabus);
+    setSyllabus(toEditorDays(existing.syllabus));
   }, [existing]);
 
   // Pre-select the currently assigned trainer once both the course and the
@@ -157,6 +218,7 @@ export function CourseEditorPage() {
       ),
     [existing, initialTrainerEmail]
   );
+  const syllabusForApi = toSyllabusInput(syllabus, deliveryMode);
   const currentKey = snapshotKey({
     title,
     description,
@@ -165,11 +227,29 @@ export function CourseEditorPage() {
     durationDays,
     price,
     currency,
-    syllabus,
+    syllabus: syllabusForApi,
     trainerEmail,
   });
   const isArchived = existing?.status === 'archived';
   const isDirty = !isArchived && currentKey !== savedKey;
+
+  const formValues = {
+    title,
+    description,
+    deliveryMode,
+    durationHours,
+    durationDays,
+    price,
+    currency,
+    syllabus,
+  };
+  const errors = validateCourseForm(formValues);
+  const hasTrainer = trainerEmail !== '';
+  const readiness = publishReadiness(formValues, existing?.status, hasTrainer);
+  const locked = useMemo(
+    () => lockedDayIds(existing?.syllabus ?? [], sessions ?? []),
+    [existing, sessions]
+  );
 
   useUnsavedChangesGuard(isDirty);
 
@@ -208,31 +288,70 @@ export function CourseEditorPage() {
     );
   }
 
+  /** Field errors appear once a field was left, or after a save attempt. */
+  function shown(field: TouchedField): string | undefined {
+    return showAllErrors || touched.has(field) ? errors[field] : undefined;
+  }
+
+  function touch(field: TouchedField) {
+    setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
+  }
+
+  /** Applies a syllabus edit unless the server would refuse it on save. */
+  function changeSyllabus(next: EditorDay[]): boolean {
+    const problem = syllabusEditProblem(existing?.syllabus ?? [], next, locked);
+    if (problem) {
+      setSyllabusNotice(problem);
+      return false;
+    }
+    setSyllabusNotice(null);
+    setSyllabus(next);
+    return true;
+  }
+
   function addDay() {
-    setSyllabus((prev) =>
-      renumber([...prev, { dayNumber: prev.length + 1, title: '', description: '' }])
-    );
+    const day = newEditorDay(syllabus.length + 1, deliveryMode);
+    if (changeSyllabus(renumber([...syllabus, day]))) setFocusDayKey(day.key);
+  }
+
+  function requestRemoveDay(index: number) {
+    const day = syllabus[index];
+    if (!day) return;
+    // Removing a saved lesson from a live course deletes students' progress
+    // on it when saved — ask first. Unsaved or draft lessons go straight away.
+    if (day.id && existing?.status === 'published') {
+      const blocked = syllabusEditProblem(
+        existing.syllabus,
+        renumber(syllabus.filter((_, i) => i !== index)),
+        locked
+      );
+      if (blocked) {
+        setSyllabusNotice(blocked);
+        return;
+      }
+      setPendingRemoval(index);
+      return;
+    }
+    removeDay(index);
   }
 
   function removeDay(index: number) {
-    setSyllabus((prev) => renumber(prev.filter((_, i) => i !== index)));
+    changeSyllabus(renumber(syllabus.filter((_, i) => i !== index)));
   }
 
   function moveDay(index: number, direction: -1 | 1) {
-    setSyllabus((prev) => {
-      const next = [...prev];
-      const target = index + direction;
-      if (target < 0 || target >= next.length) return prev;
-      const day = next[index];
-      const swapWith = next[target];
-      if (!day || !swapWith) return prev;
-      next[index] = swapWith;
-      next[target] = day;
-      return renumber(next);
-    });
+    const target = index + direction;
+    if (target < 0 || target >= syllabus.length) return;
+    const next = [...syllabus];
+    const day = next[index];
+    const swapWith = next[target];
+    if (!day || !swapWith) return;
+    next[index] = swapWith;
+    next[target] = day;
+    changeSyllabus(renumber(next));
   }
 
-  function updateDay(index: number, patch: Partial<SyllabusDayDto>) {
+  function updateDay(index: number, patch: Partial<EditorDay>) {
     setSyllabus((prev) => prev.map((day, i) => (i === index ? { ...day, ...patch } : day)));
   }
 
@@ -241,26 +360,25 @@ export function CourseEditorPage() {
     setError(null);
     setSaved(false);
 
-    if (syllabus.some(hasInvalidVideo)) {
-      setError('Fix the highlighted YouTube links before saving.');
+    if (errorCount(errors) > 0) {
+      setShowAllErrors(true);
+      const count = errorCount(errors);
+      setError(
+        `Fix the ${count} highlighted ${count === 1 ? 'problem' : 'problems'} before saving.`
+      );
       return false;
     }
 
     const fields = {
-      title,
-      description: description || undefined,
+      title: title.trim(),
+      description: description.trim() ? description : undefined,
       deliveryMode,
       durationHours: Number(durationHours),
       durationDays: Number(durationDays),
       price: Number(price),
-      currency,
+      currency: currency.trim().toUpperCase(),
       // Store just the video id even if a full URL was pasted.
-      syllabus: syllabus.map((day) => ({
-        ...day,
-        youtubeVideoId: day.youtubeVideoId?.trim()
-          ? (parseYouTubeVideoId(day.youtubeVideoId) ?? undefined)
-          : undefined,
-      })),
+      syllabus: syllabusForApi,
     };
 
     try {
@@ -272,6 +390,8 @@ export function CourseEditorPage() {
           ...(trainerChanged && { trainerEmail: trainerEmail || null }),
         });
         setSaved(true);
+        setShowAllErrors(false);
+        setTouched(new Set());
       } else {
         const course = await createCourse.mutateAsync({
           ...fields,
@@ -286,33 +406,53 @@ export function CourseEditorPage() {
     }
   }
 
+  /** One save/publish/archive at a time, even on a fast double click. */
+  async function exclusive(task: () => Promise<unknown>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      await task();
+    } finally {
+      busyRef.current = false;
+    }
+  }
+
   function handleSave() {
-    void saveCourse();
+    void exclusive(saveCourse);
   }
 
   // Publishing what's on screen: unsaved edits are saved first, and nothing is
   // published if that save fails.
-  async function handlePublish() {
-    if (isDirty && !(await saveCourse())) return;
-    setError(null);
-    setSaved(false);
-    try {
-      await updateStatus.mutateAsync('published');
-    } catch (err) {
-      setError(apiErrorMessage(err, 'Could not publish this course.'));
-    }
+  function handlePublish() {
+    void exclusive(async () => {
+      if (isDirty && !(await saveCourse())) return;
+      setError(null);
+      setSaved(false);
+      try {
+        await updateStatus.mutateAsync('published');
+      } catch (err) {
+        setError(apiErrorMessage(err, 'Could not publish this course.'));
+      }
+    });
   }
 
   // Archiving freezes the course, so unsaved edits would be lost for good.
-  async function handleArchive() {
-    if (isDirty && !(await saveCourse())) return;
-    setError(null);
-    setSaved(false);
-    try {
-      await updateStatus.mutateAsync('archived');
-    } catch (err) {
-      setError(apiErrorMessage(err, 'Could not archive this course.'));
-    }
+  function handleArchive() {
+    void exclusive(async () => {
+      if (isDirty && !(await saveCourse())) {
+        setConfirmingArchive(false);
+        return;
+      }
+      setError(null);
+      setSaved(false);
+      try {
+        await updateStatus.mutateAsync('archived');
+      } catch (err) {
+        setError(apiErrorMessage(err, 'Could not archive this course.'));
+      } finally {
+        setConfirmingArchive(false);
+      }
+    });
   }
 
   async function handleDelete() {
@@ -326,31 +466,68 @@ export function CourseEditorPage() {
   }
 
   const isSaving = createCourse.isPending || updateCourse.isPending;
+  const isBusy = isSaving || updateStatus.isPending;
   const canDelete = existing?.status === 'draft' || existing?.status === 'archived';
+  const status = existing ? STATUS_INFO[existing.status] : null;
+  const showChecklist = !existing || existing.status === 'draft';
+  const priceError = errors.price;
+  const isFree = Number(price) === 0 && price.trim() !== '';
+  const normalizedCurrency = currency.trim().toUpperCase();
+  const legacyCurrency =
+    normalizedCurrency !== '' && !SUPPORTED_PAID_COURSE_CURRENCIES.includes(normalizedCurrency);
+  const removalDay = pendingRemoval !== null ? syllabus[pendingRemoval] : undefined;
+
+  const saveStateMessage = error ? null : isSaving ? (
+    <p className="text-sm text-slate-500" role="status">
+      Saving…
+    </p>
+  ) : saved && !isDirty ? (
+    <p className="text-sm text-green-600" role="status">
+      All changes saved.
+    </p>
+  ) : isDirty ? (
+    <p className="text-sm text-amber-600" role="status">
+      You have unsaved changes.
+    </p>
+  ) : null;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl pb-24 lg:pb-0">
+      <Link
+        to="/course-admin"
+        className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600"
+      >
+        <ArrowLeft size={13} aria-hidden /> My Courses
+      </Link>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            {isEditing ? 'Edit Course' : 'New Course'}
-          </h1>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-xl font-semibold text-slate-900 sm:text-2xl">
+              {isEditing ? existing?.title || 'Edit course' : 'New course'}
+            </h1>
+            {status && <Badge tone={status.tone}>{status.label}</Badge>}
+          </div>
           <p className="text-sm text-slate-500">
-            Set the course details and build its day-by-day syllabus.
+            {isEditing
+              ? 'Edit the course details and its day-by-day syllabus.'
+              : 'Set the course details and build its day-by-day syllabus.'}
           </p>
         </div>
         {existing && (
-          <Badge
-            tone={
-              existing.status === 'published'
-                ? 'green'
-                : existing.status === 'archived'
-                  ? 'blue'
-                  : 'slate'
-            }
-          >
-            {existing.status}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={`/course-admin/courses/${existing.id}/preview`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Eye size={14} aria-hidden /> Student preview
+            </Link>
+            <Link
+              to={`/course-admin/courses/${existing.id}/students`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <GraduationCap size={14} aria-hidden /> Students &amp; certificates
+            </Link>
+          </div>
         )}
       </div>
 
@@ -361,91 +538,217 @@ export function CourseEditorPage() {
         </div>
       )}
 
-      <fieldset disabled={isArchived} className="contents">
-        <Card className="mb-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Title</label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Full Stack Web Development"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
-              <Input
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="What will students learn?"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Delivery Mode</label>
-              <select
-                value={deliveryMode}
-                onChange={(e) => setDeliveryMode(e.target.value as CourseDeliveryMode)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <fieldset disabled={isArchived} className="flex min-w-0 flex-col gap-6">
+          <legend className="sr-only">Course details</legend>
+
+          <EditorSection
+            id="info"
+            title="Course information"
+            description="What students see first in the catalog."
+            icon={<BookOpen size={18} aria-hidden />}
+          >
+            <div className="flex flex-col gap-4">
+              <FormField
+                id="course-title"
+                label="Title"
+                required
+                error={shown('title')}
+                trailing={
+                  <span
+                    className={`text-xs ${title.trim().length > LIMITS.titleMax ? 'text-red-600' : 'text-slate-400'}`}
+                  >
+                    {title.trim().length}/{LIMITS.titleMax}
+                  </span>
+                }
               >
-                <option value="online">Online</option>
-                <option value="offline">Offline</option>
-              </select>
+                <Input
+                  id="course-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onBlur={() => touch('title')}
+                  placeholder="e.g. Full Stack Web Development"
+                  aria-invalid={Boolean(shown('title'))}
+                  aria-describedby={describedBy('course-title')}
+                  className={shown('title') ? controlTone(true) : ''}
+                />
+              </FormField>
+              <FormField
+                id="course-description"
+                label="Description"
+                hint="Optional, but shown in the catalog and on the course page. Line breaks are kept."
+              >
+                <textarea
+                  id="course-description"
+                  rows={5}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="What will students learn? Who is it for?"
+                  aria-describedby={describedBy('course-description')}
+                  className={`${CONTROL_CLASS} ${controlTone(false)} resize-y`}
+                />
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Currency</label>
-              <Input
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                placeholder="INR"
-              />
+          </EditorSection>
+
+          <EditorSection
+            id="delivery"
+            title="Delivery and pricing"
+            description="How the course runs and what it costs."
+            icon={<Wallet size={18} aria-hidden />}
+          >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField
+                id="delivery-mode"
+                label="Delivery mode"
+                className="sm:col-span-2"
+                hint={
+                  deliveryMode === 'online'
+                    ? 'Self-paced: video and reading lessons in the course player.'
+                    : 'In person: a session per syllabus day, with attendance taken by the trainer.'
+                }
+              >
+                <select
+                  id="delivery-mode"
+                  value={deliveryMode}
+                  onChange={(e) => setDeliveryMode(e.target.value as CourseDeliveryMode)}
+                  aria-describedby={describedBy('delivery-mode')}
+                  className={`${CONTROL_CLASS} ${controlTone(false)}`}
+                >
+                  <option value="online">Online</option>
+                  <option value="offline">In person (offline)</option>
+                </select>
+              </FormField>
+              <FormField
+                id="duration-hours"
+                label="Duration (hours)"
+                required
+                error={shown('durationHours')}
+                hint="Total learning time, in whole hours."
+              >
+                <Input
+                  id="duration-hours"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={LIMITS.durationHoursMax}
+                  step={1}
+                  value={durationHours}
+                  onChange={(e) => setDurationHours(e.target.value)}
+                  onBlur={() => touch('durationHours')}
+                  aria-invalid={Boolean(shown('durationHours'))}
+                  aria-describedby={describedBy('duration-hours')}
+                  className={shown('durationHours') ? controlTone(true) : ''}
+                />
+              </FormField>
+              <FormField
+                id="duration-days"
+                label="Duration (days)"
+                required
+                error={shown('durationDays')}
+                hint="How many days the course runs."
+              >
+                <Input
+                  id="duration-days"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={LIMITS.durationDaysMax}
+                  step={1}
+                  value={durationDays}
+                  onChange={(e) => setDurationDays(e.target.value)}
+                  onBlur={() => touch('durationDays')}
+                  aria-invalid={Boolean(shown('durationDays'))}
+                  aria-describedby={describedBy('duration-days')}
+                  className={shown('durationDays') ? controlTone(true) : ''}
+                />
+              </FormField>
+              <FormField
+                id="course-price"
+                label="Price"
+                required
+                // Price problems show as you type — same rule the server enforces.
+                error={priceError}
+                hint={
+                  isFree
+                    ? 'Free course — students enroll without paying.'
+                    : 'Paid course — students pay once through Razorpay. Use 0 for free.'
+                }
+              >
+                <Input
+                  id="course-price"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={LIMITS.priceMax}
+                  step={0.01}
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  aria-invalid={Boolean(priceError)}
+                  aria-describedby={describedBy('course-price')}
+                  className={priceError ? controlTone(true) : ''}
+                />
+              </FormField>
+              <FormField
+                id="course-currency"
+                label="Currency"
+                hint={
+                  legacyCurrency
+                    ? `${normalizedCurrency} can only be used for a free course. Switch to INR to charge for it.`
+                    : 'Paid courses are charged in INR.'
+                }
+              >
+                <select
+                  id="course-currency"
+                  value={normalizedCurrency || 'INR'}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  aria-describedby={describedBy('course-currency')}
+                  className={`${CONTROL_CLASS} ${controlTone(false)}`}
+                >
+                  {SUPPORTED_PAID_COURSE_CURRENCIES.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                  {legacyCurrency && (
+                    <option value={normalizedCurrency}>
+                      {normalizedCurrency} (free courses only)
+                    </option>
+                  )}
+                </select>
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Duration (hours)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                max={10000}
-                step={1}
-                value={durationHours}
-                onChange={(e) => setDurationHours(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Duration (days)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                max={3650}
-                step={1}
-                value={durationDays}
-                onChange={(e) => setDurationDays(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Price</label>
-              <Input
-                type="number"
-                min={0}
-                max={99999999.99}
-                step={0.01}
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="trainer">
-                Assigned Trainer
-              </label>
+          </EditorSection>
+
+          <EditorSection
+            id="trainer"
+            title="Trainer assignment"
+            description="Optional. The assigned trainer teaches the course and can issue certificates."
+            icon={<UserRound size={18} aria-hidden />}
+          >
+            <FormField
+              id="trainer-select"
+              label="Assigned trainer"
+              error={
+                trainersError
+                  ? apiErrorMessage(trainersError, "Couldn't load the trainer list.")
+                  : undefined
+              }
+              hint={
+                trainers && trainers.length === 0
+                  ? 'No active trainers are available to assign yet.'
+                  : deliveryMode === 'offline'
+                    ? 'In-person sessions are assigned to this trainer, who takes attendance.'
+                    : 'Students see whether a trainer is assigned, never their email.'
+              }
+            >
               <select
-                id="trainer"
+                id="trainer-select"
                 value={trainerEmail}
                 onChange={(e) => setTrainerEmail(e.target.value)}
-                disabled={trainersLoading}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50"
+                disabled={trainersLoading || Boolean(trainersError)}
+                aria-describedby={describedBy('trainer-select')}
+                className={`${CONTROL_CLASS} ${controlTone(false)}`}
               >
                 <option value="">
                   {trainersLoading ? 'Loading trainers…' : 'No trainer assigned'}
@@ -460,139 +763,187 @@ export function CourseEditorPage() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-slate-400">
-                Only offline courses generate a session calendar for the assigned trainer to take
-                attendance on.
+            </FormField>
+          </EditorSection>
+
+          <EditorSection
+            id="syllabus"
+            title="Syllabus and lessons"
+            description={
+              deliveryMode === 'online'
+                ? 'One lesson per day: a video, or reading that students mark as read.'
+                : 'One session per day.'
+            }
+            icon={<ListOrdered size={18} aria-hidden />}
+            actions={
+              !isArchived && syllabus.length > 0 ? (
+                <Button variant="secondary" onClick={addDay}>
+                  <Plus size={14} aria-hidden /> Add lesson
+                </Button>
+              ) : undefined
+            }
+          >
+            <SyllabusEditor
+              days={syllabus}
+              deliveryMode={deliveryMode}
+              readOnly={isArchived}
+              errors={showAllErrors ? errors.days : visibleVideoErrors(errors.days)}
+              lockedIds={locked}
+              notice={syllabusNotice}
+              onAdd={addDay}
+              onMove={moveDay}
+              onRemove={requestRemoveDay}
+              onUpdate={updateDay}
+              focusKey={focusDayKey}
+              onFocused={() => setFocusDayKey(null)}
+            />
+          </EditorSection>
+        </fieldset>
+
+        <aside
+          className="flex flex-col gap-6 lg:sticky lg:top-6 lg:self-start"
+          aria-label="Publishing and management"
+        >
+          <section
+            aria-labelledby="manage-heading"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <h2 id="manage-heading" className="font-semibold text-slate-900">
+              {existing ? 'Status' : 'Create course'}
+            </h2>
+            <p className="mb-4 text-sm text-slate-500">
+              {status
+                ? status.description
+                : 'Save to create the course as a draft. You can publish it afterwards.'}
+            </p>
+
+            {error && (
+              <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                {error}
               </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="mb-6">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-semibold text-slate-900">Syllabus</h2>
-            {!isArchived && (
-              <Button variant="secondary" onClick={addDay}>
-                <Plus size={14} /> Add Day
-              </Button>
             )}
-          </div>
+            <div className="mb-3">{saveStateMessage}</div>
 
-          {syllabus.length === 0 && (
-            <p className="text-sm text-slate-400">No syllabus days yet — add the first one.</p>
-          )}
-
-          <div className="flex flex-col gap-3">
-            {syllabus.map((day, index) => (
-              <div key={index} className="rounded-xl border border-slate-200 p-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500">Day {day.dayNumber}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => moveDay(index, -1)}
-                      disabled={index === 0}
-                      className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label="Move up"
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveDay(index, 1)}
-                      disabled={index === syllabus.length - 1}
-                      className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label="Move down"
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeDay(index)}
-                      className="rounded p-1 text-red-400 hover:bg-red-50"
-                      aria-label="Remove day"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-                <Input
-                  className="mb-2"
-                  placeholder="Day title"
-                  value={day.title}
-                  onChange={(e) => updateDay(index, { title: e.target.value })}
-                />
-                <Input
-                  className={deliveryMode === 'online' ? 'mb-2' : ''}
-                  placeholder="Day description (optional)"
-                  value={day.description ?? ''}
-                  onChange={(e) => updateDay(index, { description: e.target.value })}
-                />
-                {deliveryMode === 'online' && (
-                  <VideoField
-                    value={day.youtubeVideoId ?? ''}
-                    onChange={(value) => updateDay(index, { youtubeVideoId: value })}
-                  />
+            {!isArchived && (
+              <div className="flex flex-col gap-2">
+                <Button onClick={handleSave} disabled={isBusy || (isEditing && !isDirty)}>
+                  {isSaving ? 'Saving…' : isEditing ? 'Save changes' : 'Create draft'}
+                </Button>
+                {isEditing && existing?.status === 'draft' && (
+                  <Button
+                    variant="secondary"
+                    onClick={handlePublish}
+                    disabled={isBusy || !readiness.ready}
+                    aria-describedby="publish-checklist-heading"
+                  >
+                    {updateStatus.isPending
+                      ? 'Publishing…'
+                      : isDirty
+                        ? 'Save & publish'
+                        : 'Publish'}
+                  </Button>
+                )}
+                {isEditing && existing?.status === 'published' && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmingArchive(true)}
+                    disabled={isBusy}
+                  >
+                    {isDirty ? 'Save & archive…' : 'Archive…'}
+                  </Button>
                 )}
               </div>
-            ))}
-          </div>
-        </Card>
-      </fieldset>
+            )}
+          </section>
 
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
-      {saved && !isDirty && <p className="mb-4 text-sm text-green-600">Saved.</p>}
-      {isDirty && isEditing && !error && (
-        <p className="mb-4 text-sm text-amber-600">You have unsaved changes.</p>
-      )}
+          {showChecklist && <PublishChecklist readiness={readiness} />}
 
+          {isEditing && canDelete && (
+            <section
+              aria-labelledby="delete-heading"
+              className="rounded-2xl border border-red-100 bg-white p-5"
+            >
+              <h2 id="delete-heading" className="text-sm font-semibold text-slate-900">
+                Delete this course
+              </h2>
+              <p className="mb-3 text-xs text-slate-500">
+                Only possible if no student has ever enrolled. This can&apos;t be undone.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirmingDelete(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+              >
+                <Trash2 size={14} aria-hidden /> Delete course
+              </button>
+            </section>
+          )}
+        </aside>
+      </div>
+
+      {/* Phones: keep Save within reach at the bottom of a long form. */}
       {!isArchived && (
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={handleSave} disabled={isSaving || !title.trim()}>
-            {isSaving ? 'Saving…' : 'Save'}
+        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+          <span className="min-w-0 truncate text-xs text-slate-500">
+            {isSaving
+              ? 'Saving…'
+              : isDirty
+                ? 'Unsaved changes'
+                : isEditing
+                  ? 'All changes saved'
+                  : 'New course'}
+          </span>
+          <Button onClick={handleSave} disabled={isBusy || (isEditing && !isDirty)}>
+            {isSaving ? 'Saving…' : isEditing ? 'Save' : 'Create draft'}
           </Button>
-          {isEditing && existing?.status === 'draft' && (
-            <Button
-              variant="secondary"
-              onClick={handlePublish}
-              disabled={isSaving || updateStatus.isPending || syllabus.length === 0}
-              title={syllabus.length === 0 ? 'Add at least one syllabus day first' : undefined}
-            >
-              {isDirty ? 'Save & Publish' : 'Publish'}
-            </Button>
-          )}
-          {isEditing && existing?.status === 'published' && (
-            <Button
-              variant="secondary"
-              onClick={handleArchive}
-              disabled={isSaving || updateStatus.isPending}
-            >
-              {isDirty ? 'Save & Archive' : 'Archive'}
-            </Button>
-          )}
         </div>
       )}
 
-      {isEditing && canDelete && (
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 p-4">
-          <div>
-            <p className="text-sm font-medium text-slate-900">Delete this course</p>
-            <p className="text-xs text-slate-500">
-              Only possible if no student has ever enrolled. This can&apos;t be undone.
-            </p>
-          </div>
+      <Modal open={removalDay !== undefined} onClose={() => setPendingRemoval(null)}>
+        <h2 className="text-lg font-semibold text-slate-900">
+          Remove Day {removalDay?.dayNumber}
+          {removalDay?.title ? ` — “${removalDay.title}”` : ''}?
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">
+          This course is published, so students may have progress on this lesson. When you save, the
+          lesson and that progress are deleted, and later lessons move up a day.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setPendingRemoval(null)}>
+            Keep lesson
+          </Button>
           <button
             type="button"
             onClick={() => {
-              setDeleteError(null);
-              setConfirmingDelete(true);
+              if (pendingRemoval !== null) removeDay(pendingRemoval);
+              setPendingRemoval(null);
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
           >
-            <Trash2 size={14} /> Delete course
+            <Trash2 size={14} aria-hidden /> Remove lesson
           </button>
         </div>
-      )}
+      </Modal>
+
+      <Modal open={confirmingArchive} onClose={() => !isBusy && setConfirmingArchive(false)}>
+        <h2 className="text-lg font-semibold text-slate-900">Archive “{existing?.title}”?</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          It leaves the catalog and becomes read-only. Enrolled students and the trainer keep
+          access. Archiving can&apos;t be undone.
+          {isDirty ? ' Your unsaved changes are saved first.' : ''}
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setConfirmingArchive(false)} disabled={isBusy}>
+            Cancel
+          </Button>
+          <Button onClick={handleArchive} disabled={isBusy}>
+            {isBusy ? 'Archiving…' : 'Archive course'}
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         open={confirmingDelete}
@@ -628,51 +979,16 @@ export function CourseEditorPage() {
 }
 
 /**
- * Accepts a YouTube link or bare video ID. Shows a thumbnail when it parses,
- * an inline error when it doesn't, and collapses a pasted URL to just the ID
- * on blur so what's saved is obvious.
+ * Before the first save attempt, only video-link errors show (as you type —
+ * an unparseable link is worth flagging immediately); "needs a title" waits
+ * so a just-added lesson isn't shown as an error.
  */
-function VideoField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const trimmed = value.trim();
-  const videoId = trimmed ? parseYouTubeVideoId(trimmed) : null;
-  const invalid = Boolean(trimmed) && !videoId;
-
-  return (
-    <div>
-      <Input
-        placeholder="YouTube link or video ID (unlisted, not private)"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => {
-          if (videoId && videoId !== value) onChange(videoId);
-        }}
-        aria-invalid={invalid}
-        className={invalid ? 'border-red-300 focus:border-red-500 focus:ring-red-500' : ''}
-      />
-      {invalid && (
-        <p className="mt-1 text-xs text-red-600">
-          That doesn&apos;t look like a YouTube link or video ID.
-        </p>
-      )}
-      {videoId && (
-        <a
-          href={`https://www.youtube.com/watch?v=${videoId}`}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 p-2 hover:bg-slate-100"
-        >
-          <img
-            src={youTubeThumbnailUrl(videoId)}
-            alt=""
-            loading="lazy"
-            className="h-[54px] w-24 shrink-0 rounded object-cover bg-slate-200"
-          />
-          <span className="text-xs text-slate-500">
-            Video ID <span className="font-mono text-slate-700">{videoId}</span>
-            <span className="block text-blue-600">Open on YouTube to check it plays</span>
-          </span>
-        </a>
-      )}
-    </div>
-  );
+function visibleVideoErrors(
+  days: Record<number, { title?: string; video?: string }>
+): Record<number, { video?: string }> {
+  const visible: Record<number, { video?: string }> = {};
+  for (const [index, dayErrors] of Object.entries(days)) {
+    if (dayErrors.video) visible[Number(index)] = { video: dayErrors.video };
+  }
+  return visible;
 }

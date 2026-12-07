@@ -92,8 +92,12 @@ export const updateCourseStatusSchema = z.object({
 
 export const listCoursesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional(),
-  cursor: z.string().optional(),
+  cursor: z.string().max(500).optional(),
   deliveryMode: z.enum(['online', 'offline']).optional(),
+  // Search over title and description; blank means no search.
+  q: z.string().trim().max(100).optional(),
+  price: z.enum(['free', 'paid']).optional(),
+  sort: z.enum(['newest', 'price_asc', 'price_desc', 'title_asc', 'duration_asc']).optional(),
 });
 
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;

@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express';
+import type { CertificateDownloadDto } from '@forge-loom/shared-types';
 import { ApiError } from '../../utils/ApiError.js';
 import { issueCertificateSchema } from './certificate.validation.js';
 import * as certificateService from './certificate.service.js';
 import { toCertificateDto } from './certificate.mapper.js';
+import { listStudentCertificateStatus } from './certificateEligibility.js';
 
 function requireUser(req: Request) {
   if (!req.user) {
@@ -27,13 +29,27 @@ export async function issue(req: Request, res: Response): Promise<void> {
     user,
     input
   );
-  res.status(201).json({ certificate: await toCertificateDto(certificate) });
+  res.status(201).json({ certificate: toCertificateDto(certificate) });
 }
 
 export async function listMine(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
   const certificates = await certificateService.listMyCertificates(user.userId);
-  res.json({ certificates: await Promise.all(certificates.map(toCertificateDto)) });
+  res.json({ certificates: certificates.map(toCertificateDto) });
+}
+
+export async function listMyStatus(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const courses = await listStudentCertificateStatus(user.userId);
+  res.json({ courses });
+}
+
+export async function download(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const link = await certificateService.getMyCertificateDownload(requireParam(req, 'id'), user.userId);
+  const body: CertificateDownloadDto = { url: link.url, expiresAt: link.expiresAt.toISOString() };
+  // A signed, expiring link: never cache it.
+  res.set('Cache-Control', 'no-store').json(body);
 }
 
 export async function verify(req: Request, res: Response): Promise<void> {

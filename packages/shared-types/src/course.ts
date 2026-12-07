@@ -15,8 +15,19 @@ export interface SyllabusDayDto {
   description?: string;
   // Online-only: the syllabus day's video (Phase 4). Unlisted YouTube videos
   // only — Private videos fail to embed for students.
+  // Only sent to viewers allowed to play the lesson (enrolled students, the
+  // assigned trainer, the owning course admin) — see `hasVideo` otherwise.
   youtubeVideoId?: string;
+  // Response-only: whether the day has a video, sent to everyone so a course
+  // preview can show it without revealing the video itself. Ignored on input.
+  hasVideo?: boolean;
 }
+
+/**
+ * The requesting user's relationship to a course (GET /api/courses/:id only).
+ * Only owner, trainer and enrolled (active or completed) get lesson videos.
+ */
+export type CourseViewerAccess = 'owner' | 'trainer' | 'enrolled' | 'pending_payment' | 'none';
 
 export interface CourseDto {
   id: string;
@@ -35,6 +46,20 @@ export interface CourseDto {
   trainerId: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Present on GET /api/courses/:id: the requester's access to this course. */
+  viewerAccess?: CourseViewerAccess;
+  /** Catalog and course preview: public facts about who runs the course. */
+  publicInfo?: CoursePublicInfoDto;
+}
+
+/**
+ * What a prospective student may see about who runs a course. Trainers have
+ * no display name in the data model, and their email is deliberately NOT
+ * shown to students — only whether one is assigned and their listed expertise.
+ */
+export interface CoursePublicInfoDto {
+  offeredBy: { name: string; department: string | null } | null;
+  trainer: { assigned: boolean; expertise: string[] };
 }
 
 export interface CourseStatsDto {
@@ -59,7 +84,23 @@ export interface TrainerOptionDto {
   collegeName?: string;
 }
 
+export type CatalogSort = 'newest' | 'price_asc' | 'price_desc' | 'title_asc' | 'duration_asc';
+export type CatalogPriceFilter = 'free' | 'paid';
+
+/** GET /api/catalog query. Every field optional; `cursor` comes from the previous page. */
+export interface CatalogQuery {
+  q?: string;
+  deliveryMode?: CourseDeliveryMode;
+  price?: CatalogPriceFilter;
+  sort?: CatalogSort;
+  limit?: number;
+  cursor?: string;
+}
+
 export interface CourseListPageDto {
   courses: CourseDto[];
+  /** Opaque; pass back as `cursor` for the next page. null on the last page. */
   nextCursor: string | null;
+  /** Courses matching the filters (all pages). */
+  total: number;
 }

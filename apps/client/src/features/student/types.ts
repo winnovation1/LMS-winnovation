@@ -5,7 +5,8 @@ export interface StudentStats {
   xpEarned: number;
 }
 
-export type CourseStatus = 'in_progress' | 'completed' | 'upcoming' | 'dropped';
+// pending_payment: checkout started but not paid — no access to lessons yet.
+export type CourseStatus = 'in_progress' | 'completed' | 'upcoming' | 'pending_payment' | 'dropped';
 
 export interface CourseSummary {
   id: string;
