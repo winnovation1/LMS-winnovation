@@ -1,23 +1,23 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
   AttendanceHistoryEntryDto,
   BookingDto,
   CertificateDto,
-  CourseDeliveryMode,
   CourseDto,
   CourseListPageDto,
   CourseProgressDto,
+  CreateEnrollmentResponseDto,
   EnrollmentDto,
   EventDto,
   NotificationDto,
   ProblemStatementDto,
-  RazorpayCheckoutDto,
   TeamSprintsDto,
   VideoProgressDto,
 } from '@forge-loom/shared-types';
 import { apiRequest, ApiClientError } from '../../lib/apiClient';
 import { openRazorpayCheckout } from '../../lib/razorpay';
+import { catalogQueryString, type CatalogFilters } from '../catalog/catalogFilters';
 import type {
   ActivityItem,
   CourseStatus,
@@ -68,23 +68,47 @@ function enrollmentStatusToCourseStatus(status: EnrollmentDto['status']): Course
     case 'refunded':
       return 'dropped';
     case 'pending_payment':
+      return 'pending_payment';
     default:
       return 'upcoming';
   }
 }
 
 function toCourseSummary(enrollment: EnrollmentDto, index: number): CourseSummary {
+  const pending = enrollment.status === 'pending_payment';
   return {
     id: enrollment.courseId,
     name: enrollment.course?.title ?? 'Course',
     level: 'Beginner',
     status: enrollmentStatusToCourseStatus(enrollment.status),
     progressPercent: enrollment.status === 'completed' ? 100 : 0,
-    updatedLabel: enrollment.enrolledAt
-      ? `Enrolled ${new Date(enrollment.enrolledAt).toLocaleDateString()}`
-      : 'Enrolled',
+    updatedLabel: pending
+      ? 'Payment not completed'
+      : enrollment.enrolledAt
+        ? `Enrolled ${new Date(enrollment.enrolledAt).toLocaleDateString()}`
+        : 'Enrolled',
     accentClassName: CARD_ACCENTS[index % CARD_ACCENTS.length] ?? 'bg-blue-600',
   };
+}
+
+// A course can have several enrollments over time (e.g. refunded, then bought
+// again). Show one card per course, for the enrollment that matters most.
+const ENROLLMENT_PRIORITY: Record<EnrollmentDto['status'], number> = {
+  active: 3,
+  completed: 3,
+  pending_payment: 2,
+  refunded: 1,
+};
+
+function onePerCourse(enrollments: EnrollmentDto[]): EnrollmentDto[] {
+  const byCourse = new Map<string, EnrollmentDto>();
+  for (const enrollment of enrollments) {
+    const current = byCourse.get(enrollment.courseId);
+    if (!current || ENROLLMENT_PRIORITY[enrollment.status] > ENROLLMENT_PRIORITY[current.status]) {
+      byCourse.set(enrollment.courseId, enrollment);
+    }
+  }
+  return [...byCourse.values()];
 }
 
 export function useStudentCourses() {
@@ -93,7 +117,7 @@ export function useStudentCourses() {
     queryFn: async () => {
       try {
         const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
-        return (r.enrollments ?? []).map(toCourseSummary);
+        return onePerCourse(r.enrollments ?? []).map(toCourseSummary);
       } catch (err) {
         console.warn('Could not fetch enrollments, fallback to empty list:', err);
         return [];
@@ -102,34 +126,33 @@ export function useStudentCourses() {
   });
 }
 
-export function useCatalog(deliveryMode?: CourseDeliveryMode) {
-  return useQuery({
-    queryKey: ['student', 'catalog', deliveryMode ?? 'all'],
-    queryFn: async () => {
-      try {
-        const params = new URLSearchParams({ limit: '50' });
-        if (deliveryMode) params.set('deliveryMode', deliveryMode);
-        return await apiRequest<CourseListPageDto>(`/api/catalog?${params.toString()}`);
-      } catch (err) {
-        console.warn('Could not fetch catalog:', err);
-        return { courses: [], nextCursor: null };
-      }
-    },
+export const CATALOG_PAGE_SIZE = 12;
+
+/**
+ * The published catalog, one page at a time ("Load more"). Filters live in
+ * the query key, so changing one starts again from the first page. Errors
+ * propagate: a failed load must not look like an empty catalog.
+ */
+export function useCatalog(filters: CatalogFilters) {
+  return useInfiniteQuery({
+    queryKey: ['student', 'catalog', filters],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<CourseListPageDto>(
+        `/api/catalog?${catalogQueryString(filters, CATALOG_PAGE_SIZE, pageParam)}`
+      ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
 }
 
+/** The student's enrollments, for course access states. Errors propagate. */
 export function useMyEnrollments() {
   return useQuery({
     queryKey: ENROLLMENTS_KEY,
-    queryFn: async () => {
-      try {
-        const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
-        return r.enrollments ?? [];
-      } catch (err) {
-        console.warn('Could not fetch enrollments:', err);
-        return [];
-      }
-    },
+    queryFn: () =>
+      apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine').then(
+        (r) => r.enrollments ?? []
+      ),
   });
 }
 
@@ -148,10 +171,15 @@ export function useEnroll() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ courseId, courseTitle, userEmail }: EnrollInput) => {
-      const created = await apiRequest<{
-        enrollment: EnrollmentDto;
-        razorpay: RazorpayCheckoutDto;
-      }>('/api/enrollments', { method: 'POST', body: { courseId } });
+      const created = await apiRequest<CreateEnrollmentResponseDto>('/api/enrollments', {
+        method: 'POST',
+        body: { courseId },
+      });
+
+      // Free course: the server has already activated the enrollment.
+      if (!created.razorpay) {
+        return created.enrollment;
+      }
 
       const payment = await openRazorpayCheckout({
         key: created.razorpay.keyId,
@@ -176,9 +204,13 @@ export function useEnroll() {
       );
       return verified.enrollment;
     },
-    onSuccess: () => {
+    // Settled, not just success: a dismissed checkout still created (or
+    // reused) a pending enrollment the UI should reflect.
+    onSettled: (_data, _error, { courseId }) => {
       void queryClient.invalidateQueries({ queryKey: ENROLLMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['student', 'courses'] });
+      // The course page's access level (and whether it carries lesson videos).
+      void queryClient.invalidateQueries({ queryKey: ['student', 'course', courseId] });
     },
   });
 }
