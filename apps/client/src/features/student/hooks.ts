@@ -17,6 +17,7 @@ import type {
 } from '@forge-loom/shared-types';
 import { apiRequest, ApiClientError } from '../../lib/apiClient';
 import { openRazorpayCheckout } from '../../lib/razorpay';
+import { useAuth } from '../../auth/AuthContext';
 import {
   MOCK_EVENTS,
   MOCK_FEATURED_EVENT,
@@ -223,9 +224,17 @@ export function useWeeklyProgress() {
 }
 
 export function useLearningStreak() {
-  return useQuery({ queryKey: ['student', 'streak'], queryFn: () => Promise.resolve(MOCK_STREAK) });
+  return useQuery({
+    queryKey: ['student', 'streak'],
+    queryFn: async () => {
+      const stats = await apiRequest<StudentStats>('/api/student-stats/me');
+      return {
+        days: stats.currentStreak,
+        weekPattern: [], // backend mein weekPattern nahi hai, Rahul sir se confirm karna hai
+      };
+    },
+  });
 }
-
 // Citadel's real model only has 3 cycles (the 3-sprint investor-unlock rule)
 // — the mock's 4th placeholder sprint/phase label doesn't carry over.
 export const SPRINT_PHASE_LABELS = [
@@ -615,14 +624,17 @@ export function useUpdateVideoProgress() {
   });
 }
 
-export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
+export function useCourseProgress(courseId: string | undefined) {
+  const { user } = useAuth();
+  const studentId = user?.id;
+
   return useQuery({
-    queryKey: ['student', 'course-progress', courseId],
+    queryKey: ['student', 'course-progress', studentId, courseId],
+    enabled: Boolean(studentId && courseId),
     queryFn: () =>
-      apiRequest<{ progress: CourseProgressDto }>(
-        `/api/students/${studentId}/course-progress?courseId=${courseId}`
-      ).then((r) => r.progress),
-    enabled: Boolean(studentId) && Boolean(courseId),
+      apiRequest<{
+        progress: { overallPercent: number; modulesCompleted: number; modulesTotal: number };
+      }>(`/api/students/${studentId}/course-progress?courseId=${courseId}`),
   });
 }
 
