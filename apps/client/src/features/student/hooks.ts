@@ -358,10 +358,33 @@ export function useWeeklyProgress() {
     queryKey: ['student', 'weekly-progress'],
     queryFn: async (): Promise<WeeklyProgress> => {
       try {
-        const res = await apiRequest<{ records: AttendanceHistoryEntryDto[] }>(
-          '/api/students/me/attendance'
+        const enrollRes = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
+        const courseIds = Array.from(
+          new Set(
+            (enrollRes.enrollments ?? [])
+              .filter((e) => e.status === 'active' || e.status === 'completed')
+              .map((e) => e.courseId)
+          )
         );
-        const records = res.records ?? [];
+
+        if (courseIds.length === 0) {
+          return {
+            totalPercent: 0,
+            changeLabel: 'No sessions yet',
+            points: [0, 0, 0, 0, 0, 0, 0],
+            dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          };
+        }
+
+        const results = await Promise.all(
+          courseIds.map((courseId) =>
+            apiRequest<{ attendance: AttendanceHistoryEntryDto[] }>(
+              `/api/students/me/attendance?courseId=${encodeURIComponent(courseId)}`
+            ).catch(() => ({ attendance: [] as AttendanceHistoryEntryDto[] }))
+          )
+        );
+
+        const records = results.flatMap((r) => r.attendance ?? []);
         const present = records.filter((r) => r.status === 'present').length;
         const pct = records.length > 0 ? Math.round((present / records.length) * 100) : 0;
         return {
