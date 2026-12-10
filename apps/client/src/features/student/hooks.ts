@@ -994,17 +994,14 @@ export function useVideoProgress(courseId: string | undefined) {
 // Saving playback progress lives in features/course-player/hooks.ts
 // (useLessonProgressReporter), which writes into this query's cache.
 
-export function useCourseProgress(courseId: string | undefined) {
-  const { user } = useAuth();
-  const studentId = user?.id;
-
+export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
   return useQuery({
     queryKey: ['student', 'course-progress', studentId, courseId],
-    enabled: Boolean(studentId && courseId),
     queryFn: () =>
-      apiRequest<{
-        progress: { overallPercent: number; modulesCompleted: number; modulesTotal: number };
-      }>(`/api/students/${studentId}/course-progress?courseId=${courseId}`),
+      apiRequest<{ progress: CourseProgressDto }>(
+        `/api/students/${studentId}/course-progress?courseId=${courseId}`
+      ).then((r) => r.progress),
+    enabled: Boolean(studentId) && Boolean(courseId),
   });
 }
 

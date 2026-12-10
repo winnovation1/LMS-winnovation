@@ -1,10 +1,5 @@
-<<<<<<< HEAD
 import { Prisma, type Enrollment } from '@prisma/client';
 import { coursePriceProblem } from '@forge-loom/shared-types';
-=======
-
-import type { Enrollment } from '@prisma/client';
->>>>>>> origin/anurag_work
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import {
@@ -33,17 +28,12 @@ const SYLLABUS_INCLUDE = {
   syllabus: { orderBy: { dayNumber: 'asc' as const } },
 };
 
-<<<<<<< HEAD
 // A student can start a fresh purchase only once a prior enrollment in the
 // same course was refunded — an active/completed enrollment blocks a second
 // purchase outright (disclosed decision, roadmap left this to us). A
 // `pending_payment` enrollment isn't blocking — it's reused so an abandoned
 // checkout can be retried, together with its Razorpay order while that order
 // still fits (see attachOrder).
-=======
-// Active and completed enrollments cannot be purchased again.
-// Pending payment enrollments can be reused for retrying checkout.
->>>>>>> origin/anurag_work
 const BLOCKED_REENROLL_STATUSES = ['active', 'completed'] as const;
 
 export async function createEnrollment(
@@ -69,47 +59,6 @@ export async function createEnrollment(
           courseId,
         },
       },
-<<<<<<< HEAD
-=======
-    });
-
-    if (!request || !['approved', 'paid'].includes(request.status)) {
-      throw new ApiError(
-        403,
-        'College Admin approval is required before enrolling in this course'
-      );
-    }
-  }
-
-  const blocked = await prisma.enrollment.findFirst({
-    where: {
-      studentId,
-      courseId,
-      status: { in: [...BLOCKED_REENROLL_STATUSES] },
-    },
-  });
-
-  if (blocked) {
-    throw new ApiError(409, 'You are already enrolled in this course');
-  }
-
-  let enrollment = await prisma.enrollment.findFirst({
-    where: {
-      studentId,
-      courseId,
-      status: 'pending_payment',
-    },
-  });
-
-  if (!enrollment) {
-    enrollment = await prisma.enrollment.create({
-      data: {
-        studentId,
-        courseId,
-        status: 'pending_payment',
-        paymentAmount: course.price,
-      },
->>>>>>> origin/anurag_work
     });
 
     if (!request || !['approved', 'paid'].includes(request.status)) {
