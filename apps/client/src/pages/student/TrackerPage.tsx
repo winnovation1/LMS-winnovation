@@ -17,6 +17,7 @@ import {
   Check,
   Sparkles,
 } from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext';
 import {
   useLearningStreak,
   useStudentCourses,
@@ -28,8 +29,9 @@ import { ProgressChart } from '../../components/charts/ProgressChart';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 function CourseProgressBar({ courseId }: { courseId: string }) {
-  const { data } = useCourseProgress(courseId);
-  const percent = data?.progress.overallPercent ?? 0;
+  const { user } = useAuth();
+  const { data } = useCourseProgress(user?.id, courseId);
+  const percent = data?.overallPercent ?? 0;
   return (                <div className="flex flex-1 items-center gap-3 max-w-md">
                   <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
@@ -583,8 +585,8 @@ const timeSpent = course.timeSpent ?? 'N/A';
 }
 
 function CourseLessonStat({ courseId }: { courseId: string }) {
-  const { data } = useCourseProgress(courseId);
-  const progress = data?.progress;
+  const { user } = useAuth();
+  const { data: progress } = useCourseProgress(user?.id, courseId);
   if (!progress) return <span>…</span>;
 return <span>{`${progress.modulesCompleted}/${progress.modulesTotal}`}</span>;
 }
