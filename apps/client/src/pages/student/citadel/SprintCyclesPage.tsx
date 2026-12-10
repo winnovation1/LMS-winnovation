@@ -17,6 +17,8 @@ import { PageLoading } from '../../../components/ui/PageLoading';
 import { Modal } from '../../../components/ui/Modal';
 import { MilestoneSubmissionCard } from '../../../components/citadel/MilestoneSubmissionCard';
 import { CitadelSubNav } from './CitadelSubNav';
+import { apiErrorMessage } from '../../../lib/apiErrorMessage';
+import { parseAndValidateHttpUrls } from '../../../lib/formValidation';
 
 type TabValue = 'all' | SprintStatus;
 
@@ -116,15 +118,28 @@ export function SprintCyclesPage() {
 
   async function handleAddTask(event: FormEvent) {
     event.preventDefault();
-    if (!selected || !canEditTasks || !newTaskTitle.trim()) return;
-    const dueIso = newTaskDueDate
-      ? new Date(`${newTaskDueDate}T12:00:00`).toISOString()
-      : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    if (!selected || !canEditTasks) return;
+    const trimmedTitle = newTaskTitle.trim();
+    if (!trimmedTitle) {
+      setTaskError('Please enter a task title.');
+      return;
+    }
+    let dueIso: string;
+    if (newTaskDueDate) {
+      const parsedDue = new Date(`${newTaskDueDate}T12:00:00`);
+      if (Number.isNaN(parsedDue.getTime())) {
+        setTaskError('Please enter a valid due date.');
+        return;
+      }
+      dueIso = parsedDue.toISOString();
+    } else {
+      dueIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    }
 
     const nextTasks: SprintTask[] = [
       ...selected.tasks,
       {
-        title: newTaskTitle.trim(),
+        title: trimmedTitle,
         status: 'pending',
         dueDate: dueIso,
         dueLabel: new Date(dueIso).toLocaleDateString(),
@@ -138,21 +153,34 @@ export function SprintCyclesPage() {
 
   async function handleSubmitMilestone() {
     if (!selected) return;
+    const { urls, invalidUrls } = parseAndValidateHttpUrls(artifactUrlsText);
+    if (invalidUrls.length > 0) {
+      setSubmitError(`Enter valid http:// or https:// links (invalid: ${invalidUrls[0]}).`);
+      return;
+    }
+    if (urls.length === 0) {
+      setSubmitError('Please provide at least one deliverable link (https://...).');
+      return;
+    }
+    if (demoDate && Number.isNaN(new Date(`${demoDate}T12:00:00`).getTime())) {
+      setSubmitError('Please choose a valid demo date.');
+      return;
+    }
+
     setSubmitError(null);
     try {
       await submitMilestone.mutateAsync({
         sprintId: selected.id,
-        artifactUrls: artifactUrlsText
-          .split(/\r?\n|,/)
-          .map((url) => url.trim())
-          .filter(Boolean),
-        demoDate: demoDate || undefined,
+        artifactUrls: urls,
+        demoDate: demoDate ? new Date(`${demoDate}T12:00:00`).toISOString() : undefined,
       });
       setSubmitOpen(false);
       setArtifactUrlsText('');
       setDemoDate('');
-    } catch {
-      setSubmitError('Could not submit this milestone. Please try again.');
+    } catch (err) {
+      setSubmitError(
+        apiErrorMessage(err, 'Could not submit this milestone. Please try again.')
+      );
     }
   }
 
@@ -248,6 +276,7 @@ export function SprintCyclesPage() {
             {addingTask && canEditTasks && (
               <form
                 onSubmit={handleAddTask}
+                noValidate
                 className="mb-3 flex flex-col gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 sm:flex-row sm:items-end"
               >
                 <div className="flex-1">
@@ -370,7 +399,13 @@ export function SprintCyclesPage() {
             )}
 
             {selected.canSubmitMilestone && (
-              <Button className="mt-4 w-full" onClick={() => setSubmitOpen(true)}>
+              <Button
+                className="mt-4 w-full"
+                onClick={() => {
+                  setSubmitError(null);
+                  setSubmitOpen(true);
+                }}
+              >
                 Submit Milestone
               </Button>
             )}

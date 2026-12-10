@@ -809,6 +809,9 @@ export function useCreateBooking() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_SESSIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }
@@ -839,6 +842,9 @@ export function useRescheduleBooking() {
       }).then((r) => r.booking),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_SESSIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }

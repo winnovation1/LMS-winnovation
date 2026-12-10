@@ -84,6 +84,93 @@ function isStudentPresentInMap(row: RankedStudentRow, map: Record<string, boolea
   return map[key] ?? true;
 }
 
+function getStudentInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function AttendanceToggleButton({
+  isPresent,
+  onToggle,
+}: {
+  isPresent: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+        isPresent
+          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+          : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
+      }`}
+    >
+      {isPresent ? '✓ Present' : '✗ Absent'}
+    </button>
+  );
+}
+
+function ScoreBreakdownPanel({
+  breakdown,
+  onClose,
+  className = '',
+}: {
+  breakdown: ScoreBreakdown;
+  onClose: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
+        <span className="text-xs font-semibold text-slate-900">Score Breakdown</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-slate-400 hover:text-slate-600 cursor-pointer"
+        >
+          <X size={13} />
+        </button>
+      </div>
+      <div className="space-y-1.5 text-xs">
+        {SCORE_BREAKDOWN_META.map((item) => (
+          <div key={item.key} className="flex items-center justify-between gap-2">
+            <span className="text-slate-600">{item.label}</span>
+            <span className="font-semibold text-slate-900">{breakdown[item.key]}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SkillChips({ skills, className = '' }: { skills: string[]; className?: string }) {
+  if (skills.length === 0) {
+    return <span className="text-xs text-slate-400">—</span>;
+  }
+  return (
+    <div className={`flex flex-wrap gap-1 ${className}`}>
+      {skills.slice(0, 3).map((skill) => (
+        <span
+          key={skill}
+          className="whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+        >
+          {skill}
+        </span>
+      ))}
+      {skills.length > 3 && (
+        <span className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+          +{skills.length - 3}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * Interactive Student Rankings leaderboard backed by live Builder Scores and
  * synced session attendance persistence (`PATCH /api/bookings/:id`).
@@ -384,30 +471,30 @@ export function StudentRankingsPanel() {
       {/* KPI Overview Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
             <span>{onlySessionStudents ? 'Session Invitees' : 'Ranked Mentees'}</span>
-            <Users size={15} className="text-blue-600" />
+            <Users size={15} className="shrink-0 text-blue-600" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-slate-900">{scopeStudents.length}</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
             <span>Citadel Ready (70+)</span>
-            <Trophy size={15} className="text-amber-500" />
+            <Trophy size={15} className="shrink-0 text-amber-500" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-emerald-700">{tierCounts.ready}</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
             <span>Avg Builder Score</span>
-            <BarChart3 size={15} className="text-blue-600" />
+            <BarChart3 size={15} className="shrink-0 text-blue-600" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-slate-900">{avgBuilderScore} / 100</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
             <span>Session Attendance</span>
-            <UserCheck size={15} className="text-emerald-600" />
+            <UserCheck size={15} className="shrink-0 text-emerald-600" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-slate-900">
             {totalPresentCount} / {scopeStudents.length}
@@ -672,8 +759,135 @@ export function StudentRankingsPanel() {
           )}
         </div>
 
-        {/* Rankings Table */}
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="divide-y divide-slate-100 md:hidden">
+          {filteredRows.length === 0 && (
+            <p className="py-12 px-4 text-center text-sm text-slate-400">
+              {search.trim()
+                ? `No students found matching "${search.trim()}".`
+                : 'No students match this score tier.'}
+            </p>
+          )}
+          {filteredRows.map((row) => {
+            const key = (row.email ?? row.id).toLowerCase();
+            const isSelected = selectedEmails.has(key);
+            const isPresent = isStudentPresentInMap(row, attendanceMap);
+            const statusInfo = STATUS_BADGE[row.status];
+            const breakdown = row.profile?.scoreBreakdown;
+            const showingBreakdown = breakdownStudentId === row.id;
+            const skills = row.skills ?? [];
+
+            return (
+              <div
+                key={row.id}
+                className={`space-y-3 p-4 ${isSelected ? 'bg-blue-50/40' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRowSelection(row)}
+                      aria-label={`Select ${row.name}`}
+                      className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span
+                      className={`inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold ${rankBadgeClass(
+                        row.rank
+                      )}`}
+                    >
+                      #{row.rank}
+                    </span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    className="shrink-0 px-2.5 py-1 text-xs"
+                    onClick={() => openStudentDetail(row.id)}
+                  >
+                    <Eye size={13} /> View
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">
+                    {getStudentInitials(row.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => openStudentDetail(row.id)}
+                      className="truncate text-left text-sm font-semibold text-slate-900 hover:text-blue-600 cursor-pointer block max-w-full"
+                    >
+                      {row.name}
+                    </button>
+                    <p className="truncate text-xs text-slate-500">{row.email ?? '—'}</p>
+                    <p className="truncate text-[11px] text-slate-400">
+                      {row.team}
+                      {row.domain ? ` · ${row.domain}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-xl bg-slate-50/80 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">
+                        {row.builderScore}
+                        <span className="text-xs font-normal text-slate-400">/100</span>
+                      </span>
+                      {breakdown && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBreakdownStudentId(showingBreakdown ? null : row.id)
+                          }
+                          className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-700 cursor-pointer"
+                        >
+                          <BarChart3 size={10} /> Pillars
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
+                      <span className="text-xs font-medium text-slate-600">
+                        {row.courseProgressPercent ?? 0}%
+                      </span>
+                    </div>
+                  </div>
+                  <ProgressBar percent={row.builderScore} />
+                  <p className="truncate text-xs text-slate-500">{row.course}</p>
+                  {showingBreakdown && breakdown && (
+                    <ScoreBreakdownPanel
+                      breakdown={breakdown}
+                      onClose={() => setBreakdownStudentId(null)}
+                      className="rounded-lg border border-slate-200 bg-white p-2.5"
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <SkillChips skills={skills} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {row.attendanceSessionCount !== undefined && row.attendanceSessionCount > 0 && (
+                      <span className="text-[11px] text-slate-400">
+                        History: {row.attendancePresentCount ?? 0}/{row.attendanceSessionCount}
+                      </span>
+                    )}
+                    <AttendanceToggleButton
+                      isPresent={isPresent}
+                      onToggle={() => toggleRowAttendance(row)}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Rankings Table (>= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -745,12 +959,7 @@ export function StudentRankingsPanel() {
                     <td className="py-3.5 px-3 align-middle">
                       <div className="flex items-center gap-3">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">
-                          {row.name
-                            .split(' ')
-                            .map((part) => part[0])
-                            .join('')
-                            .slice(0, 2)
-                            .toUpperCase()}
+                          {getStudentInitials(row.name)}
                         </span>
                         <div className="min-w-0">
                           <button
@@ -792,30 +1001,11 @@ export function StudentRankingsPanel() {
                       </div>
 
                       {showingBreakdown && breakdown && (
-                        <div className="absolute left-3 top-full z-20 mt-1 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
-                          <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
-                            <span className="text-xs font-semibold text-slate-900">
-                              Score Breakdown
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setBreakdownStudentId(null)}
-                              className="text-slate-400 hover:text-slate-600"
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
-                          <div className="space-y-1.5 text-xs">
-                            {SCORE_BREAKDOWN_META.map((item) => (
-                              <div key={item.key} className="flex items-center justify-between">
-                                <span className="text-slate-600">{item.label}</span>
-                                <span className="font-semibold text-slate-900">
-                                  {breakdown[item.key]}%
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        <ScoreBreakdownPanel
+                          breakdown={breakdown}
+                          onClose={() => setBreakdownStudentId(null)}
+                          className="absolute left-3 top-full z-20 mt-1 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                        />
                       )}
                     </td>
 
@@ -834,40 +1024,15 @@ export function StudentRankingsPanel() {
                     </td>
 
                     <td className="py-3.5 px-3 align-middle">
-                      {skills.length > 0 ? (
-                        <div className="flex max-w-[180px] flex-wrap gap-1">
-                          {skills.slice(0, 3).map((skill) => (
-                            <span
-                              key={skill}
-                              className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
-                            >
-                              {skill}
-                            </span>
-                          ))}
-                          {skills.length > 3 && (
-                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
-                              +{skills.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
+                      <SkillChips skills={skills} className="max-w-[220px]" />
                     </td>
 
                     <td className="py-3.5 px-3 align-middle">
                       <div className="space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => toggleRowAttendance(row)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                            isPresent
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                              : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
-                          }`}
-                        >
-                          {isPresent ? '✓ Present' : '✗ Absent'}
-                        </button>
+                        <AttendanceToggleButton
+                          isPresent={isPresent}
+                          onToggle={() => toggleRowAttendance(row)}
+                        />
                         {row.attendanceSessionCount !== undefined && row.attendanceSessionCount > 0 && (
                           <p className="text-[11px] text-slate-400">
                             History: {row.attendancePresentCount ?? 0}/{row.attendanceSessionCount}

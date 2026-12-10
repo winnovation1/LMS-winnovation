@@ -3,6 +3,7 @@ import type { MilestoneFeedback, MilestoneSubmission, Sprint, SprintTask } from 
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { enqueueInvestorUnlockCheck } from '../../jobs/citadelQueue.js';
+import { checkInvestorUnlock } from '../../jobs/citadelWorker.js';
 import { recordScoreEvent } from '../scoring/scoreEvent.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import type { TeamWithMembers } from '../teams/team.service.js';
@@ -371,9 +372,14 @@ export async function completeSprint(
     )
   );
 
-  // Async, off the request path — the worker re-checks all 3 cycles and
-  // grants investor access exactly once, idempotently.
-  await enqueueInvestorUnlockCheck(team.id);
+  // Run synchronously so Investor Access unlocks immediately even without Redis/BullMQ,
+  // then enqueue idempotent worker check on a best-effort basis.
+  await checkInvestorUnlock(team.id);
+  try {
+    await enqueueInvestorUnlockCheck(team.id);
+  } catch {
+    // Queue is optional in single-process / local demo environments.
+  }
 
   return updated;
 }

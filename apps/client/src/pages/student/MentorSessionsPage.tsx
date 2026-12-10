@@ -19,7 +19,9 @@ import type { MentorSessionTab, MentorSession } from '../../features/student/typ
 import { Modal } from '../../components/ui/Modal';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { parseAgendaItems } from '../../lib/agenda';
+import { apiErrorMessage } from '../../lib/apiErrorMessage';
 import { toLocalDateTimeInputs } from '../../lib/dateInputs';
+import { isValidEmail, validateFutureDateTime } from '../../lib/formValidation';
 
 const TABS: { value: MentorSessionTab; label: string }[] = [
   { value: 'upcoming', label: 'Upcoming Sessions' },
@@ -80,22 +82,35 @@ export function MentorSessionsPage() {
 
   async function handleBookSession(e: React.FormEvent) {
     e.preventDefault();
-    if (!mentorEmail || !title || !date || !time) {
+    const trimmedEmail = mentorEmail.trim();
+    const trimmedTitle = title.trim();
+    if (!trimmedEmail || !trimmedTitle || !date || !time) {
       setBookError('Please fill in all required fields.');
+      return;
+    }
+    if (!isValidEmail(trimmedEmail)) {
+      setBookError('Please enter a valid mentor email address.');
+      return;
+    }
+    const { scheduledAt, error: dateError } = validateFutureDateTime(date, time);
+    if (!scheduledAt) {
+      setBookError(dateError ?? 'Please choose a future date and time.');
       return;
     }
     setBookError(null);
     const parsedAgenda = parseAgendaItems(agendaText);
     try {
       await createBooking.mutateAsync({
-        counterpartEmail: mentorEmail,
-        title,
-        scheduledAt: new Date(`${date}T${time}`).toISOString(),
+        counterpartEmail: trimmedEmail,
+        title: trimmedTitle,
+        scheduledAt: scheduledAt.toISOString(),
         agenda: parsedAgenda.length > 0 ? parsedAgenda : undefined,
       });
       setBookingSuccess(true);
-    } catch {
-      setBookError('Could not book this session. Check the mentor email and try again.');
+    } catch (err) {
+      setBookError(
+        apiErrorMessage(err, 'Could not book this session. Check the mentor email and try again.')
+      );
     }
   }
 
@@ -125,9 +140,12 @@ export function MentorSessionsPage() {
       setRescheduleError('Please choose both a date and a time.');
       return;
     }
-    const nextAt = new Date(`${rescheduleDate}T${rescheduleTime}`);
-    if (Number.isNaN(nextAt.getTime())) {
-      setRescheduleError('Please enter a valid date and time.');
+    const { scheduledAt: nextAt, error: dateError } = validateFutureDateTime(
+      rescheduleDate,
+      rescheduleTime
+    );
+    if (!nextAt) {
+      setRescheduleError(dateError ?? 'Please enter a valid date and time.');
       return;
     }
     setRescheduleError(null);
@@ -137,8 +155,10 @@ export function MentorSessionsPage() {
         scheduledAt: nextAt.toISOString(),
       });
       setRescheduleOpen(false);
-    } catch {
-      setRescheduleError('Could not reschedule this session. Please try again.');
+    } catch (err) {
+      setRescheduleError(
+        apiErrorMessage(err, 'Could not reschedule this session. Please try again.')
+      );
     }
   }
 
@@ -681,7 +701,7 @@ export function MentorSessionsPage() {
                   </div>
                 </div>
 
-                <form onSubmit={handleBookSession} className="space-y-4">
+                <form onSubmit={handleBookSession} noValidate className="space-y-4">
                   {/* Field 1: Mentor Email */}
                   <div className="animate-stagger-email">
                     <label
@@ -889,7 +909,7 @@ export function MentorSessionsPage() {
           </button>
         </div>
 
-        <form onSubmit={handleRescheduleSession} className="space-y-4">
+        <form onSubmit={handleRescheduleSession} noValidate className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label

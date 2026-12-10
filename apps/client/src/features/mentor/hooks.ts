@@ -33,10 +33,11 @@ interface MentorTeamRow {
   view: TeamSprintsDto;
 }
 
-async function fetchMentorTeamsWithDetails(): Promise<MentorTeamRow[]> {
-  const { teams } = await apiRequest<{ teams: TeamDto[] }>('/api/teams');
+async function fetchMentorTeamsWithDetails(signal?: AbortSignal): Promise<MentorTeamRow[]> {
+  const { teams } = await apiRequest<{ teams: TeamDto[] }>('/api/teams', { signal });
+  if (signal?.aborted) return [];
   const views = await Promise.all(
-    teams.map((team) => apiRequest<TeamSprintsDto>(`/api/teams/${team.id}/sprints`))
+    teams.map((team) => apiRequest<TeamSprintsDto>(`/api/teams/${team.id}/sprints`, { signal }))
   );
   return teams.map((team, index) => ({ team, view: views[index]! }));
 }
@@ -183,7 +184,7 @@ export function useTodaySessions() {
 export function useMentorTeams() {
   return useQuery({
     queryKey: TEAMS_WITH_DETAILS_KEY,
-    queryFn: fetchMentorTeamsWithDetails,
+    queryFn: ({ signal }) => fetchMentorTeamsWithDetails(signal),
     refetchInterval: 8000,
     select: (rows): TeamSummary[] =>
       rows.map(({ team, view }) => ({
@@ -308,7 +309,7 @@ export function useStudentProfiles() {
 export function useTeamDetails() {
   return useQuery({
     queryKey: TEAMS_WITH_DETAILS_KEY,
-    queryFn: fetchMentorTeamsWithDetails,
+    queryFn: ({ signal }) => fetchMentorTeamsWithDetails(signal),
     refetchInterval: 8000,
     select: (rows): Record<string, TeamDetail> => {
       const result: Record<string, TeamDetail> = {};
@@ -432,6 +433,9 @@ export function useScheduleSession() {
       void queryClient.invalidateQueries({ queryKey: MENTOR_BOOKINGS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
       void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }
@@ -462,6 +466,9 @@ export function useUpdateBookingSession() {
       void queryClient.invalidateQueries({ queryKey: MENTOR_BOOKINGS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
       void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }
