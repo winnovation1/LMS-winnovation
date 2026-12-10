@@ -1,5 +1,11 @@
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueries,
+  useQueryClient,
+} from '@tanstack/react-query';
+
 import type {
   AssessmentDto,
   AssessmentType,
@@ -10,6 +16,7 @@ import type {
   TeamDto,
   AttendanceStatus,
 } from '@forge-loom/shared-types';
+
 import { apiRequest } from '../../lib/apiClient';
 
 export interface SessionAttendanceRecord {
@@ -18,14 +25,33 @@ export interface SessionAttendanceRecord {
   markedAt: string;
 }
 
+export interface TrainerCollegeStudent {
+  id: string;
+  email: string;
+}
+
+export interface TrainerEnrollmentRequest {
+  id: string;
+  trainerId: string;
+  studentId: string;
+  courseId: string;
+  collegeId: string;
+  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  requestedAt: string;
+}
+
+// Trainer's assigned teams
 export function useMyTeams() {
   return useQuery({
     queryKey: ['trainer', 'teams'],
     queryFn: () =>
-      apiRequest<{ teams: TeamDto[] }>('/api/teams').then((r) => r.teams),
+      apiRequest<{ teams: TeamDto[] }>('/api/teams').then(
+        (r) => r.teams
+      ),
   });
 }
 
+// Courses assigned to trainer
 export function useTeachingCourses() {
   return useQuery({
     queryKey: ['trainer', 'teaching-courses'],
@@ -36,6 +62,119 @@ export function useTeachingCourses() {
   });
 }
 
+// Active students belonging to trainer's college
+export function useCollegeStudents() {
+  return useQuery({
+    queryKey: ['trainer', 'college-students'],
+    queryFn: () =>
+      apiRequest<{ students: TrainerCollegeStudent[] }>(
+        '/api/courses/students'
+      ).then((r) => r.students),
+  });
+}
+
+// Create trainer enrollment request for an existing student
+export function useCreateTrainerEnrollmentRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      courseId,
+      studentId,
+    }: {
+      courseId: string;
+      studentId: string;
+    }) =>
+      apiRequest<{ request: TrainerEnrollmentRequest }>(
+        `/api/courses/${courseId}/enrollment-requests`,
+        {
+          method: 'POST',
+          body: { studentId },
+        }
+      ).then((r) => r.request),
+
+    onSuccess: (_request, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['trainer', 'roster', variables.courseId],
+      });
+
+      void queryClient.invalidateQueries({
+        queryKey: ['trainer', 'college-students'],
+      });
+    },
+  });
+}
+
+// Real Trainer dashboard data from database
+export function useTrainerDashboardData() {
+  const {
+    data: courses,
+    isLoading: coursesLoading,
+  } = useTeachingCourses();
+
+  const rosterQueries = useQueries({
+    queries: (courses ?? []).map((course) => ({
+      queryKey: ['trainer', 'roster', course.id],
+      queryFn: () =>
+        apiRequest<{ roster: RosterEntryDto[] }>(
+          `/api/courses/${course.id}/roster`
+        ).then((r) => r.roster),
+    })),
+  });
+
+  const sessionQueries = useQueries({
+    queries: (courses ?? []).map((course) => ({
+      queryKey: ['trainer', 'sessions', course.id],
+      queryFn: () =>
+        apiRequest<{ sessions: CourseSessionDto[] }>(
+          `/api/courses/${course.id}/sessions`
+        ).then((r) => r.sessions),
+    })),
+  });
+
+  const students = (courses ?? []).flatMap((course, index) =>
+    (rosterQueries[index]?.data ?? []).map((student) => ({
+      id: `${course.id}-${student.studentId}`,
+      studentId: student.studentId,
+      email: student.email,
+      course: course.title,
+      enrollmentStatus: student.enrollmentStatus,
+    }))
+  );
+
+  const uniqueStudentIds = new Set(
+    students.map((student) => student.studentId)
+  );
+
+  const today = new Date().toDateString();
+
+  const sessionsToday = sessionQueries.reduce((total, query) => {
+    return (
+      total +
+      (query.data ?? []).filter(
+        (session) =>
+          new Date(session.scheduledDate).toDateString() === today &&
+          session.status === 'scheduled'
+      ).length
+    );
+  }, 0);
+
+  return {
+    courses: courses ?? [],
+    students,
+    stats: {
+      studentsAssigned: uniqueStudentIds.size,
+      coursesTeaching: courses?.length ?? 0,
+      sessionsToday,
+    },
+    isLoading:
+      coursesLoading ||
+      rosterQueries.some((query) => query.isLoading) ||
+      sessionQueries.some((query) => query.isLoading),
+  };
+}
+
+// Course sessions
 export function useCourseSessions(courseId: string | undefined) {
   return useQuery({
     queryKey: ['trainer', 'sessions', courseId],
@@ -47,6 +186,7 @@ export function useCourseSessions(courseId: string | undefined) {
   });
 }
 
+// Course student roster
 export function useRoster(courseId: string | undefined) {
   return useQuery({
     queryKey: ['trainer', 'roster', courseId],
@@ -58,7 +198,7 @@ export function useRoster(courseId: string | undefined) {
   });
 }
 
-// NEW: Fetch saved attendance records for a selected session.
+// Saved attendance records
 export function useSessionAttendance(sessionId: string | undefined) {
   return useQuery({
     queryKey: ['trainer', 'attendance', sessionId],
@@ -70,6 +210,7 @@ export function useSessionAttendance(sessionId: string | undefined) {
   });
 }
 
+// Update session
 export function useUpdateSession(courseId: string | undefined) {
   const queryClient = useQueryClient();
 
@@ -99,6 +240,7 @@ export function useUpdateSession(courseId: string | undefined) {
   });
 }
 
+// Course assessments
 export function useCourseAssessments(courseId: string | undefined) {
   return useQuery({
     queryKey: ['course', 'assessments', courseId],
@@ -110,6 +252,7 @@ export function useCourseAssessments(courseId: string | undefined) {
   });
 }
 
+// Create assessment
 export function useCreateAssessment(courseId: string | undefined) {
   const queryClient = useQueryClient();
 
@@ -135,6 +278,7 @@ export function useCreateAssessment(courseId: string | undefined) {
   });
 }
 
+// Issue certificate
 export function useIssueCertificate(courseId: string | undefined) {
   const queryClient = useQueryClient();
 
@@ -156,6 +300,7 @@ export function useIssueCertificate(courseId: string | undefined) {
   });
 }
 
+// Mark attendance
 export function useMarkAttendance(courseId: string | undefined) {
   const queryClient = useQueryClient();
 
