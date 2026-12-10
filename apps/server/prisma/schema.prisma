@@ -995,9 +995,8 @@ model SpeakerTopic {
 // ADMIN / DORMANT
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-// Registered-but-fully-dormant â€” zero controllers/routes/services reference
-// this today. Table exists for schema completeness only; the data migration
-// script gets an empty no-op step for it (no source data exists).
+// Placement writes and the HR workflow remain unimplemented. Existing placed
+// rows are read by the college dashboard's aggregate placement statistics.
 model Placement {
   id        String          @id @default(cuid())
   studentId String
