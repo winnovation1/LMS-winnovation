@@ -344,11 +344,17 @@ export async function completeSprint(
     throw new ApiError(400, `Cannot complete a sprint in "${sprint.status}" status`);
   }
 
-  const updated = await prisma.sprint.update({
-    where: { id: sprintId },
-    data: { status: 'complete' },
-    include: TASKS_INCLUDE,
-  });
+  const [, updated] = await prisma.$transaction([
+    prisma.sprintTask.updateMany({
+      where: { sprintId, status: { not: 'completed' } },
+      data: { status: 'completed' },
+    }),
+    prisma.sprint.update({
+      where: { id: sprintId },
+      data: { status: 'complete', progressPercent: 100 },
+      include: TASKS_INCLUDE,
+    }),
+  ]);
 
   const nextSprint = await prisma.sprint.findUnique({
     where: { teamId_cycleNumber: { teamId: team.id, cycleNumber: sprint.cycleNumber + 1 } },

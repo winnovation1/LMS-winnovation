@@ -81,7 +81,8 @@ export function SprintCyclesPage() {
     return <PageLoading />;
   }
 
-  const canEditTasks = selected?.rawStatus === 'in_progress';
+  const canEditTasks =
+    selected?.rawStatus === 'in_progress' || selected?.rawStatus === 'submitted';
 
   async function saveTasksList(nextTasks: SprintTask[]) {
     if (!selected) return;
