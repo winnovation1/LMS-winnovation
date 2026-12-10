@@ -271,16 +271,16 @@ export function DashboardPage() {
                     to="/mentor/rankings"
                     className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0 hover:bg-slate-50"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
                         {student.name
                           .split(' ')
                           .map((part) => part[0])
                           .join('')}
                       </span>
-                      <div>
-                        <p className="text-sm font-medium text-slate-800">{student.name}</p>
-                        <p className="text-xs text-slate-500">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-800">{student.name}</p>
+                        <p className="truncate text-xs text-slate-500">
                           {student.team} · {student.subject}
                         </p>
                       </div>
@@ -332,8 +332,11 @@ export function DashboardPage() {
                 )}
                 {notifications?.map((note) => (
                   <div key={note.id} className="py-3 first:pt-0 last:pb-0">
-                    <p className="text-sm text-slate-800">{note.title}</p>
-                    <p className="text-xs text-slate-400">{note.timeLabel}</p>
+                    <p className="text-sm font-medium text-slate-800">{note.title}</p>
+                    {note.body && (
+                      <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{note.body}</p>
+                    )}
+                    <p className="mt-0.5 text-xs text-slate-400">{note.timeLabel}</p>
                   </div>
                 ))}
               </div>
@@ -391,14 +394,14 @@ export function DashboardPage() {
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-sm font-semibold text-blue-700">
                       {team.letter}
                     </span>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-slate-900">{team.name}</p>
-                      <p className="text-xs text-slate-500">{team.memberCount} Mentees</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-900">{team.name}</p>
+                      <p className="truncate text-xs text-slate-500">{team.memberCount} Mentees</p>
                     </div>
-                    <div className="w-32">
+                    <div className="w-20 shrink-0 sm:w-32">
                       <ProgressBar percent={team.progressPercent} />
                     </div>
-                    <span className="w-10 text-right text-xs text-slate-500">
+                    <span className="w-9 shrink-0 text-right text-xs text-slate-500">
                       {team.progressPercent}%
                     </span>
                   </Link>

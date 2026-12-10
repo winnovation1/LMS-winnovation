@@ -29,8 +29,10 @@ import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { parseAgendaItems } from '../../lib/agenda';
+import { apiErrorMessage } from '../../lib/apiErrorMessage';
 import { parseSavedAttendanceNote } from '../../lib/attendanceImport';
 import { toLocalDateTimeInputs } from '../../lib/dateInputs';
+import { isValidEmail, isValidHttpUrl, validateFutureDateTime } from '../../lib/formValidation';
 
 const DEFAULT_MEETING_LINK = 'https://meet.google.com/forgeloom-mentor-1';
 
@@ -68,6 +70,7 @@ export function SessionsPage() {
   // Meeting Link state
   const [isEditingLink, setIsEditingLink] = useState(false);
   const [customLink, setCustomLink] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Inline Agenda editor state
@@ -99,6 +102,7 @@ export function SessionsPage() {
     }
     setIsEditingLink(false);
     setCustomLink(selected?.meetingLink || DEFAULT_MEETING_LINK);
+    setLinkError(null);
     setIsEditingAgenda(false);
     setCustomAgenda((selected?.agenda ?? []).join('\n'));
     setAgendaError(null);
@@ -113,8 +117,8 @@ export function SessionsPage() {
         agenda: parseAgendaItems(customAgenda),
       });
       setIsEditingAgenda(false);
-    } catch {
-      setAgendaError('Could not save agenda. Please try again.');
+    } catch (err) {
+      setAgendaError(apiErrorMessage(err, 'Could not save agenda. Please try again.'));
     }
   }
 
@@ -133,9 +137,12 @@ export function SessionsPage() {
       setRescheduleError('Please select both a date and a time.');
       return;
     }
-    const nextAt = new Date(`${rescheduleDate}T${rescheduleTime}`);
-    if (Number.isNaN(nextAt.getTime())) {
-      setRescheduleError('Please enter a valid date and time.');
+    const { scheduledAt: nextAt, error: dateError } = validateFutureDateTime(
+      rescheduleDate,
+      rescheduleTime
+    );
+    if (!nextAt) {
+      setRescheduleError(dateError ?? 'Please enter a valid date and time.');
       return;
     }
     setRescheduleError(null);
@@ -146,21 +153,29 @@ export function SessionsPage() {
         status: 'upcoming',
       });
       setRescheduleOpen(false);
-    } catch {
-      setRescheduleError('Could not reschedule this session. Please try again.');
+    } catch (err) {
+      setRescheduleError(
+        apiErrorMessage(err, 'Could not reschedule this session. Please try again.')
+      );
     }
   }
 
   async function handleSaveMeetingLink() {
-    if (!selected || !customLink.trim()) return;
+    if (!selected) return;
+    const trimmed = customLink.trim();
+    if (!isValidHttpUrl(trimmed)) {
+      setLinkError('Please enter a valid http:// or https:// meeting link.');
+      return;
+    }
+    setLinkError(null);
     try {
       await updateBooking.mutateAsync({
         bookingId: selected.id,
-        meetingLink: customLink.trim(),
+        meetingLink: trimmed,
       });
       setIsEditingLink(false);
-    } catch (e) {
-      console.error('Failed to update meeting link', e);
+    } catch (err) {
+      setLinkError(apiErrorMessage(err, 'Could not update meeting link. Please try again.'));
     }
   }
 
@@ -270,6 +285,12 @@ export function SessionsPage() {
   function addManualEmails() {
     const tokens = parseManualEmails(extraEmailInput);
     if (tokens.length === 0) return;
+    const invalid = tokens.filter((email) => !isValidEmail(email));
+    if (invalid.length > 0) {
+      setScheduleError(`Please enter valid email address(es): ${invalid.join(', ')}`);
+      return;
+    }
+    setScheduleError(null);
     setSelectedEmails((prev) => Array.from(new Set([...prev, ...tokens])));
     setExtraEmailInput('');
   }
@@ -286,9 +307,22 @@ export function SessionsPage() {
     event.preventDefault();
     const pendingManual = parseManualEmails(extraEmailInput);
     const combinedEmails = Array.from(new Set([...selectedEmails, ...pendingManual]));
+    const trimmedTitle = title.trim();
 
-    if (!title.trim() || combinedEmails.length === 0 || !date || !time) {
+    if (!trimmedTitle || combinedEmails.length === 0 || !date || !time) {
       setScheduleError('Enter a session title, date, time, and select at least one student.');
+      return;
+    }
+
+    const invalidEmails = combinedEmails.filter((email) => !isValidEmail(email));
+    if (invalidEmails.length > 0) {
+      setScheduleError(`Invalid student email address(es): ${invalidEmails.join(', ')}`);
+      return;
+    }
+
+    const { scheduledAt, error: dateError } = validateFutureDateTime(date, time);
+    if (!scheduledAt) {
+      setScheduleError(dateError ?? 'Please choose a future date and time.');
       return;
     }
 
@@ -297,8 +331,8 @@ export function SessionsPage() {
     try {
       await scheduleSession.mutateAsync({
         studentEmails: combinedEmails,
-        title: title.trim(),
-        scheduledAt: new Date(`${date}T${time}`).toISOString(),
+        title: trimmedTitle,
+        scheduledAt: scheduledAt.toISOString(),
         agenda: parsedAgenda.length > 0 ? parsedAgenda : undefined,
       });
       setTitle('');
@@ -310,8 +344,13 @@ export function SessionsPage() {
       setAgendaText('');
       setShowForm(false);
       setTab('Upcoming');
-    } catch {
-      setScheduleError('Could not schedule this session. Verify all student emails belong to your college.');
+    } catch (err) {
+      setScheduleError(
+        apiErrorMessage(
+          err,
+          'Could not schedule this session. Verify all student emails belong to your college.'
+        )
+      );
     }
   }
 
@@ -330,7 +369,7 @@ export function SessionsPage() {
       {showForm && (
         <Card className="mb-6">
           <h2 className="mb-4 font-semibold text-slate-900">New Session</h2>
-          <form onSubmit={handleSchedule} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <form onSubmit={handleSchedule} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label
                 className="mb-1 block text-sm font-medium text-slate-700"
@@ -648,17 +687,19 @@ export function SessionsPage() {
 
             {/* Live Video Meeting Room Bar */}
             <div className="mb-5 rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50/70 to-indigo-50/50 p-4">
-              <div className="mb-2.5 flex items-center justify-between">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">Virtual Meeting Room</span>
+                  <span className="flex h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Virtual Meeting Room
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleCopyLink}
                     title="Copy Meeting Link"
-                    className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                    className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 cursor-pointer"
                   >
                     {copiedLink ? (
                       <>
@@ -674,9 +715,12 @@ export function SessionsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIsEditingLink((prev) => !prev)}
+                    onClick={() => {
+                      setIsEditingLink((prev) => !prev);
+                      setLinkError(null);
+                    }}
                     title="Edit Meeting Link"
-                    className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                    className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 cursor-pointer"
                   >
                     <Pencil size={11} />
                     <span>{isEditingLink ? 'Cancel' : 'Edit'}</span>
@@ -685,20 +729,23 @@ export function SessionsPage() {
               </div>
 
               {isEditingLink ? (
-                <div className="mt-2 flex gap-2">
-                  <Input
-                    value={customLink}
-                    onChange={(e) => setCustomLink(e.target.value)}
-                    placeholder="https://meet.google.com/..."
-                    className="text-xs"
-                  />
-                  <Button
-                    onClick={handleSaveMeetingLink}
-                    disabled={updateBooking.isPending || !customLink.trim()}
-                    className="text-xs px-3 py-1 shrink-0"
-                  >
-                    Save
-                  </Button>
+                <div className="mt-2">
+                  <div className="flex gap-2">
+                    <Input
+                      value={customLink}
+                      onChange={(e) => setCustomLink(e.target.value)}
+                      placeholder="https://meet.google.com/..."
+                      className="text-xs"
+                    />
+                    <Button
+                      onClick={handleSaveMeetingLink}
+                      disabled={updateBooking.isPending || !customLink.trim()}
+                      className="text-xs px-3 py-1 shrink-0"
+                    >
+                      Save
+                    </Button>
+                  </div>
+                  {linkError && <p className="mt-1.5 text-xs text-red-600">{linkError}</p>}
                 </div>
               ) : (
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -805,8 +852,8 @@ export function SessionsPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <div>
+              <div className="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-800">
                     {attendanceSaved
                       ? `${invitees.filter((i) => attendanceMap[i.email] ?? true).length} of ${invitees.length} Students Present`
@@ -821,7 +868,7 @@ export function SessionsPage() {
                 <Button
                   variant="secondary"
                   onClick={() => goToFilteredRankings(selected.id)}
-                  className="text-xs"
+                  className="shrink-0 whitespace-nowrap text-xs"
                 >
                   <UserCheck size={14} /> {attendanceSaved ? 'Edit Attendance' : 'Mark Attendance'}
                 </Button>
@@ -830,19 +877,23 @@ export function SessionsPage() {
 
             {selected.status === 'Upcoming' && (
               <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
-                <Button variant="secondary" className="flex-1" onClick={openRescheduleModal}>
+                <Button
+                  variant="secondary"
+                  className="min-w-[120px] flex-1 whitespace-nowrap"
+                  onClick={openRescheduleModal}
+                >
                   Reschedule
                 </Button>
                 <a
                   href={activeMeetingLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                  className="inline-flex min-w-[140px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
                 >
                   <Video size={16} /> Start Session
                 </a>
                 <Button
-                  className="flex-1"
+                  className="min-w-[155px] flex-1 whitespace-nowrap"
                   onClick={() => goToFilteredRankings(selected.id)}
                 >
                   <UserCheck size={16} /> Mark Attendance
@@ -873,7 +924,7 @@ export function SessionsPage() {
           </button>
         </div>
 
-        <form onSubmit={handleRescheduleSubmit} className="space-y-4">
+        <form onSubmit={handleRescheduleSubmit} noValidate className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label

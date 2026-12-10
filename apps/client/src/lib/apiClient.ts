@@ -30,6 +30,7 @@ export class ApiClientError extends Error {
 interface RequestOptions {
   method?: string;
   body?: unknown;
+  signal?: AbortSignal;
 }
 
 function buildHeaders(): Record<string, string> {
@@ -81,13 +82,19 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       headers: buildHeaders(),
       credentials: 'include',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
 
   let response = await doFetch();
 
   // One retry after a silent refresh — covers the common case of an expired
   // 15-minute access token without forcing the user to log in again.
-  if (response.status === 401 && path !== '/api/auth/refresh') {
+  if (
+    response.status === 401 &&
+    path !== '/api/auth/refresh' &&
+    path !== '/api/auth/logout' &&
+    !options.signal?.aborted
+  ) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
       response = await doFetch();

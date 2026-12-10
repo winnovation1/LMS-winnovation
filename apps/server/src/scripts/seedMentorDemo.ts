@@ -744,7 +744,7 @@ async function seedMentorDemo() {
       attendeeIds: [aaravId, priyaId, student2.id, rohanId],
       agenda: [
         'Live walkthrough of multi-agent & SaaS demos',
-        'Review Builder Score readiness before Dec 8–9 evaluation',
+        'Review Builder Score readiness before Dec 11 review',
         'Q&A and slide timing check',
       ],
       meetingLink: 'https://meet.google.com/forgeloom-demo-prep',
