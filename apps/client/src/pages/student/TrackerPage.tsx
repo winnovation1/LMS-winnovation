@@ -27,7 +27,21 @@ import {
 import { ProgressChart } from '../../components/charts/ProgressChart';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
+function CourseProgressBar({ courseId }: { courseId: string }) {
+  const { data } = useCourseProgress(courseId);
+  const percent = data?.progress.overallPercent ?? 0;
+  return (                <div className="flex flex-1 items-center gap-3 max-w-md">
+                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                  <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
+                    {percent}%
+                  </span>
+                </div>);
+}
 export function TrackerPage() {
   const { data: stats, isLoading: statsLoading } = useStudentStats();
   const { data: weekly, isLoading: weeklyLoading } = useWeeklyProgress();
@@ -406,18 +420,7 @@ const timeSpent = course.timeSpent ?? 'N/A';
                 </div>
 
                 {/* Progress Bar & Percentage */}
-                <div className="flex flex-1 items-center gap-3 max-w-md">
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
-                      style={{ width: `${course.progressPercent}%` }}
-                    />
-                  </div>
-                  <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
-                    {course.progressPercent}%
-                  </span>
-                </div>
-
+ <CourseProgressBar courseId={course.id} />
                 {/* Lessons & Learning Time Metadata */}
                 <div className="flex items-center justify-between md:justify-end gap-5 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
