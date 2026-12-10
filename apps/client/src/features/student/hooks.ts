@@ -831,6 +831,9 @@ export function useCreateBooking() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_SESSIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }
@@ -861,6 +864,23 @@ export function useRescheduleBooking() {
       }).then((r) => r.booking),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_SESSIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
+    },
+  });
+}
+
+export function useSendBookingMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bookingId, message }: { bookingId: string; message: string }) =>
+      apiRequest<{ deliveredAt: string }>(`/api/bookings/${bookingId}/message`, {
+        method: 'POST',
+        body: { message },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }

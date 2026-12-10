@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import type { MilestoneSubmissionDto } from '@forge-loom/shared-types';
+import { apiErrorMessage } from '../../lib/apiErrorMessage';
+import { parseAndValidateHttpUrls } from '../../lib/formValidation';
 
 interface MilestoneSubmissionCardProps {
   submission: MilestoneSubmissionDto;
@@ -52,12 +54,17 @@ export function MilestoneSubmissionCard({
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (!onSaveEdit) return;
-    const urls = urlsText
-      .split(/\r?\n|,/)
-      .map((u) => u.trim())
-      .filter(Boolean);
+    const { urls, invalidUrls } = parseAndValidateHttpUrls(urlsText);
+    if (invalidUrls.length > 0) {
+      setEditError(`Enter valid http:// or https:// links (invalid: ${invalidUrls[0]}).`);
+      return;
+    }
     if (urls.length === 0) {
       setEditError('Please provide at least one deliverable link.');
+      return;
+    }
+    if (demoDate && Number.isNaN(new Date(`${demoDate}T12:00:00`).getTime())) {
+      setEditError('Please choose a valid demo date.');
       return;
     }
     setEditError(null);
@@ -68,8 +75,10 @@ export function MilestoneSubmissionCard({
         demoDate: demoDate ? new Date(`${demoDate}T12:00:00`).toISOString() : null,
       });
       setEditing(false);
-    } catch {
-      setEditError('Could not update deliverable links. Please try again.');
+    } catch (err) {
+      setEditError(
+        apiErrorMessage(err, 'Could not update deliverable links. Please try again.')
+      );
     }
   }
 
@@ -124,7 +133,11 @@ export function MilestoneSubmissionCard({
       </div>
 
       {editing ? (
-        <form onSubmit={handleSave} className="space-y-3 rounded-lg border border-blue-100 bg-white p-3">
+        <form
+          onSubmit={handleSave}
+          noValidate
+          className="space-y-3 rounded-lg border border-blue-100 bg-white p-3"
+        >
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-slate-700">
               Deliverable URLs (one per line or comma-separated)

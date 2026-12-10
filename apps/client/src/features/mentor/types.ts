@@ -50,6 +50,7 @@ export interface ProgressSnapshot {
 export interface NotificationItem {
   id: string;
   title: string;
+  body?: string;
   timeLabel: string;
 }
 

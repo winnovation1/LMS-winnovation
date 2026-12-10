@@ -5,7 +5,11 @@ import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createNotification } from '../notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
-import type { CreateBookingInput, UpdateBookingInput } from './booking.validation.js';
+import type {
+  CreateBookingInput,
+  SendBookingMessageInput,
+  UpdateBookingInput,
+} from './booking.validation.js';
 
 // Either side can initiate — a Student booking a mentor, or a Mentor
 // scheduling with one of their students — since both existing mock pages
@@ -189,4 +193,47 @@ export async function updateBooking(
   }
 
   return updated;
+}
+
+export async function sendBookingMessage(
+  bookingId: string,
+  viewer: AuthenticatedUser,
+  input: SendBookingMessageInput
+): Promise<{ deliveredAt: string }> {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) {
+    throw new ApiError(404, 'Booking not found');
+  }
+
+  const isParticipant =
+    booking.requesterId === viewer.userId ||
+    booking.mentorId === viewer.userId ||
+    booking.attendeeIds.includes(viewer.userId);
+  if (!isParticipant) {
+    throw new ApiError(403, 'You do not have access to this booking');
+  }
+
+  const sender = await prisma.user.findUnique({
+    where: { id: viewer.userId },
+    select: { email: true },
+  });
+  const senderLabel = sender?.email ?? 'A session participant';
+
+  const recipientIds =
+    viewer.userId === booking.mentorId
+      ? Array.from(new Set([booking.requesterId, ...booking.attendeeIds]))
+      : [booking.mentorId];
+
+  await Promise.all(
+    recipientIds.map((uid) =>
+      createNotification(
+        uid,
+        'booking_created',
+        `Message from ${senderLabel} (${booking.title})`,
+        input.message
+      )
+    )
+  );
+
+  return { deliveredAt: new Date().toISOString() };
 }

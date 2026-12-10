@@ -24,6 +24,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ProgressDonut } from '../../components/ui/ProgressDonut';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { MilestoneSubmissionCard } from '../../components/citadel/MilestoneSubmissionCard';
+import { apiErrorMessage } from '../../lib/apiErrorMessage';
 
 const CYCLE_SHORT_LABELS = ['Foundations', 'Build & Iterate', 'Launch Prep'];
 
@@ -62,17 +63,22 @@ export function TeamsPage() {
   }
 
   async function handleSubmitFeedback() {
-    if (!activeSprint || !feedbackComment.trim()) return;
+    if (!activeSprint) return;
+    const trimmedComment = feedbackComment.trim();
+    if (!trimmedComment) {
+      setActionError('Please enter feedback comments before approving the review.');
+      return;
+    }
     setActionError(null);
     try {
       await addFeedback.mutateAsync({
         sprintId: activeSprint.id,
-        comment: feedbackComment.trim(),
+        comment: trimmedComment,
         rating,
       });
       setFeedbackComment('');
-    } catch {
-      setActionError('Could not submit feedback. Please try again.');
+    } catch (err) {
+      setActionError(apiErrorMessage(err, 'Could not submit feedback. Please try again.'));
     }
   }
 
@@ -81,8 +87,8 @@ export function TeamsPage() {
     setActionError(null);
     try {
       await completeSprint.mutateAsync(activeSprint.id);
-    } catch {
-      setActionError('Could not mark this sprint complete.');
+    } catch (err) {
+      setActionError(apiErrorMessage(err, 'Could not mark this sprint complete.'));
     }
   }
 
@@ -351,7 +357,7 @@ export function TeamsPage() {
                         <Button
                           className="w-full"
                           onClick={handleSubmitFeedback}
-                          disabled={addFeedback.isPending || !feedbackComment.trim()}
+                          disabled={addFeedback.isPending}
                         >
                           {addFeedback.isPending ? 'Submitting…' : 'Submit Feedback & Approve Review'}
                         </Button>
