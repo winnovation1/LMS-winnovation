@@ -343,6 +343,42 @@ export async function getMyCertificateDownload(
   return getCertificateDownloadUrl(certificate);
 }
 
+function sanitizeFilenamePart(value: string): string {
+  return value
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildCertificateFilename(studentName: string, courseTitle: string): string {
+  const student = sanitizeFilenamePart(studentName) || 'Student';
+  const course = sanitizeFilenamePart(courseTitle) || 'Certificate';
+  return `${student} - ${course}.pdf`;
+}
+
+export async function getMyCertificateFile(
+  certificateId: string,
+  studentId: string
+): Promise<{ buffer: Buffer; filename: string }> {
+  const certificate = await prisma.certificate.findUnique({ where: { id: certificateId } });
+  if (!certificate || certificate.studentId !== studentId) {
+    throw new ApiError(404, 'Certificate not found');
+  }
+
+  assertStorageConfigured();
+  await ensureCertificateAsset(certificate);
+  const { url } = getCertificateDownloadUrl(certificate);
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new ApiError(502, 'Could not fetch certificate PDF from storage');
+  }
+  const buffer = Buffer.from(await response.arrayBuffer());
+  const profile = await prisma.studentProfile.findUnique({ where: { userId: studentId } });
+  const filename = buildCertificateFilename(profile?.name ?? 'Student', certificate.courseTitle);
+  return { buffer, filename };
+}
+
 async function ensureCertificateAsset(certificate: Certificate): Promise<void> {
   try {
     await cloudinary.api.resource(certificate.pdfKey, CLOUDINARY_ASSET);
