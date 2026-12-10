@@ -1,6 +1,7 @@
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+
 import {
   ClipboardCheck,
   Layers,
@@ -9,46 +10,77 @@ import {
   Users,
   BookOpen,
   ArrowRight,
+  UserPlus,
+  Send,
 } from 'lucide-react';
 
 import {
-  useTrainerStats,
-  useTrainerStudents,
-  useTrainerSubmissions,
-} from '../../features/trainer/data';
-
-import {
   useMyTeams,
-  useTeachingCourses,
+  useTrainerDashboardData,
+  useCollegeStudents,
+  useCreateTrainerEnrollmentRequest,
 } from '../../features/trainer/hooks';
 
 import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
 import { PageLoading } from '../../components/ui/PageLoading';
 
 export function DashboardPage() {
-  const { data: stats, isLoading: statsLoading } = useTrainerStats();
-  const { data: students, isLoading: studentsLoading } = useTrainerStudents();
-  const { data: courses, isLoading: coursesLoading } = useTeachingCourses();
-  const { data: submissions, isLoading: submissionsLoading } =
-    useTrainerSubmissions();
-  const { data: teams, isLoading: teamsLoading } = useMyTeams();
+  const {
+    stats,
+    students,
+    courses,
+    isLoading: dashboardLoading,
+  } = useTrainerDashboardData();
 
-  const [grades, setGrades] = useState<Record<string, string>>({});
-  const [graded, setGraded] = useState<Record<string, boolean>>({});
+  const {
+    data: teams,
+    isLoading: teamsLoading,
+  } = useMyTeams();
 
-  const isLoading =
-    statsLoading ||
-    studentsLoading ||
-    coursesLoading ||
-    submissionsLoading ||
-    teamsLoading;
+  const {
+    data: collegeStudents,
+    isLoading: studentsLoading,
+    error: studentsError,
+  } = useCollegeStudents();
 
-  if (isLoading) {
+  const enrollmentRequest = useCreateTrainerEnrollmentRequest();
+
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  if (dashboardLoading || teamsLoading) {
     return <PageLoading />;
+  }
+
+  const publishedCourses = courses.filter(
+    (course) => course.status === 'published'
+  );
+
+  function handleEnrollmentRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSuccessMessage('');
+
+    if (!selectedCourseId || !selectedStudentId) {
+      return;
+    }
+
+    enrollmentRequest.mutate(
+      {
+        courseId: selectedCourseId,
+        studentId: selectedStudentId,
+      },
+      {
+        onSuccess: () => {
+          setSuccessMessage(
+            'Enrollment request sent successfully to College Admin.'
+          );
+          setSelectedStudentId('');
+        },
+      }
+    );
   }
 
   return (
@@ -57,6 +89,7 @@ export function DashboardPage() {
         <h1 className="text-xl font-semibold text-slate-900">
           Trainer Dashboard
         </h1>
+
         <p className="mt-1 text-sm text-slate-500">
           Manage your students, courses, attendance and assignments.
         </p>
@@ -67,42 +100,181 @@ export function DashboardPage() {
         <StatCard
           image="/images/dashboard/students.svg"
           label="Students Assigned"
-          value={String(stats?.studentsAssigned ?? 0)}
+          value={String(stats.studentsAssigned)}
         />
+
         <StatCard
           image="/images/dashboard/courses.svg"
           label="Courses Teaching"
-          value={String(stats?.coursesTeaching ?? 0)}
+          value={String(stats.coursesTeaching)}
         />
+
         <StatCard
           image="/images/dashboard/clock.svg"
           label="Sessions Today"
-          value={String(stats?.sessionsToday ?? 0)}
+          value={String(stats.sessionsToday)}
         />
+
         <StatCard
           image="/images/dashboard/tasks.svg"
           label="Pending Grading"
-          value={String(stats?.pendingGrading ?? 0)}
+          value="—"
         />
       </div>
 
+      {/* Request Enrollment */}
+      <Card>
+        <div className="mb-4">
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            <UserPlus size={18} />
+            Request Student Enrollment
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Select an existing student from your college and request
+            enrollment in one of your assigned courses.
+            College Admin approval is required.
+          </p>
+        </div>
+
+        <form onSubmit={handleEnrollmentRequest} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="enrollment-course"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Select Course
+              </label>
+
+              <select
+                id="enrollment-course"
+                value={selectedCourseId}
+                onChange={(event) => {
+                  setSelectedCourseId(event.target.value);
+                  setSuccessMessage('');
+                  enrollmentRequest.reset();
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                required
+              >
+                <option value="">Choose a published course</option>
+
+                {publishedCourses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.title}
+                  </option>
+                ))}
+              </select>
+
+              {!publishedCourses.length && (
+                <p className="mt-1 text-xs text-amber-600">
+                  No published courses are assigned to you.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="enrollment-student"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Select Existing Student
+              </label>
+
+              <select
+                id="enrollment-student"
+                value={selectedStudentId}
+                onChange={(event) => {
+                  setSelectedStudentId(event.target.value);
+                  setSuccessMessage('');
+                  enrollmentRequest.reset();
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                disabled={studentsLoading || !collegeStudents?.length}
+                required
+              >
+                <option value="">
+                  {studentsLoading
+                    ? 'Loading students...'
+                    : 'Choose a student'}
+                </option>
+
+                {(collegeStudents ?? []).map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.email}
+                  </option>
+                ))}
+              </select>
+
+              {!studentsLoading &&
+                collegeStudents &&
+                collegeStudents.length === 0 && (
+                  <p className="mt-1 text-xs text-amber-600">
+                    No active students found in your college.
+                  </p>
+                )}
+            </div>
+          </div>
+
+          {studentsError && (
+            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              Unable to load college students. Please refresh and try again.
+            </p>
+          )}
+
+          {enrollmentRequest.isError && (
+            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {enrollmentRequest.error instanceof Error
+                ? enrollmentRequest.error.message
+                : 'Unable to send enrollment request. Please try again.'}
+            </p>
+          )}
+
+          {successMessage && (
+            <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
+              {successMessage}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={
+              !selectedCourseId ||
+              !selectedStudentId ||
+              enrollmentRequest.isPending ||
+              studentsLoading ||
+              publishedCourses.length === 0
+            }
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Send size={15} />
+            {enrollmentRequest.isPending
+              ? 'Sending Request...'
+              : 'Send Enrollment Request'}
+          </button>
+        </form>
+      </Card>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Students */}
+
+        {/* Assigned Students */}
         <Card>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
               <Users size={17} />
               Assigned Students
             </h2>
+
             <Badge tone="blue">
-              {students?.length ?? 0} Students
+              {stats.studentsAssigned} Students
             </Badge>
           </div>
 
           <div className="flex flex-col divide-y divide-slate-100">
-            {!students?.length ? (
+            {!students.length ? (
               <p className="py-4 text-sm text-slate-400">
-                No students assigned yet.
+                No active or completed students enrolled in your courses yet.
               </p>
             ) : (
               students.map((student) => (
@@ -112,19 +284,17 @@ export function DashboardPage() {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-800">
-                      {student.name}
+                      {student.email || student.studentId}
                     </p>
+
                     <p className="text-xs text-slate-500">
                       {student.course}
                     </p>
                   </div>
 
-                  <div className="shrink-0 text-right text-xs text-slate-500">
-                    <p>Score: {student.score}</p>
-                    <p className="text-slate-400">
-                      {student.lastActivityLabel}
-                    </p>
-                  </div>
+                  <Badge tone="green">
+                    {student.enrollmentStatus}
+                  </Badge>
                 </div>
               ))
             )}
@@ -138,21 +308,24 @@ export function DashboardPage() {
               <BookOpen size={17} />
               Courses You Teach
             </h2>
+
             <Badge tone="blue">
-              {courses?.length ?? 0} Courses
+              {courses.length} Courses
             </Badge>
           </div>
 
           <div className="flex flex-col gap-3">
-            {!courses?.length ? (
+            {!courses.length ? (
               <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center">
                 <BookOpen
                   size={28}
                   className="mx-auto mb-2 text-slate-400"
                 />
+
                 <p className="text-sm font-medium text-slate-700">
                   No courses assigned
                 </p>
+
                 <p className="mt-1 text-xs text-slate-400">
                   A Course Admin needs to assign you as the trainer.
                 </p>
@@ -175,6 +348,7 @@ export function DashboardPage() {
                         ) : (
                           <MapPin size={13} />
                         )}
+
                         {course.deliveryMode === 'online'
                           ? 'Online Course'
                           : 'Offline Course'}
@@ -183,7 +357,9 @@ export function DashboardPage() {
 
                     <Badge
                       tone={
-                        course.status === 'published' ? 'green' : 'slate'
+                        course.status === 'published'
+                          ? 'green'
+                          : 'slate'
                       }
                     >
                       {course.status}
@@ -215,87 +391,16 @@ export function DashboardPage() {
 
         {/* Assignment Submissions */}
         <Card>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4">
             <h2 className="font-semibold text-slate-900">
               Assignment Submissions
             </h2>
-            <Badge tone="blue">
-              {submissions?.length ?? 0} Submissions
-            </Badge>
           </div>
 
-          <div className="flex flex-col divide-y divide-slate-100">
-            {!submissions?.length ? (
-              <p className="py-4 text-sm text-slate-400">
-                No assignment submissions available.
-              </p>
-            ) : (
-              submissions.map((submission) => {
-                const isGraded =
-                  submission.status === 'graded' ||
-                  Boolean(graded[submission.id]);
-
-                return (
-                  <div
-                    key={submission.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">
-                        {submission.assignmentTitle}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {submission.studentName} · Submitted{' '}
-                        {submission.submittedLabel}
-                      </p>
-                    </div>
-
-                    {isGraded ? (
-                      <Badge tone="green">
-                        Graded {submission.grade ?? grades[submission.id]}%
-                      </Badge>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          max={100}
-                          placeholder="Grade"
-                          className="w-20"
-                          value={grades[submission.id] ?? ''}
-                          onChange={(event) =>
-                            setGrades((previous) => ({
-                              ...previous,
-                              [submission.id]: event.target.value,
-                            }))
-                          }
-                        />
-
-                        <Button
-                          variant="secondary"
-                          disabled={
-                            grades[submission.id] === undefined ||
-                            (grades[submission.id] ?? '').trim() === '' ||
-                            !Number.isFinite(Number(grades[submission.id])) ||
-                            Number(grades[submission.id]) < 0 ||
-                            Number(grades[submission.id]) > 100
-                          }
-                          onClick={() =>
-                            setGraded((previous) => ({
-                              ...previous,
-                              [submission.id]: true,
-                            }))
-                          }
-                        >
-                          Submit Grade
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
+          <p className="py-4 text-sm text-slate-400">
+            Assignment submission and grading APIs are not connected yet.
+            Grading statistics will appear here when backend support is available.
+          </p>
         </Card>
 
         {/* Teams */}
@@ -320,13 +425,17 @@ export function DashboardPage() {
                   <p className="text-sm font-medium text-slate-900">
                     {team.name}
                   </p>
+
                   <p className="mt-1 text-xs text-slate-500">
                     {team.members.length} member
                     {team.members.length === 1 ? '' : 's'}
                   </p>
+
                   <div className="mt-2">
                     <Badge tone={team.mentorId ? 'blue' : 'slate'}>
-                      {team.mentorId ? 'Mentor assigned' : 'No mentor yet'}
+                      {team.mentorId
+                        ? 'Mentor assigned'
+                        : 'No mentor yet'}
                     </Badge>
                   </div>
                 </div>
@@ -334,6 +443,7 @@ export function DashboardPage() {
             )}
           </div>
         </Card>
+
       </div>
     </div>
   );

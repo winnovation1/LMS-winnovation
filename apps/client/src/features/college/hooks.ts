@@ -1,9 +1,15 @@
 
-import { useQuery } from '@tanstack/react-query';
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
+
 import type {
   CollegeFacultyMemberDto,
   CollegeProgramDto,
 } from '@forge-loom/shared-types';
+
 import { apiRequest } from '../../lib/apiClient';
 
 // College Statistics Type
@@ -48,6 +54,7 @@ export function useCollegeStatistics() {
       ).then((response) => response.statistics),
   });
 }
+
 // College Course-wise Attendance Report
 export interface CollegeCourseAttendanceDto {
   courseId: string;
@@ -67,5 +74,67 @@ export function useCollegeAttendanceReport() {
       apiRequest<{ attendanceReport: CollegeCourseAttendanceDto[] }>(
         '/api/colleges/mine/attendance'
       ).then((response) => response.attendanceReport),
+  });
+}
+
+// Trainer Enrollment Request Types
+export interface CollegeEnrollmentRequest {
+  id: string;
+  trainerId: string;
+  studentId: string;
+  courseId: string;
+  collegeId: string;
+  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  requestedAt: string;
+  student: {
+    id: string;
+    email: string;
+  };
+  trainer: {
+    id: string;
+    email: string;
+  };
+  course: {
+    id: string;
+    title: string;
+  };
+}
+
+// Get Enrollment Requests
+export function useCollegeEnrollmentRequests() {
+  return useQuery({
+    queryKey: ['college', 'enrollment-requests'],
+    queryFn: () =>
+      apiRequest<{ requests: CollegeEnrollmentRequest[] }>(
+        '/api/colleges/mine/enrollment-requests'
+      ).then((response) => response.requests),
+  });
+}
+
+// Approve or Reject Enrollment Request
+export function useDecideCollegeEnrollmentRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      requestId,
+      decision,
+    }: {
+      requestId: string;
+      decision: 'approved' | 'rejected';
+    }) =>
+      apiRequest(
+        `/api/colleges/mine/enrollment-requests/${requestId}/decision`,
+        {
+          method: 'POST',
+          body: { decision },
+        }
+      ),
+
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['college', 'enrollment-requests'],
+      });
+    },
   });
 }
