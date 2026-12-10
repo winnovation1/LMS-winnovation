@@ -996,7 +996,7 @@ export function useVideoProgress(courseId: string | undefined) {
 
 export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
   return useQuery({
-    queryKey: ['student', 'course-progress', courseId],
+    queryKey: ['student', 'course-progress', studentId, courseId],
     queryFn: () =>
       apiRequest<{ progress: CourseProgressDto }>(
         `/api/students/${studentId}/course-progress?courseId=${courseId}`

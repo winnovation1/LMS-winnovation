@@ -77,3 +77,15 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **All 10 phases of the Prisma migration are now done.** The app runs entirely on Postgres/Prisma; Mongo is fully retired (Phase 9); all 11 roles' backends are real and live-verified; the one remaining gap anywhere in this whole migration is T10.3's browser-level click-through, not a backend or data concern.
 
 **Open questions / next steps:** Real Razorpay test-mode keys are still the one open external dependency (placeholder since Phase 0) — needed before a demo can exercise actual checkout/payment, everything else works with the current seed data. The `infra-mongo-1` Docker container from earlier phases is still running but no longer defined in `docker-compose.yml` — safe to `docker stop` whenever, not done automatically since it's a live container, not a file-tree change. Actual browser click-through of the running app (localhost:5173) is the one item left to close out the full migration. This log was compacted 2026-09-07 — the pre-Postgres-migration history is a summary; full detail for the milestone-1.md phases is only in `git log`/old commit messages if ever needed again.
+
+## 2026-11-15 — Run project
+
+**Requested:** Run the project.
+**Delivered:** Confirmed the Vite frontend is already serving successfully at `http://localhost:5173` and `http://localhost:5174` (both return HTTP 200). No source files changed.
+**Open questions / next steps:** The API is not running. Docker's Linux engine is unavailable, so PostgreSQL/Redis/MinIO are down; `apps/server/.env.local` currently defines only `DATABASE_URL` and `REDIS_URL`, while the server also requires JWT, Razorpay, and S3 settings. Start/enable Docker and complete the local server configuration before starting the full stack.
+
+## 2026-11-15 — Connecting frontend and backend
+
+**Requested:** Connect the frontend and backend, then run the app.
+**Delivered:** Confirmed the client already targets `http://localhost:4000`; frontend remains available on port 5173. Generated the missing Prisma client. Backend startup then exposed an invalid PostgreSQL URL format in `apps/server/.env.local`; the temporary dev server was stopped. An unrelated trailing-whitespace change in `apps/server/.env.example` was left untouched.
+**Open questions / next steps:** Correct `DATABASE_URL` locally so it starts with `postgresql://` or `postgres://`, then retry backend startup and verify API health/CORS. Docker engine is unavailable; local S3/MinIO is not running.

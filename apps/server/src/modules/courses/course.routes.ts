@@ -46,12 +46,16 @@ courseRouter.get(
   asyncHandler(listTrainers)
 );
 courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
+
+// Active students from trainer's own college
 courseRouter.get(
   '/students',
   authenticate,
   authorize(Role.Trainer),
   asyncHandler(listCollegeStudents)
 );
+
+// Trainer requests enrollment for an existing student
 courseRouter.post(
   '/:id/enrollment-requests',
   authenticate,
