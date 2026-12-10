@@ -255,6 +255,7 @@ export function useMentorNotifications() {
         r.notifications.map((n) => ({
           id: n.id,
           title: n.title,
+          body: n.body,
           timeLabel: formatNotificationTimeLabel(n.createdAt),
         }))
       ),

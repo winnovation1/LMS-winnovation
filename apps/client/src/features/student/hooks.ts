@@ -871,6 +871,20 @@ export function useRescheduleBooking() {
   });
 }
 
+export function useSendBookingMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bookingId, message }: { bookingId: string; message: string }) =>
+      apiRequest<{ deliveredAt: string }>(`/api/bookings/${bookingId}/message`, {
+        method: 'POST',
+        body: { message },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
+    },
+  });
+}
+
 export function useEvents() {
   return useQuery({
     queryKey: ['student', 'events'],

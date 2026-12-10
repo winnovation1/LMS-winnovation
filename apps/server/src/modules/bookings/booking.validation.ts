@@ -40,5 +40,14 @@ export const updateBookingSchema = z.object({
   scheduledAt: isoDateStringSchema.optional(),
 });
 
+export const sendBookingMessageSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Please enter a message for your mentor')
+    .max(1000, 'Message must be at most 1000 characters'),
+});
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type UpdateBookingInput = z.infer<typeof updateBookingSchema>;
+export type SendBookingMessageInput = z.infer<typeof sendBookingMessageSchema>;

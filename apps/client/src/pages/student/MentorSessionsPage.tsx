@@ -5,16 +5,23 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   FileText,
   Lightbulb,
-  Linkedin,
   Mail,
+  MessageSquare,
   MoreVertical,
+  Send,
   Users,
   Video,
   X,
 } from 'lucide-react';
-import { useCreateBooking, useMentorSessions, useRescheduleBooking } from '../../features/student/hooks';
+import {
+  useCreateBooking,
+  useMentorSessions,
+  useRescheduleBooking,
+  useSendBookingMessage,
+} from '../../features/student/hooks';
 import type { MentorSessionTab, MentorSession } from '../../features/student/types';
 import { Modal } from '../../components/ui/Modal';
 import { PageLoading } from '../../components/ui/PageLoading';
@@ -32,6 +39,7 @@ export function MentorSessionsPage() {
   const { data, isLoading } = useMentorSessions();
   const createBooking = useCreateBooking();
   const rescheduleBooking = useRescheduleBooking();
+  const sendBookingMessage = useSendBookingMessage();
 
   const [tab, setTab] = useState<MentorSessionTab>('upcoming');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -51,6 +59,13 @@ export function MentorSessionsPage() {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+
+  // Message mentor states
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageText, setMessageText] = useState('');
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [messageSent, setMessageSent] = useState(false);
+  const [copiedMentorEmail, setCopiedMentorEmail] = useState(false);
 
   const sessions = useMemo(() => data ?? [], [data]);
 
@@ -159,6 +174,46 @@ export function MentorSessionsPage() {
       setRescheduleError(
         apiErrorMessage(err, 'Could not reschedule this session. Please try again.')
       );
+    }
+  }
+
+  function openMessageModal() {
+    if (!selected) return;
+    setMessageText('');
+    setMessageError(null);
+    setMessageSent(false);
+    setMessageOpen(true);
+  }
+
+  async function handleCopyMentorEmail() {
+    if (!selected?.mentorName) return;
+    await navigator.clipboard?.writeText(selected.mentorName).catch(() => undefined);
+    setCopiedMentorEmail(true);
+    setTimeout(() => setCopiedMentorEmail(false), 2000);
+  }
+
+  async function handleSendMentorMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    const trimmed = messageText.trim();
+    if (!trimmed) {
+      setMessageError('Please write a message before sending.');
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setMessageError('Please keep your message within 1000 characters.');
+      return;
+    }
+    setMessageError(null);
+    try {
+      await sendBookingMessage.mutateAsync({
+        bookingId: selected.id,
+        message: trimmed,
+      });
+      setMessageText('');
+      setMessageSent(true);
+    } catch (err) {
+      setMessageError(apiErrorMessage(err, 'Could not send message. Please try again.'));
     }
   }
 
@@ -458,21 +513,28 @@ export function MentorSessionsPage() {
                         <p className="text-[11px] text-slate-400 truncate">{selected.mentorTitle || 'Mentor'}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <a
-                        href="#"
-                        className="rounded-xl border border-slate-200/80 p-2 text-slate-400 hover:bg-slate-50 hover:text-[#2161F5] transition-colors"
-                        aria-label="LinkedIn"
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCopyMentorEmail}
+                        title={selected.mentorName ? `Copy ${selected.mentorName}` : 'Copy email'}
+                        className="rounded-xl border border-slate-200/80 p-2 text-slate-500 hover:bg-slate-50 hover:text-[#2161F5] transition-colors cursor-pointer"
+                        aria-label="Copy mentor email"
                       >
-                        <Linkedin size={14} />
-                      </a>
-                      <a
-                        href={`mailto:${selected.mentorName || ''}`}
-                        className="rounded-xl border border-slate-200/80 p-2 text-slate-400 hover:bg-slate-50 hover:text-[#2161F5] transition-colors"
-                        aria-label="Email"
+                        {copiedMentorEmail ? (
+                          <Check size={14} className="text-emerald-600" />
+                        ) : (
+                          <Copy size={14} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openMessageModal}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#2161F5] hover:bg-blue-100/70 transition-colors cursor-pointer"
                       >
-                        <Mail size={14} />
-                      </a>
+                        <MessageSquare size={13} />
+                        <span>Message</span>
+                      </button>
                     </div>
                   </div>
 
@@ -966,6 +1028,127 @@ export function MentorSessionsPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Message Mentor Modal */}
+      <Modal open={messageOpen} onClose={() => setMessageOpen(false)}>
+        <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="min-w-0 pr-2">
+            <h2 className="text-base font-bold text-[#15213D]">Message Mentor</h2>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {selected?.mentorName} · {selected?.title}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMessageOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+            aria-label="Close modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {messageSent ? (
+          <div className="space-y-4 py-4 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
+              <Check size={24} strokeWidth={2.5} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#15213D]">Message Sent</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Your note has been delivered to <span className="font-semibold text-slate-700">{selected?.mentorName}</span> in their Mentor notifications.
+              </p>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setMessageSent(false)}
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Send Another
+              </button>
+              <button
+                type="button"
+                onClick={() => setMessageOpen(false)}
+                className="flex-1 rounded-xl bg-[#2161F5] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600 transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSendMentorMessage} noValidate className="space-y-4">
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="mentor-message-input"
+                  className="text-xs font-semibold text-[#15213D]"
+                >
+                  Your Message
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  {messageText.trim().length}/1000
+                </span>
+              </div>
+              <textarea
+                id="mentor-message-input"
+                rows={4}
+                value={messageText}
+                onChange={(e) => setMessageText(e.target.value)}
+                placeholder="Share questions, blockers, or context ahead of your session..."
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-[#15213D] placeholder:text-slate-400 focus:border-[#2161F5] focus:outline-none"
+              />
+            </div>
+
+            {messageError && (
+              <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                <AlertCircle size={14} className="shrink-0 text-rose-500" />
+                <span>{messageError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+              <span className="truncate">Email: {selected?.mentorName}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyMentorEmail}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-[#2161F5] cursor-pointer"
+                >
+                  {copiedMentorEmail ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                  <span>{copiedMentorEmail ? 'Copied' : 'Copy'}</span>
+                </button>
+                <span className="text-slate-300">·</span>
+                <a
+                  href={`mailto:${selected?.mentorName || ''}`}
+                  className="inline-flex items-center gap-1 font-semibold text-[#2161F5] hover:underline"
+                >
+                  <Mail size={12} />
+                  <span>Open Email App</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setMessageOpen(false)}
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={sendBookingMessage.isPending}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2161F5] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <Send size={13} />
+                <span>{sendBookingMessage.isPending ? 'Sending…' : 'Send Message'}</span>
+              </button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

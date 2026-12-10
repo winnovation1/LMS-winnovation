@@ -332,8 +332,11 @@ export function DashboardPage() {
                 )}
                 {notifications?.map((note) => (
                   <div key={note.id} className="py-3 first:pt-0 last:pb-0">
-                    <p className="text-sm text-slate-800">{note.title}</p>
-                    <p className="text-xs text-slate-400">{note.timeLabel}</p>
+                    <p className="text-sm font-medium text-slate-800">{note.title}</p>
+                    {note.body && (
+                      <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{note.body}</p>
+                    )}
+                    <p className="mt-0.5 text-xs text-slate-400">{note.timeLabel}</p>
                   </div>
                 ))}
               </div>
