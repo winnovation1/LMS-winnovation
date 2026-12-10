@@ -36,7 +36,13 @@ export function createApp(): Express {
   app.set('trust proxy', 1);
 
   app.use(helmet());
-  app.use(cors({ origin: env.clientOrigins, credentials: true }));
+  app.use(
+    cors({
+      origin: env.clientOrigins,
+      credentials: true,
+      exposedHeaders: ['Content-Disposition'],
+    })
+  );
   app.use(express.json());
   app.use(cookieParser());
 
