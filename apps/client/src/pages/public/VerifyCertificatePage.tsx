@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import { CheckCircle2, RefreshCw, ShieldAlert, WifiOff } from 'lucide-react';
+import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert, WifiOff } from 'lucide-react';
 import type { CertificateVerificationDto } from '@forge-loom/shared-types';
 import { apiRequest } from '../../lib/apiClient';
 import { Button } from '../../components/ui/Button';
@@ -58,20 +58,25 @@ export function VerifyCertificatePage() {
       </StateMessage>
     );
   } else if (data?.valid) {
-    body = <Verified data={data} reference={certificateReference(token)} />;
+    body = <Verified data={data} reference={certificateReference(token)} token={token} />;
   } else {
     body = <NotFound />;
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-blue-50/60 px-4 py-10">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="h-1.5 bg-gradient-to-r from-blue-900 via-blue-600 to-amber-500" />
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-[#F8FBFE] to-[#EEF4FF] px-4 py-10">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E4E9F2] bg-white shadow-sm">
+        <div className="h-1.5 bg-gradient-to-r from-[#0460FF] via-[#1A4FB8] to-[#F7931E]" />
         <div className="px-6 pb-7 pt-6 sm:px-8">
-          <div className="mb-5 flex items-center justify-center gap-1.5">
-            <span className="text-lg font-bold tracking-wide text-blue-600">FORGE</span>
-            <span className="text-xs font-medium tracking-widest text-slate-400">LMS</span>
-            <span className="ml-2 border-l border-slate-200 pl-2 text-xs font-medium text-slate-500">
+          <div className="mb-5 flex items-center justify-center gap-2">
+            <svg className="h-6 w-7" viewBox="0 0 40 28" fill="none" aria-hidden="true">
+              <path d="M2 20 C 12 17, 21 8, 32 2" stroke="#F7931E" strokeWidth="2.8" strokeLinecap="round" />
+              <path d="M1 26 C 13 23, 24 12, 37 5" stroke="#1A4FB8" strokeWidth="2.8" strokeLinecap="round" />
+            </svg>
+            <span className="text-lg font-bold tracking-tight text-[#1A4FB8]">
+              Win<span className="text-[#F7931E]">Novation</span>
+            </span>
+            <span className="ml-1 border-l border-slate-200 pl-2.5 text-xs font-medium text-slate-500">
               Certificate verification
             </span>
           </div>
@@ -82,11 +87,33 @@ export function VerifyCertificatePage() {
   );
 }
 
-function Verified({ data, reference }: { data: CertificateVerificationDto; reference: string }) {
+function Verified({
+  data,
+  reference,
+  token,
+}: {
+  data: CertificateVerificationDto;
+  reference: string;
+  token: string;
+}) {
+  const issuedDate = data.issuedAt ? new Date(data.issuedAt) : null;
+  const linkedInUrl =
+    data.courseTitle && issuedDate
+      ? `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(
+          data.courseTitle
+        )}&organizationName=${encodeURIComponent(
+          data.issuingBody || 'Winnovation'
+        )}&issueYear=${issuedDate.getFullYear()}&issueMonth=${
+          issuedDate.getMonth() + 1
+        }&certUrl=${encodeURIComponent(window.location.href)}&certId=${encodeURIComponent(
+          reference || token
+        )}`
+      : null;
+
   const rows: [string, string][] = [
     ['Awarded to', data.studentName ?? ''],
     ['Course', data.courseTitle ?? ''],
-    ['Issued by', data.issuingBody ?? ''],
+    ['Issued by', data.issuingBody ?? 'Winnovation'],
     ['Date of issue', data.issuedAt ? formatIssueDate(String(data.issuedAt)) : ''],
     ['Reference', reference],
   ];
@@ -100,7 +127,7 @@ function Verified({ data, reference }: { data: CertificateVerificationDto; refer
         This is a genuine certificate of completion
         {data.issuingBody ? ` issued by ${data.issuingBody}` : ''}.
       </p>
-      <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-left text-sm">
+      <dl className="divide-y divide-slate-100 rounded-xl border border-[#E4E9F2] text-left text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
             <dt className="shrink-0 text-slate-500 sm:w-28">{label}</dt>
@@ -114,6 +141,16 @@ function Verified({ data, reference }: { data: CertificateVerificationDto; refer
           </div>
         ))}
       </dl>
+      {linkedInUrl && (
+        <a
+          href={linkedInUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#0460FF] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#1A4FB8]"
+        >
+          Add to LinkedIn Profile <ExternalLink size={14} />
+        </a>
+      )}
     </div>
   );
 }

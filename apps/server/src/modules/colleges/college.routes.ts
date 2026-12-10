@@ -4,6 +4,12 @@ import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+
+import {
+  listMine as listEnrollmentRequests,
+  decide as decideEnrollmentRequest,
+} from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
+
 import {
   create,
   list,
@@ -58,10 +64,27 @@ collegeRouter.get(
   authorize(Role.CollegeAdmin),
   asyncHandler(myStatistics)
 );
+
 // College course-wise attendance report — College Admin only
 collegeRouter.get(
   '/mine/attendance',
   authenticate,
   authorize(Role.CollegeAdmin),
   asyncHandler(myAttendanceReport)
+);
+
+// View trainer enrollment requests — College Admin only
+collegeRouter.get(
+  '/mine/enrollment-requests',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(listEnrollmentRequests)
+);
+
+// Approve or reject trainer enrollment requests — College Admin only
+collegeRouter.post(
+  '/mine/enrollment-requests/:id/decision',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(decideEnrollmentRequest)
 );

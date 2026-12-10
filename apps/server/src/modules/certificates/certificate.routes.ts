@@ -4,7 +4,7 @@ import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
-import { download, listMine, listMyStatus, verify } from './certificate.controller.js';
+import { download, downloadFile, listMine, listMyStatus, verify } from './certificate.controller.js';
 
 export const certificateRouter = Router();
 
@@ -17,6 +17,13 @@ certificateRouter.get(
   authenticate,
   authorize(Role.Student),
   asyncHandler(download)
+);
+// Stream the certificate PDF with a clean "<Student Name> - <Course Name>.pdf" filename.
+certificateRouter.get(
+  '/:id/file',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(downloadFile)
 );
 
 // Public and unauthenticated by design (architecture doc §8.3) — rate-limited

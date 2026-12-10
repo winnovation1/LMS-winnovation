@@ -1,8 +1,15 @@
+
 import { Router } from 'express';
 import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+
+import {
+  create as createEnrollmentRequest,
+  listStudents as listCollegeStudents,
+} from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
+
 import {
   create,
   getForEditing,
@@ -15,7 +22,12 @@ import {
   update,
   updateStatus,
 } from './course.controller.js';
-import { getRoster, listSessions } from '../sessions/session.controller.js';
+
+import {
+  getRoster,
+  listSessions,
+} from '../sessions/session.controller.js';
+
 import {
   create as createAssessment,
   list as listAssessments,
@@ -34,6 +46,18 @@ courseRouter.get(
   asyncHandler(listTrainers)
 );
 courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
+courseRouter.get(
+  '/students',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(listCollegeStudents)
+);
+courseRouter.post(
+  '/:id/enrollment-requests',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(createEnrollmentRequest)
+);
 courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
 // Trainer of the course or its owning course admin (checked in the service).
 courseRouter.get(

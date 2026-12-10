@@ -52,6 +52,21 @@ export async function download(req: Request, res: Response): Promise<void> {
   res.set('Cache-Control', 'no-store').json(body);
 }
 
+export async function downloadFile(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const { buffer, filename } = await certificateService.getMyCertificateFile(
+    requireParam(req, 'id'),
+    user.userId
+  );
+  const encoded = encodeURIComponent(filename);
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encoded}`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(buffer);
+}
+
 export async function verify(req: Request, res: Response): Promise<void> {
   const result = await certificateService.verifyCertificate(requireParam(req, 'token'));
   res.json({

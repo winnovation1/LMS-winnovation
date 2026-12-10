@@ -24,7 +24,9 @@ export interface EnrollmentWithOrder extends EnrollmentWithCourse {
   order: RazorpayOrder | null;
 }
 
-const SYLLABUS_INCLUDE = { syllabus: { orderBy: { dayNumber: 'asc' as const } } };
+const SYLLABUS_INCLUDE = {
+  syllabus: { orderBy: { dayNumber: 'asc' as const } },
+};
 
 // A student can start a fresh purchase only once a prior enrollment in the
 // same course was refunded — an active/completed enrollment blocks a second
@@ -42,8 +44,29 @@ export async function createEnrollment(
     where: { id: courseId, status: 'published' },
     include: SYLLABUS_INCLUDE,
   });
+
   if (!course) {
     throw new ApiError(404, 'Course not found');
+  }
+
+  // Trainer-assigned courses require College Admin approval.
+  // Courses without an assigned trainer retain the existing enrollment flow.
+  if (course.trainerId) {
+    const request = await prisma.trainerEnrollmentRequest.findUnique({
+      where: {
+        studentId_courseId: {
+          studentId,
+          courseId,
+        },
+      },
+    });
+
+    if (!request || !['approved', 'paid'].includes(request.status)) {
+      throw new ApiError(
+        403,
+        'College Admin approval is required before enrolling in this course'
+      );
+    }
   }
 
   const isFree = course.price.isZero();
@@ -62,17 +85,6 @@ export async function createEnrollment(
   // otherwise both pass the checks and create two enrollments — there's no
   // unique constraint to stop them, since a refunded student may legitimately
   // enroll again.
-  //
-  // - Scope: pg_advisory_xact_lock is held until this transaction commits or
-  //   rolls back, and Prisma runs every tx.* call on the same connection, so
-  //   the lock covers exactly the check and the write. Transaction-scoped
-  //   locks also work behind a transaction-mode pooler (Neon/PgBouncer);
-  //   session-level locks would not.
-  // - Keys: two-int form (namespace, hash). The namespace keeps this lock
-  //   apart from any other advisory lock in the database; hashtext() is
-  //   32-bit, so two different (student, course) pairs can collide — that
-  //   only makes them wait for each other for a few milliseconds, it can't
-  //   let a duplicate through.
   let enrollment = await runLocked(studentId, courseId, async (tx) => {
     const blocked = await tx.enrollment.findFirst({
       where: { studentId, courseId, status: { in: [...BLOCKED_REENROLL_STATUSES] } },
@@ -86,17 +98,12 @@ export async function createEnrollment(
     });
 
     if (isFree) {
-      // Nothing to pay, so no Razorpay order: admit the student directly. An
-      // abandoned checkout from when the course still had a price is reused;
-      // its order id is kept, so any payment made on it stays traceable.
       const data = { status: 'active' as const, paymentAmount: 0 };
       return pending
         ? tx.enrollment.update({ where: { id: pending.id }, data })
         : tx.enrollment.create({ data: { studentId, courseId, ...data } });
     }
 
-    // An abandoned checkout is returned as it is: its order and amount are
-    // only ever changed together, by attachOrder's conditional update.
     return (
       pending ??
       tx.enrollment.create({
@@ -259,22 +266,29 @@ export async function verifyEnrollmentPayment(
   studentId: string,
   input: VerifyPaymentInput
 ): Promise<EnrollmentWithCourse> {
-  const enrollment = await prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { id: enrollmentId },
+  });
+
   if (!enrollment || enrollment.studentId !== studentId) {
     throw new ApiError(404, 'Enrollment not found');
   }
+
   if (enrollment.status !== 'pending_payment') {
     throw new ApiError(400, 'This enrollment is not awaiting payment');
   }
+
   if (enrollment.razorpayOrderId !== input.razorpayOrderId) {
     throw new ApiError(400, 'Order does not match this enrollment');
   }
 
+  // Verify Razorpay payment signature before changing enrollment status.
   const valid = verifyRazorpaySignature(
     input.razorpayOrderId,
     input.razorpayPaymentId,
     input.razorpaySignature
   );
+
   if (!valid) {
     throw new ApiError(400, 'Payment verification failed');
   }
@@ -290,39 +304,60 @@ export async function verifyEnrollmentPayment(
   }
   const updated = await prisma.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } });
 
+  await prisma.trainerEnrollmentRequest.updateMany({
+    where: {
+      studentId,
+      courseId: updated.courseId,
+      status: 'approved',
+    },
+    data: {
+      status: 'paid',
+    },
+  });
+
   const course = await prisma.course.findUnique({
     where: { id: updated.courseId },
     include: SYLLABUS_INCLUDE,
   });
+
   if (!course) {
     throw new ApiError(404, 'Course not found');
   }
 
-  // Offline courses get their session calendar materialized on first active
-  // enrollment (Phase 3) — a no-op for online courses and for any course
-  // that already has its sessions generated.
+  // Preserve existing offline course session generation.
   await ensureSessionsForCourse(course);
 
   return { enrollment: updated, course };
 }
 
-export async function listMyEnrollments(studentId: string): Promise<EnrollmentWithCourse[]> {
+export async function listMyEnrollments(
+  studentId: string
+): Promise<EnrollmentWithCourse[]> {
   const enrollments = await prisma.enrollment.findMany({
     where: { studentId },
     orderBy: { createdAt: 'desc' },
   });
+
   const courses = await prisma.course.findMany({
-    where: { id: { in: enrollments.map((e) => e.courseId) } },
+    where: {
+      id: { in: enrollments.map((e) => e.courseId) },
+    },
     include: SYLLABUS_INCLUDE,
   });
-  const courseById = new Map(courses.map((course) => [course.id, course]));
+
+  const courseById = new Map(
+    courses.map((course) => [course.id, course])
+  );
 
   const rows: EnrollmentWithCourse[] = [];
+
   for (const enrollment of enrollments) {
     const course = courseById.get(enrollment.courseId);
+
     if (course) {
       rows.push({ enrollment, course });
     }
   }
+
   return rows;
 }

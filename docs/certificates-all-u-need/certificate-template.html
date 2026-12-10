@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Certificate – {{student_name}} – {{certificate_id}}</title>
+<!--
+  WINNOVATION · STUDENT CERTIFICATE TEMPLATE (A4 landscape)
+  Replace every {{placeholder}} from your LMS (Handlebars / Mustache / EJS / plain string replace),
+  then render to PDF with Puppeteer/Playwright:  page.pdf({ format: 'A4', landscape: true, printBackground: true })
+  Field reference: see README.md
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --blue:#0460FF;       /* "Innovation" blue from winnovation.org */
+    --blue-deep:#1A4FB8;  /* logo "Win" blue */
+    --orange:#F7931E;     /* "Dimension" orange */
+    --navy:#1F2937;       /* headline text */
+    --gray:#6B7280;       /* body text */
+    --line:#E4E9F2;
+    --tint:#F8FBFE;       /* page background on site */
+  }
+  @page{ size:A4 landscape; margin:0; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ background:#e9edf3; }
+  body{ font-family:'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif; color:var(--navy);
+        -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  @media screen{ body{ padding:24px; display:flex; justify-content:center; } .cert{ box-shadow:0 10px 40px rgba(15,30,60,.15);} }
+  @media print{ html,body{ background:#fff; } }
+
+  .cert{ width:297mm; height:210mm; position:relative; overflow:hidden; background:#fff; }
+
+  /* ---------- background ornaments (kept deliberately quiet) ---------- */
+  .bg-tint{ position:absolute; inset:0;
+    background:
+      radial-gradient(120mm 90mm at 100% 0%, rgba(4,96,255,.06), transparent 70%),
+      radial-gradient(110mm 80mm at 0% 100%, rgba(247,147,30,.07), transparent 70%); }
+  .bg-dots{ position:absolute; right:0; top:0; width:120mm; height:80mm; opacity:.5;
+    background-image:radial-gradient(rgba(4,96,255,.18) .5mm, transparent .55mm); background-size:5mm 5mm;
+    -webkit-mask-image:linear-gradient(225deg,#000 0%,transparent 65%); mask-image:linear-gradient(225deg,#000 0%,transparent 65%); }
+  .swoosh{ position:absolute; pointer-events:none; }
+  .swoosh.tl{ left:-6mm; top:-4mm; width:95mm; }
+  .swoosh.br{ right:-8mm; bottom:-6mm; width:120mm; transform:rotate(180deg); }
+
+  .frame{ position:absolute; inset:9mm; border:.35mm solid var(--line); border-radius:3mm; }
+  .frame::after{ content:""; position:absolute; inset:1.6mm; border:.2mm solid rgba(4,96,255,.12); border-radius:2mm; }
+  .accent{ position:absolute; left:9mm; right:9mm; top:9mm; height:1.4mm; border-radius:3mm 3mm 0 0;
+           background:linear-gradient(90deg,var(--blue) 0%,var(--blue) 55%,var(--orange) 100%); }
+
+  /* ---------- content ---------- */
+  .content{ position:absolute; inset:9mm; padding:11mm 18mm 0; display:flex; flex-direction:column; }
+
+  .head{ display:flex; justify-content:space-between; align-items:flex-start; }
+  .logo{ height:13mm; width:auto; display:block; }
+  .meta{ display:flex; align-items:center; gap:4mm; text-align:right; }
+  .meta .lbl{ font-size:2.5mm; letter-spacing:.35mm; text-transform:uppercase; color:var(--gray); font-weight:500; }
+  .meta .val{ font-size:3.3mm; font-weight:600; color:var(--navy); margin-bottom:1.6mm; font-variant-numeric:tabular-nums; }
+  .qr{ width:21mm; height:21mm; padding:1.2mm; background:#fff; border:.3mm solid var(--line); border-radius:1.8mm; }
+  .qr img{ width:100%; height:100%; display:block; image-rendering:pixelated; }
+
+  .body{ flex:1; display:flex; flex-direction:column; align-items:center; text-align:center; padding-top:2mm; }
+  .eyebrow{ font-size:3mm; letter-spacing:1.1mm; text-transform:uppercase; color:var(--orange); font-weight:600; }
+  .title{ font-size:13.5mm; line-height:1.05; font-weight:600; letter-spacing:-.2mm; margin-top:2.5mm; }
+  .title em{ font-style:italic; color:var(--blue); font-weight:600; }
+  .rule{ width:26mm; height:.9mm; border-radius:1mm; margin:5mm auto 0;
+         background:linear-gradient(90deg,var(--blue),var(--orange)); }
+
+  .lead{ margin-top:6mm; font-size:4.1mm; color:var(--gray); font-weight:400; }
+  .name{ margin-top:2.5mm; font-size:12.5mm; line-height:1.15; font-weight:600; color:var(--navy);
+         white-space:nowrap; max-width:220mm; padding:0 4mm 2mm; border-bottom:.35mm solid #D5DCE8; min-width:130mm; }
+
+  .statement{ margin-top:4.5mm; max-width:200mm; font-size:3.9mm; line-height:1.6; color:var(--gray); }
+  .course{ display:block; margin:1.2mm 0 1.4mm; font-size:6.4mm; line-height:1.25; font-weight:600; color:var(--blue); }
+  .statement b{ color:var(--navy); font-weight:600; }
+
+  .chips{ margin-top:4mm; display:flex; gap:2.5mm; justify-content:center; flex-wrap:wrap; }
+  .chip{ font-size:3mm; font-weight:500; color:var(--navy); padding:1.3mm 3.4mm; border-radius:10mm;
+         background:var(--tint); border:.3mm solid var(--line); }
+  .chip span{ color:var(--gray); font-weight:400; margin-right:1mm; }
+
+  /* ---------- signatures + seal ---------- */
+  .foot{ display:grid; grid-template-columns:1fr 34mm 1fr; align-items:end; gap:10mm; padding:0 6mm; margin-bottom:6mm; }
+  .sig{ text-align:center; }
+  .sig .ink{ height:13mm; display:flex; align-items:flex-end; justify-content:center; }
+  .sig .ink img{ max-height:13mm; max-width:52mm; }
+  .sig .line{ width:62mm; margin:1mm auto 1.8mm; border-top:.35mm solid var(--navy); opacity:.75; }
+  .sig .who{ font-size:3.6mm; font-weight:600; color:var(--navy); }
+  .sig .role{ font-size:2.9mm; color:var(--gray); margin-top:.4mm; }
+  .seal{ width:34mm; height:34mm; justify-self:center; }
+
+  .legal{ position:absolute; left:9mm; right:9mm; bottom:9mm; height:9mm; display:flex; align-items:center; justify-content:space-between;
+          padding:0 18mm; font-size:2.55mm; color:var(--gray); border-top:.3mm solid var(--line); background:rgba(248,251,254,.9); border-radius:0 0 3mm 3mm; }
+  .legal a{ color:var(--blue-deep); text-decoration:none; font-weight:500; }
+  .legal .dot{ display:inline-block; width:1mm; height:1mm; border-radius:50%; background:var(--orange); margin:0 2mm; vertical-align:middle; }
+  .content{ bottom:18mm; }
+  [data-optional].is-empty{ display:none !important; }
+</style>
+</head>
+<body>
+<div class="cert" id="certificate">
+
+  <!-- background -->
+  <div class="bg-tint"></div>
+  <div class="bg-dots"></div>
+  <svg class="swoosh tl" viewBox="0 0 300 160" fill="none" aria-hidden="true">
+    <path d="M-10 150 C 70 120, 120 40, 260 -10" stroke="#0460FF" stroke-opacity=".10" stroke-width="3"/>
+    <path d="M-10 128 C 60 100, 110 30, 230 -10" stroke="#F7931E" stroke-opacity=".14" stroke-width="2.4"/>
+    <path d="M-10 106 C 50 80, 95 22, 196 -10" stroke="#0460FF" stroke-opacity=".07" stroke-width="1.6"/>
+  </svg>
+  <svg class="swoosh br" viewBox="0 0 300 160" fill="none" aria-hidden="true">
+    <path d="M-10 150 C 70 120, 120 40, 260 -10" stroke="#0460FF" stroke-opacity=".09" stroke-width="3"/>
+    <path d="M-10 128 C 60 100, 110 30, 230 -10" stroke="#F7931E" stroke-opacity=".13" stroke-width="2.4"/>
+    <path d="M-10 106 C 50 80, 95 22, 196 -10" stroke="#0460FF" stroke-opacity=".06" stroke-width="1.6"/>
+  </svg>
+  <div class="frame"></div>
+  <div class="accent"></div>
+
+  <div class="content">
+    <!-- header: logo + credential meta -->
+    <header class="head">
+      <img class="logo" src="{{logo_url}}" alt="Winnovation">
+      <div class="meta">
+        <div>
+          <div class="lbl">Certificate No.</div>
+          <div class="val">{{certificate_id}}</div>
+          <div class="lbl">Date of Issue</div>
+          <div class="val" style="margin-bottom:0">{{issue_date}}</div>
+        </div>
+        <div class="qr" data-optional data-field="qr_code"><img src="{{qr_code}}" alt="Scan to verify"></div>
+      </div>
+    </header>
+
+    <!-- main -->
+    <main class="body">
+      <div class="eyebrow">Winnovation &nbsp;·&nbsp; Education &amp; Training</div>
+      <h1 class="title">Certificate of <em>{{certificate_type}}</em></h1>
+      <div class="rule"></div>
+
+      <p class="lead">This is to proudly certify that</p>
+      <div class="name fit" data-max="12.5" data-min="7">{{student_name}}</div>
+
+      <p class="statement">
+        has successfully completed the {{program_type}}
+        <span class="course fit-wrap">{{course_name}}</span>
+        conducted by <b>Winnovation</b> from <b>{{start_date}}</b> to <b>{{end_date}}</b>,
+        fulfilling all program requirements and demonstrating the knowledge
+        and practical skills required for its successful completion.
+      </p>
+
+      <div class="chips">
+        <div class="chip" data-optional data-field="duration"><span>Duration</span>{{duration}}</div>
+        <div class="chip" data-optional data-field="learning_hours"><span>Learning Hours</span>{{learning_hours}}</div>
+        <div class="chip" data-optional data-field="grade"><span>Grade</span>{{grade}}</div>
+        <div class="chip" data-optional data-field="mode"><span>Mode</span>{{mode}}</div>
+      </div>
+    </main>
+
+    <!-- signatures -->
+    <footer class="foot">
+      <div class="sig">
+        <div class="ink"><img data-optional data-field="signatory_1_signature" src="{{signatory_1_signature}}" alt=""></div>
+        <div class="line"></div>
+        <div class="who">{{signatory_1_name}}</div>
+        <div class="role">{{signatory_1_title}}</div>
+      </div>
+
+      <!-- seal -->
+      <svg class="seal" viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#0460FF"/><stop offset=".62" stop-color="#1A4FB8"/><stop offset="1" stop-color="#F7931E"/>
+          </linearGradient>
+          <path id="ring" d="M100,100 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0"/>
+        </defs>
+        <g fill="url(#sg)">
+          <!-- scalloped rosette -->
+          <path d="M100 4 l9 10 13-4 5 12 13 1 0 13 12 6-4 13 9 9-8 11 5 12-11 7 1 13-13 3-3 13-13-1-7 11-12-5-11 8-9-9-13 4-6-12-13 0 -1-13-12-5 4-13-10-9 8-11-5-12 11-7-1-13 13-3 3-13 13 1 7-11 12 5 11-8 9 9z" opacity=".1" transform="translate(-1.5,4) scale(1.015)"/>
+        </g>
+        <circle cx="100" cy="100" r="92" fill="url(#sg)"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1"/>
+        <circle cx="100" cy="100" r="58" fill="#fff"/>
+        <circle cx="100" cy="100" r="54" fill="none" stroke="#0460FF" stroke-opacity=".18" stroke-width="1"/>
+        <text font-family="Outfit, sans-serif" font-size="12" font-weight="600" fill="#fff">
+          <textPath href="#ring" startOffset="0" textLength="446" lengthAdjust="spacing">WINNOVATION • EDUCATION &amp; TRAINING • CERTIFIED •</textPath>
+        </text>
+        <!-- swoosh mark -->
+        <g fill="none" stroke-linecap="round" transform="translate(70 62)">
+          <path d="M4 30 C 20 26, 34 12, 52 2" stroke="#F7931E" stroke-width="3.6"/>
+          <path d="M2 40 C 22 35, 38 18, 58 6" stroke="#1A4FB8" stroke-width="3.6"/>
+        </g>
+        <text x="100" y="125" text-anchor="middle" font-family="Outfit, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#1F2937">VERIFIED</text>
+        <text x="100" y="142" text-anchor="middle" font-family="Outfit, sans-serif" font-size="10.5" font-weight="500" letter-spacing="2" fill="#F7931E">{{issue_year}}</text>
+      </svg>
+
+      <div class="sig">
+        <div class="ink"><img data-optional data-field="signatory_2_signature" src="{{signatory_2_signature}}" alt=""></div>
+        <div class="line"></div>
+        <div class="who">{{signatory_2_name}}</div>
+        <div class="role">{{signatory_2_title}}</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- verification strip -->
+  <div class="legal">
+    <div>Winnovation <span class="dot"></span> 11th Floor, i-Thum, Galleria Mall, Sector Alpha II, Greater Noida, Uttar Pradesh 201308</div>
+    <div>Verify authenticity at <a href="{{verify_url}}">{{verify_url_display}}</a></div>
+  </div>
+</div>
+
+<script>
+/* Hides optional blocks whose value is empty or was not replaced, and shrinks long
+   names / course titles so they never overflow. Safe to keep in production. */
+(function(){
+  document.querySelectorAll('[data-optional]').forEach(function(el){
+    var img = el.tagName === 'IMG' ? el : el.querySelector('img');
+    var v = img ? (img.getAttribute('src') || '')
+                : el.textContent.replace(el.querySelector('span') ? el.querySelector('span').textContent : '', '');
+    if (!v.trim() || v.indexOf('{{') > -1) el.classList.add('is-empty');
+  });
+  function run(){
+    document.querySelectorAll('.fit').forEach(function(el){
+      var size = +el.dataset.max, min = +el.dataset.min;
+      el.style.fontSize = size + 'mm';
+      while (size > min && el.scrollWidth > el.clientWidth + 1){ size -= .25; el.style.fontSize = size + 'mm'; }
+    });
+    document.querySelectorAll('.fit-wrap').forEach(function(el){
+      var size = 6.4; el.style.fontSize = size + 'mm';
+      while (size > 4.4 && el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * 2 + 2){
+        size -= .2; el.style.fontSize = size + 'mm';
+      }
+    });
+    document.body.setAttribute('data-ready', '1');   /* wait for this in Puppeteer before page.pdf() */
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(run); else window.addEventListener('load', run);
+})();
+</script>
+</body>
+</html>

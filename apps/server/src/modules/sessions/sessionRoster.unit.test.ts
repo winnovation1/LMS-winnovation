@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   certificate: { findMany: vi.fn() },
   courseSession: { findUnique: vi.fn(), update: vi.fn() },
   attendanceRecord: { upsert: vi.fn() },
+  $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
 }));
 vi.mock('../../config/prisma.js', () => ({ prisma: db }));
 vi.mock('../notifications/notification.service.js', () => ({ createNotification: vi.fn() }));
