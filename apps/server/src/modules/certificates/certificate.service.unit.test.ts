@@ -116,7 +116,7 @@ const CERT = {
   courseId: 'course-1',
   enrollmentId: 'enr-1',
   courseTitle: 'Course',
-  issuingBody: 'Forge Loom',
+  issuingBody: 'Winnovation',
   token: 'tok123',
   pdfKey: 'certificates/tok123.pdf',
   issuedAt: new Date('2026-12-01T00:00:00Z'),

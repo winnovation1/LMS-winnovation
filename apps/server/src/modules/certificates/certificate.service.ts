@@ -19,7 +19,7 @@ import {
   type VerifyUrlSettings,
 } from './verificationUrl.js';
 
-const DEFAULT_ISSUING_BODY = 'Forge Loom';
+const DEFAULT_ISSUING_BODY = 'Winnovation';
 /** Signed download links stay valid this long; a fresh one is minted per request. */
 export const DOWNLOAD_LINK_TTL_SECONDS = 60 * 60;
 

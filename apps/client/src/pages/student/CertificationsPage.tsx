@@ -215,15 +215,15 @@ function CertificateCard({ certificate }: { certificate: CertificateDto }) {
     <Card className="relative flex flex-col gap-4 overflow-hidden">
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-900 via-blue-600 to-amber-500"
+        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0460FF] via-[#1A4FB8] to-[#F7931E]"
       />
       <div className="flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-100">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FFF5EB] text-[#F7931E] ring-1 ring-orange-100">
           <Award size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
-            Certificate of completion
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F7931E]">
+            Winnovation · Certificate of completion
           </p>
           <h3 className="mt-0.5 break-words text-sm font-semibold leading-snug text-slate-900">
             {certificate.courseTitle}
