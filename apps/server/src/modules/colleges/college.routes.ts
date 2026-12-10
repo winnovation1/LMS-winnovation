@@ -10,6 +10,7 @@ import {
   myFaculty,
   myPrograms,
   myStatistics,
+  myAttendanceReport,
   partners,
 } from './college.controller.js';
 
@@ -56,4 +57,11 @@ collegeRouter.get(
   authenticate,
   authorize(Role.CollegeAdmin),
   asyncHandler(myStatistics)
+);
+// College course-wise attendance report — College Admin only
+collegeRouter.get(
+  '/mine/attendance',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myAttendanceReport)
 );

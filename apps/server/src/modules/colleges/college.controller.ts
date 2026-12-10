@@ -63,3 +63,17 @@ export async function partners(_req: Request, res: Response): Promise<void> {
     colleges: rows.map(toPartnerCollegeDto),
   });
 }
+// College Course-wise Attendance Report
+export async function myAttendanceReport(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+
+  const attendanceReport =
+    await collegeService.getCollegeAttendanceReport(collegeId);
+
+  res.json({
+    attendanceReport,
+  });
+}

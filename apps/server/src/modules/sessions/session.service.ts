@@ -1,35 +1,49 @@
+
 import type { AttendanceRecord, CourseSession } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createNotification } from '../notifications/notification.service.js';
+import type { RosterEntryDto } from '@forge-loom/shared-types';
+import { loadEnrollmentEligibility } from '../certificates/certificateEligibility.js';
+import { tryRecordCourseCompletions } from '../progress/courseCompletion.js';
 import {
+  canManageCourseContent,
   canViewCourse,
   isCourseAdminOwner,
   isCourseTrainer,
   requireCourse,
   type CourseWithSyllabus,
 } from '../courses/courseAccess.js';
-import type { MarkAttendanceInput, UpdateSessionInput } from './session.validation.js';
+import type {
+  MarkAttendanceInput,
+  UpdateSessionInput,
+} from './session.validation.js';
 
-// Sessions only materialize for offline courses — online courses are tracked
-// via Phase 4's per-video watch progress instead of attendance. Called once,
-// idempotently, the first time a course gets its first active enrollment;
-// since there's no cohort/batch concept yet (that's Phase 6), this treats the
-// whole course as a single implicit cohort starting "today."
-export async function ensureSessionsForCourse(course: CourseWithSyllabus): Promise<void> {
+// Create sessions for offline courses.
+// This operation is idempotent.
+export async function ensureSessionsForCourse(
+  course: CourseWithSyllabus
+): Promise<void> {
   if (course.deliveryMode !== 'offline') {
     return;
   }
 
-  const existing = await prisma.courseSession.count({ where: { courseId: course.id } });
+  const existing = await prisma.courseSession.count({
+    where: { courseId: course.id },
+  });
+
   if (existing > 0) {
     return;
   }
 
   const baseDate = new Date();
+
   const sessions = course.syllabus.map((day) => {
     const scheduledDate = new Date(baseDate);
-    scheduledDate.setDate(scheduledDate.getDate() + (day.dayNumber - 1));
+    scheduledDate.setDate(
+      scheduledDate.getDate() + (day.dayNumber - 1)
+    );
+
     return {
       courseId: course.id,
       dayNumber: day.dayNumber,
@@ -42,7 +56,9 @@ export async function ensureSessionsForCourse(course: CourseWithSyllabus): Promi
   });
 
   if (sessions.length > 0) {
-    await prisma.courseSession.createMany({ data: sessions });
+    await prisma.courseSession.createMany({
+      data: sessions,
+    });
   }
 }
 
@@ -61,47 +77,73 @@ export async function listCourseSessions(
     throw new ApiError(404, 'Course not found');
   }
 
-  return prisma.courseSession.findMany({ where: { courseId }, orderBy: { dayNumber: 'asc' } });
+  return prisma.courseSession.findMany({
+    where: { courseId },
+    orderBy: { dayNumber: 'asc' },
+  });
 }
 
-export interface RosterEntry {
-  studentId: string;
-  email: string;
-  enrollmentId: string;
-  enrollmentStatus: string;
-}
-
-export async function getRoster(courseId: string, trainerUserId: string): Promise<RosterEntry[]> {
+/**
+ * Students on a course (active + completed enrollments) with their
+ * completion and certificate eligibility. Open to the course's trainer and
+ * its owning course admin — the two roles that may issue certificates.
+ */
+export async function getRoster(courseId: string, viewerUserId: string): Promise<RosterEntryDto[]> {
   const course = await requireCourse(courseId);
-  if (!isCourseTrainer(course, trainerUserId)) {
+  if (!(await canManageCourseContent(course, viewerUserId))) {
     throw new ApiError(403, 'You do not have access to this course');
   }
 
   const enrollments = await prisma.enrollment.findMany({
     where: { courseId, status: { in: ['active', 'completed'] } },
+    orderBy: { createdAt: 'asc' },
   });
+
   const students = await prisma.user.findMany({
-    where: { id: { in: enrollments.map((e) => e.studentId) } },
+    where: {
+      id: { in: enrollments.map((enrollment) => enrollment.studentId) },
+    },
   });
   const emailByStudentId = new Map(students.map((s) => [s.id, s.email]));
+  const eligibility = await loadEnrollmentEligibility(course, enrollments);
 
-  return enrollments.map((enrollment) => ({
-    studentId: enrollment.studentId,
-    email: emailByStudentId.get(enrollment.studentId) ?? '',
-    enrollmentId: enrollment.id,
-    enrollmentStatus: enrollment.status,
-  }));
+  return enrollments.flatMap((enrollment) => {
+    const details = eligibility.get(enrollment.id);
+    if (!details) return [];
+    return [
+      {
+        studentId: enrollment.studentId,
+        email: emailByStudentId.get(enrollment.studentId) ?? '',
+        enrollmentId: enrollment.id,
+        enrollmentStatus: enrollment.status,
+        completion: details.completion,
+        eligibility: details.eligibility,
+        certificate: details.certificate
+          ? { id: details.certificate.id, issuedAt: details.certificate.issuedAt.toISOString() }
+          : null,
+      },
+    ];
+  });
 }
 
-async function getOwnedSession(sessionId: string, trainerUserId: string) {
-  const session = await prisma.courseSession.findUnique({ where: { id: sessionId } });
+async function getOwnedSession(
+  sessionId: string,
+  trainerUserId: string
+) {
+  const session = await prisma.courseSession.findUnique({
+    where: { id: sessionId },
+  });
+
   if (!session) {
     throw new ApiError(404, 'Session not found');
   }
+
   const course = await requireCourse(session.courseId);
+
   if (!isCourseTrainer(course, trainerUserId)) {
     throw new ApiError(403, 'You do not have access to this session');
   }
+
   return { session, course };
 }
 
@@ -116,23 +158,46 @@ export async function updateSession(
   trainerUserId: string,
   input: UpdateSessionInput
 ): Promise<CourseSession> {
-  const { session } = await getOwnedSession(sessionId, trainerUserId);
+  const { session } = await getOwnedSession(
+    sessionId,
+    trainerUserId
+  );
 
-  const allowed = ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+  const allowed =
+    ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+
   if (!allowed.includes(input.status)) {
-    throw new ApiError(400, `Cannot move a session from "${session.status}" to "${input.status}"`);
+    throw new ApiError(
+      400,
+      `Cannot move a session from "${session.status}" to "${input.status}"`
+    );
   }
 
-  const cancelReason = input.status === 'cancelled' ? (input.cancelReason ?? null) : null;
+  const cancelReason =
+    input.status === 'cancelled'
+      ? input.cancelReason ?? null
+      : null;
+
   const updated = await prisma.courseSession.update({
     where: { id: sessionId },
-    data: { status: input.status, cancelReason },
+    data: {
+      status: input.status,
+      cancelReason,
+    },
   });
+
+  // Holding or cancelling a session can finish the course's schedule, which
+  // decides offline completion.
+  await tryRecordCourseCompletions(session.courseId);
 
   if (input.status === 'cancelled') {
     const enrollments = await prisma.enrollment.findMany({
-      where: { courseId: session.courseId, status: { in: ['active', 'completed'] } },
+      where: {
+        courseId: session.courseId,
+        status: { in: ['active', 'completed'] },
+      },
     });
+
     await Promise.all(
       enrollments.map((enrollment) =>
         createNotification(
@@ -148,41 +213,99 @@ export async function updateSession(
   return updated;
 }
 
-// Submitting attendance also marks the session completed — in practice a
-// Trainer takes attendance exactly when a class happens, so this is one
-// action rather than two separate steps.
+// Saved attendance record returned to the trainer.
+export interface SessionAttendanceRow {
+  studentId: string;
+  status: AttendanceRecord['status'];
+  markedAt: Date;
+}
+
+// NEW: Fetch previously saved attendance for a session.
+// This allows the trainer to reopen attendance and see existing marks.
+export async function getSessionAttendance(
+  sessionId: string,
+  trainerUserId: string
+): Promise<SessionAttendanceRow[]> {
+  const { session } = await getOwnedSession(
+    sessionId,
+    trainerUserId
+  );
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: { sessionId: session.id },
+    orderBy: { markedAt: 'asc' },
+    select: {
+      studentId: true,
+      status: true,
+      markedAt: true,
+    },
+  });
+
+  return records;
+}
+
+// Save or update attendance.
+// Taking attendance also marks the session completed.
 export async function markAttendance(
   sessionId: string,
   trainerUserId: string,
   input: MarkAttendanceInput
 ): Promise<CourseSession> {
-  const { session, course } = await getOwnedSession(sessionId, trainerUserId);
-  if (session.status === 'cancelled') {
-    throw new ApiError(400, 'Cannot mark attendance for a cancelled session');
-  }
-
-  const enrolledStudentIds = new Set(
-    (
-      await prisma.enrollment.findMany({
-        where: { courseId: course.id, status: { in: ['active', 'completed'] } },
-      })
-    ).map((e) => e.studentId)
+  const { session, course } = await getOwnedSession(
+    sessionId,
+    trainerUserId
   );
 
-  const invalid = input.records.filter((r) => !enrolledStudentIds.has(r.studentId));
+  if (session.status === 'cancelled') {
+    throw new ApiError(
+      400,
+      'Cannot mark attendance for a cancelled session'
+    );
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      courseId: course.id,
+      status: { in: ['active', 'completed'] },
+    },
+    select: {
+      studentId: true,
+    },
+  });
+
+  const enrolledStudentIds = new Set(
+    enrollments.map((enrollment) => enrollment.studentId)
+  );
+
+  const invalid = input.records.filter(
+    (record) => !enrolledStudentIds.has(record.studentId)
+  );
+
   if (invalid.length > 0) {
     throw new ApiError(
       400,
-      `Not enrolled in this course: ${invalid.map((r) => r.studentId).join(', ')}`
+      `Not enrolled in this course: ${invalid
+        .map((record) => record.studentId)
+        .join(', ')}`
     );
   }
 
   const markedAt = new Date();
-  await Promise.all(
+
+  await prisma.$transaction(
     input.records.map((record) =>
       prisma.attendanceRecord.upsert({
-        where: { sessionId_studentId: { sessionId: session.id, studentId: record.studentId } },
-        update: { status: record.status, markedAt, markedBy: trainerUserId },
+        where: {
+          sessionId_studentId: {
+            sessionId: session.id,
+            studentId: record.studentId,
+          },
+        },
+        update: {
+          status: record.status,
+          markedAt,
+          markedBy: trainerUserId,
+        },
         create: {
           sessionId: session.id,
           studentId: record.studentId,
@@ -194,10 +317,16 @@ export async function markAttendance(
     )
   );
 
-  return prisma.courseSession.update({
+  const updated = await prisma.courseSession.update({
     where: { id: sessionId },
-    data: { status: 'completed', cancelReason: null },
+    data: {
+      status: 'completed',
+      cancelReason: null,
+    },
   });
+  // Attendance can complete the course for students who now meet the policy.
+  await tryRecordCourseCompletions(course.id);
+  return updated;
 }
 
 export interface AttendanceHistoryRow {
@@ -219,20 +348,31 @@ export async function getStudentAttendance(
     (await isCourseAdminOwner(course, viewer.userId));
 
   if (!allowed) {
-    throw new ApiError(403, 'You do not have access to this attendance history');
+    throw new ApiError(
+      403,
+      'You do not have access to this attendance history'
+    );
   }
 
   const sessions = await prisma.courseSession.findMany({
     where: { courseId },
     orderBy: { dayNumber: 'asc' },
   });
+
   const records = await prisma.attendanceRecord.findMany({
-    where: { studentId, sessionId: { in: sessions.map((s) => s.id) } },
+    where: {
+      studentId,
+      sessionId: { in: sessions.map((session) => session.id) },
+    },
   });
-  const recordBySession = new Map(records.map((r) => [r.sessionId, r]));
+
+  const recordBySession = new Map(
+    records.map((record) => [record.sessionId, record])
+  );
 
   return sessions.map((session) => {
     const record = recordBySession.get(session.id);
+
     return {
       session,
       status: record?.status ?? null,

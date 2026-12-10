@@ -25,7 +25,6 @@ import {
   useStudentUpcomingEvents,
   useCalendarEntries,
 } from '../../features/student/hooks';
-import { PageLoading } from '../../components/ui/PageLoading';
 
 export function HomePage() {
   const { user } = useAuth();
@@ -41,13 +40,29 @@ export function HomePage() {
   const [eventTab, setEventTab] = useState<'upcoming' | 'registered'>('upcoming');
 
   if (statsLoading || coursesLoading || eventsLoading || mentorLoading || featuredLoading) {
-    return <PageLoading />;
+    return (
+      <div className="p-6">
+        <div className="mb-6 h-8 w-72 animate-pulse rounded bg-slate-200" />
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+      </div>
+    );
   }
 
   const firstName = user?.email.split('@')[0] ?? 'student1';
 
   const allCourseCards = (coursesData ?? []).map((c, i) => ({
     id: c.id + '-' + i,
+    courseId: c.id,
     title: c.name,
     status:
       c.status === 'in_progress'
@@ -230,31 +245,28 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setCourseFilter('all')}
-                  className={`glass-filter-tab ${
-                    courseFilter === 'all' ? 'glass-filter-tab-active' : 'glass-filter-tab-inactive'
-                  }`}
+                  className={`glass-filter-tab ${courseFilter === 'all' ? 'glass-filter-tab-active' : 'glass-filter-tab-inactive'
+                    }`}
                 >
                   All ({allCourseCards.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setCourseFilter('in_progress')}
-                  className={`glass-filter-tab ${
-                    courseFilter === 'in_progress'
+                  className={`glass-filter-tab ${courseFilter === 'in_progress'
                       ? 'glass-filter-tab-active'
                       : 'glass-filter-tab-inactive'
-                  }`}
+                    }`}
                 >
                   In Progress ({allCourseCards.filter((c) => c.status === 'In Progress').length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setCourseFilter('not_started')}
-                  className={`glass-filter-tab ${
-                    courseFilter === 'not_started'
+                  className={`glass-filter-tab ${courseFilter === 'not_started'
                       ? 'glass-filter-tab-active'
                       : 'glass-filter-tab-inactive'
-                  }`}
+                    }`}
                 >
                   Not Started ({allCourseCards.filter((c) => c.status === 'Not Started').length})
                 </button>
@@ -269,10 +281,12 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filteredCourses.length === 0 ? (<div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No courses here yet. Browse the catalog to get started.</div>) : (<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {filteredCourses.map((course) => (
-              <div
+              <Link
                 key={course.id}
+                to={`/student/courses/${course.courseId}`}
+
                 className="course-card rounded-2xl border border-slate-200/80 bg-white/90 overflow-hidden flex flex-col justify-between shadow-2xs group"
               >
                 {/* 2D Abstract Graphic Header */}
@@ -317,11 +331,10 @@ export function HomePage() {
                   {/* Glassmorphic Status Badge */}
                   <div className="absolute bottom-2.5 left-3 z-10">
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold transition-all ${
-                        course.status === 'In Progress'
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold transition-all ${course.status === 'In Progress'
                           ? 'bg-[#2161F5]/90 text-white backdrop-blur-md border border-white/30 shadow-xs'
                           : 'glass-floating-badge text-slate-700'
-                      }`}
+                        }`}
                     >
                       {course.status}
                     </span>
@@ -349,9 +362,10 @@ export function HomePage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
+          )}
         </section>
 
         {/* 4. UPCOMING EVENTS SECTION WITH GLASS FILTER TABS */}
@@ -366,22 +380,20 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setEventTab('upcoming')}
-                  className={`glass-filter-tab ${
-                    eventTab === 'upcoming'
+                  className={`glass-filter-tab ${eventTab === 'upcoming'
                       ? 'glass-filter-tab-active'
                       : 'glass-filter-tab-inactive'
-                  }`}
+                    }`}
                 >
                   Upcoming (3)
                 </button>
                 <button
                   type="button"
                   onClick={() => setEventTab('registered')}
-                  className={`glass-filter-tab ${
-                    eventTab === 'registered'
+                  className={`glass-filter-tab ${eventTab === 'registered'
                       ? 'glass-filter-tab-active'
                       : 'glass-filter-tab-inactive'
-                  }`}
+                    }`}
                 >
                   My Schedule
                 </button>

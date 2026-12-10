@@ -4,6 +4,8 @@ import { env } from './config/env.js';
 import { connectPrisma } from './config/prisma.js';
 import { startCitadelWorker } from './jobs/citadelWorker.js';
 import { startScoreWorker } from './jobs/scoreWorker.js';
+import { verifyUrlSettings } from './modules/certificates/certificate.service.js';
+import { describeVerifyUrlSetting } from './modules/certificates/verificationUrl.js';
 
 async function main(): Promise<void> {
   await connectPrisma();
@@ -15,6 +17,8 @@ async function main(): Promise<void> {
   const app = createApp();
   app.listen(env.port, () => {
     console.log(`Forge Loom API listening on port ${env.port}`);
+    // Says where certificate QR codes point, or why issuing is disabled.
+    console.log(describeVerifyUrlSetting(verifyUrlSettings()));
   });
 }
 

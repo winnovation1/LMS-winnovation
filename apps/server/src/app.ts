@@ -33,9 +33,10 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet());
-  app.use(cors({ origin: env.clientOrigin, credentials: true }));
+  app.use(cors({ origin: env.clientOrigins, credentials: true }));
   app.use(express.json());
   app.use(cookieParser());
 

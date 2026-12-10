@@ -82,8 +82,8 @@ const CertificationsPage = lazy(() =>
 const MentorDashboardPage = lazy(() =>
   import('./pages/mentor/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
-const MentorStudentsPage = lazy(() =>
-  import('./pages/mentor/StudentsPage').then((m) => ({ default: m.StudentsPage }))
+const MentorRankingsPage = lazy(() =>
+  import('./pages/mentor/RankingsPage').then((m) => ({ default: m.RankingsPage }))
 );
 const MentorTeamsPage = lazy(() =>
   import('./pages/mentor/TeamsPage').then((m) => ({ default: m.TeamsPage }))
@@ -120,6 +120,12 @@ const CourseListPage = lazy(() =>
 );
 const CourseEditorPage = lazy(() =>
   import('./pages/course-admin/CourseEditorPage').then((m) => ({ default: m.CourseEditorPage }))
+);
+const CourseStudentsPage = lazy(() =>
+  import('./pages/course-admin/CourseStudentsPage').then((m) => ({ default: m.CourseStudentsPage }))
+);
+const CoursePreviewPage = lazy(() =>
+  import('./pages/course-admin/CoursePreviewPage').then((m) => ({ default: m.CoursePreviewPage }))
 );
 
 function RootRedirect() {
@@ -195,9 +201,31 @@ export function App() {
                   Role.Mentor,
                   <>
                     <Route index element={<MentorDashboardPage />} />
-                    <Route path="students" element={<MentorStudentsPage />} />
-                    <Route path="teams" element={<MentorTeamsPage />} />
-                    <Route path="sessions" element={<MentorSessionsRolePage />} />
+                    <Route path="students" element={<Navigate to="/mentor/rankings" replace />} />
+                    <Route
+                      path="rankings"
+                      element={
+                        <Suspense fallback={<PageLoading variant="rankings" label="Loading rankings…" />}>
+                          <MentorRankingsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="teams"
+                      element={
+                        <Suspense fallback={<PageLoading variant="split" label="Loading teams…" />}>
+                          <MentorTeamsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="sessions"
+                      element={
+                        <Suspense fallback={<PageLoading variant="split" label="Loading sessions…" />}>
+                          <MentorSessionsRolePage />
+                        </Suspense>
+                      }
+                    />
                   </>
                 )}
               </Route>
@@ -237,6 +265,8 @@ export function App() {
                     <Route index element={<CourseListPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/students" element={<CourseStudentsPage />} />
+                    <Route path="courses/:id/preview" element={<CoursePreviewPage />} />
                   </>
                 )}
               </Route>

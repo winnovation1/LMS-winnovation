@@ -18,8 +18,15 @@ export async function nationalStats(_req: Request, res: Response): Promise<void>
   res.json(stats);
 }
 
-export async function getAnalytics(_req: Request, res: Response): Promise<void> {
-  const analytics = await getAnalyticsData();
+export async function getAnalytics(req: Request, res: Response): Promise<void> {
+  const rawDays = req.query.days;
+  const days = rawDays === undefined ? 7 : Number(rawDays);
+
+  if (![7, 30, 90].includes(days)) {
+    throw new ApiError(400, 'Days must be 7, 30, or 90');
+  }
+
+  const analytics = await getAnalyticsData(days);
   res.json(analytics);
 }
 

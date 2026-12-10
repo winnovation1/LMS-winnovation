@@ -42,6 +42,12 @@ export const env = {
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY ?? '30d',
   },
   clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  // CORS allow-list. CLIENT_ORIGIN may list several origins, comma-separated
+  // (e.g. localhost plus a LAN address or HTTPS tunnel while testing on a phone).
+  clientOrigins: (process.env.CLIENT_ORIGIN ?? 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
   razorpay: {
     keyId: required('RAZORPAY_KEY_ID'),
     keySecret: required('RAZORPAY_KEY_SECRET'),
@@ -55,8 +61,12 @@ export const env = {
     apiKey: process.env.RESEND_API_KEY ?? '',
     contactEmail: process.env.CONTACT_EMAIL ?? 'forge@winnovation.org',
   },
-  // Certificate verification links point here — the client origin, not the
-  // API's own origin, since /verify/:token is meant to be a public page a
-  // recruiter opens in a browser, not a raw API JSON response.
-  publicAppUrl: process.env.PUBLIC_APP_URL ?? process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  // Certificate QR codes / verification links point at the CLIENT app's
+  // public /verify/:token page (not the API). Validated, with a local-only
+  // development fallback, in modules/certificates/verificationUrl.ts.
+  // PUBLIC_APP_URL is the older name and still works.
+  // Empty counts as unset, so a blank PUBLIC_VERIFY_BASE_URL= line still falls
+  // back to the older PUBLIC_APP_URL name.
+  publicVerifyBaseUrl:
+    process.env.PUBLIC_VERIFY_BASE_URL?.trim() || process.env.PUBLIC_APP_URL?.trim() || '',
 };

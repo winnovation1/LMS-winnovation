@@ -1,56 +1,170 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Award,
+  BookOpen,
   Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Clock,
   FileText,
   HelpCircle,
   Lightbulb,
   Link2,
+  MessageSquare,
   MoreHorizontal,
   Shield,
+  Sparkles,
+  Trophy,
   Users,
   X,
-  Zap,
-  BookOpen,
-  ClipboardList,
 } from 'lucide-react';
-import { useCitadelDaysRemaining, useSprints } from '../../../features/student/hooks';
+import { useAuth } from '../../../auth/AuthContext';
+import {
+  useCitadelDaysRemaining,
+  useMyCitadelTeam,
+  useSprints,
+  useStudentStats,
+} from '../../../features/student/hooks';
+import { Badge } from '../../../components/ui/Badge';
+import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { ProgressDonut } from '../../../components/ui/ProgressDonut';
 import { PageLoading } from '../../../components/ui/PageLoading';
 import { CitadelSubNav } from './CitadelSubNav';
 
+interface HubActivityItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  dateLabel: string;
+  sortTime: number;
+  tone: 'blue' | 'green' | 'amber';
+}
+
 export function CitadelHubPage() {
+  const { user } = useAuth();
   const { data: sprints, isLoading: sprintsLoading } = useSprints();
   const { data: daysRemaining, isLoading: daysLoading } = useCitadelDaysRemaining();
+  const { data: citadelTeam, isLoading: teamLoading } = useMyCitadelTeam();
+  const { data: studentStats } = useStudentStats();
 
   // Interactive state
   const [selectedCycleFilter, setSelectedCycleFilter] = useState('All Sprint Cycles');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [guidelinesOpen, setGuidelinesOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
 
-  if (sprintsLoading || daysLoading) {
+  const sprintList = useMemo(() => sprints ?? [], [sprints]);
+
+  const filterOptions = useMemo(() => {
+    const cycleLabels = sprintList.map((s) => `Sprint ${s.cycleNumber}`);
+    return ['All Sprint Cycles', 'Current Sprint', ...cycleLabels];
+  }, [sprintList]);
+
+  const filteredSprints = useMemo(() => {
+    if (selectedCycleFilter === 'All Sprint Cycles') return sprintList;
+    if (selectedCycleFilter === 'Current Sprint') {
+      const current =
+        sprintList.find((s) => s.status === 'in_progress') ?? sprintList[0];
+      return current ? [current] : [];
+    }
+    const match = selectedCycleFilter.match(/^Sprint\s+(\d+)$/);
+    if (match) {
+      const cycle = Number(match[1]);
+      return sprintList.filter((s) => s.cycleNumber === cycle);
+    }
+    return sprintList;
+  }, [sprintList, selectedCycleFilter]);
+
+  const recentActivities = useMemo<HubActivityItem[]>(() => {
+    const items: HubActivityItem[] = [];
+
+    if (citadelTeam) {
+      const cycleBySprintId = new Map(citadelTeam.sprints.map((s) => [s.id, s.cycleNumber]));
+      for (const [sprintId, submissions] of Object.entries(citadelTeam.submissionsBySprintId)) {
+        const cycleNum = cycleBySprintId.get(sprintId) ?? 1;
+        for (const sub of submissions) {
+          items.push({
+            id: `sub-${sub.id}`,
+            title: `Submitted Sprint ${cycleNum} Milestone`,
+            subtitle:
+              sub.artifactUrls.length > 0
+                ? `${sub.artifactUrls.length} deliverable link${sub.artifactUrls.length === 1 ? '' : 's'} attached`
+                : 'Milestone recorded',
+            dateLabel: new Date(sub.createdAt).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+            }),
+            sortTime: new Date(sub.createdAt).getTime(),
+            tone: 'blue',
+          });
+          for (let i = 0; i < sub.mentorFeedback.length; i++) {
+            const fb = sub.mentorFeedback[i]!;
+            items.push({
+              id: `fb-${sub.id}-${i}`,
+              title: `Mentor Feedback on Sprint ${cycleNum}${fb.rating ? ` (${fb.rating}/5★)` : ''}`,
+              subtitle: fb.comment,
+              dateLabel: new Date(fb.createdAt).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+              }),
+              sortTime: new Date(fb.createdAt).getTime(),
+              tone: 'green',
+            });
+          }
+        }
+      }
+    }
+
+    for (const ev of studentStats?.recentScoreEvents ?? []) {
+      items.push({
+        id: `score-${ev.id}`,
+        title: `Builder Score +${ev.points} (${ev.category})`,
+        subtitle: ev.reason,
+        dateLabel: new Date(ev.createdAt).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        }),
+        sortTime: new Date(ev.createdAt).getTime(),
+        tone: 'amber',
+      });
+    }
+
+    return items.sort((a, b) => b.sortTime - a.sortTime).slice(0, 5);
+  }, [citadelTeam, studentStats]);
+
+  if (sprintsLoading || daysLoading || teamLoading) {
     return <PageLoading />;
   }
 
-  const sprintList = sprints ?? [];
   const completedCount = sprintList.filter((s) => s.status === 'completed').length;
   const overallPercent =
-    sprintList.length > 0
-      ? Math.round(sprintList.reduce((sum, s) => sum + s.progressPercent, 0) / sprintList.length)
+    filteredSprints.length > 0
+      ? Math.round(
+          filteredSprints.reduce((sum, s) => sum + s.progressPercent, 0) / filteredSprints.length
+        )
       : 0;
-  const currentSprint = sprintList.find((s) => s.status === 'in_progress');
-  const currentTasksPercent = currentSprint?.tasks.length
-    ? Math.round(
-        (currentSprint.tasks.filter((t) => t.status === 'completed').length /
-          currentSprint.tasks.length) *
-          100
-      )
-    : 0;
+
+  const totalTasks = filteredSprints.reduce((sum, s) => sum + s.tasks.length, 0);
+  const completedTasks = filteredSprints.reduce(
+    (sum, s) => sum + s.tasks.filter((t) => t.status === 'completed').length,
+    0
+  );
+  const tasksPercent =
+    totalTasks > 0
+      ? Math.round((completedTasks / totalTasks) * 100)
+      : overallPercent;
+
+  const builderScore = studentStats?.builderScore ?? 0;
+  const breakdown = studentStats?.scoreBreakdown ?? {
+    events: 0,
+    project: 0,
+    mentor: 0,
+    team: 0,
+  };
 
   return (
     <div className="relative min-h-screen pb-16">
@@ -109,16 +223,48 @@ export function CitadelHubPage() {
       {/* Citadel Sub-navigation Tabs */}
       <CitadelSubNav />
 
-      {/* Notice Banner */}
-      <div className="relative mb-6 flex items-start gap-3.5 rounded-2xl border border-blue-200/80 bg-blue-50/60 p-4 shadow-2xs backdrop-blur-md">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100/90 text-[#2161F5] shadow-xs mt-0.5">
-          <Lightbulb size={18} strokeWidth={2.2} />
+      {/* Dynamic Team Banner or Onboarding Notice */}
+      {citadelTeam ? (
+        <div className="relative mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200/80 bg-white/80 p-4 shadow-2xs backdrop-blur-md">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#2161F5] font-bold">
+              {citadelTeam.team.name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900">{citadelTeam.team.name}</h2>
+                <Badge tone="blue">{citadelTeam.team.memberCount} Members</Badge>
+                {citadelTeam.investorAccessGranted && (
+                  <Badge tone="green">
+                    <Trophy size={11} className="mr-1 inline" /> Investor Access Unlocked
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {citadelTeam.team.problemStatementTitle ?? 'Problem statement pending'}
+                {citadelTeam.team.mentorEmail ? ` · Mentor: ${citadelTeam.team.mentorEmail}` : ''}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/student/citadel/sprints"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2161F5] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-600"
+          >
+            <span>Open Sprints</span>
+            <ChevronRight size={14} />
+          </Link>
         </div>
-        <p className="text-xs sm:text-[13px] font-medium text-slate-600 leading-relaxed">
-          You&apos;re not on a Citadel team yet — once a College Admin or Trainer places you on one
-          and it picks up a problem statement, your sprint cycles will show up here.
-        </p>
-      </div>
+      ) : (
+        <div className="relative mb-6 flex items-start gap-3.5 rounded-2xl border border-blue-200/80 bg-blue-50/60 p-4 shadow-2xs backdrop-blur-md">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100/90 text-[#2161F5] shadow-xs mt-0.5">
+            <Lightbulb size={18} strokeWidth={2.2} />
+          </div>
+          <p className="text-xs sm:text-[13px] font-medium text-slate-600 leading-relaxed">
+            You&apos;re not on a Citadel team yet — once a College Admin or Trainer places you on
+            one and it picks up a problem statement, your sprint cycles will show up here.
+          </p>
+        </div>
+      )}
 
       {/* Top Grid: Sprint Progress Overview (Left) + Featured Citadel Card (Right) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -145,25 +291,23 @@ export function CitadelHubPage() {
 
                   {filterDropdownOpen && (
                     <div className="absolute right-0 z-20 mt-1.5 w-48 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg backdrop-blur-md animate-item-fade-up">
-                      {['All Sprint Cycles', 'Current Sprint', 'Sprint 1', 'Sprint 2'].map(
-                        (option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => {
-                              setSelectedCycleFilter(option);
-                              setFilterDropdownOpen(false);
-                            }}
-                            className={`flex w-full items-center rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                              selectedCycleFilter === option
-                                ? 'bg-blue-50 text-[#2161F5] font-semibold'
-                                : 'text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            {option}
-                          </button>
-                        )
-                      )}
+                      {filterOptions.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCycleFilter(option);
+                            setFilterDropdownOpen(false);
+                          }}
+                          className={`flex w-full items-center rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                            selectedCycleFilter === option
+                              ? 'bg-blue-50 text-[#2161F5] font-semibold'
+                              : 'text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {option}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -176,7 +320,11 @@ export function CitadelHubPage() {
                   <div className="text-3xl font-extrabold text-[#2161F5]">
                     {overallPercent}%
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">Across all sprint cycles</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {selectedCycleFilter === 'All Sprint Cycles'
+                      ? 'Across all sprint cycles'
+                      : `Filtered: ${selectedCycleFilter}`}
+                  </p>
                   <div className="relative h-2 w-full max-w-[160px] overflow-hidden rounded-full bg-slate-100 mt-3">
                     <div
                       className="h-full rounded-full bg-[#2161F5] transition-all duration-700"
@@ -237,10 +385,10 @@ export function CitadelHubPage() {
                 </div>
                 <div>
                   <div className="text-base font-extrabold text-slate-900">
-                    {currentTasksPercent}%
+                    {tasksPercent}%
                   </div>
                   <div className="text-[11px] font-medium text-slate-400">
-                    Tasks Completed
+                    {totalTasks > 0 ? `${completedTasks}/${totalTasks} Tasks Done` : 'Sprint Progress'}
                   </div>
                 </div>
               </div>
@@ -288,7 +436,8 @@ export function CitadelHubPage() {
 
                 <button
                   type="button"
-                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+                  onClick={() => setGuidelinesOpen(true)}
+                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
                   aria-label="Citadel card options"
                 >
                   <MoreHorizontal size={18} />
@@ -321,36 +470,115 @@ export function CitadelHubPage() {
         </div>
       </div>
 
+      {/* Builder Score Card */}
+      <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white/80 p-5 sm:p-6 shadow-xs backdrop-blur-xl transition-all duration-300 hover:shadow-md">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <Award size={18} className="text-[#2161F5]" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Builder Score</h2>
+              <p className="text-xs text-slate-500">
+                Composite score across projects, mentor reviews, events, and teamwork (0–100)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-baseline gap-1.5 rounded-2xl bg-blue-50 px-3.5 py-1.5">
+            <span className="text-xl font-extrabold text-[#2161F5]">{builderScore}</span>
+            <span className="text-xs font-semibold text-slate-400">/ 100</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: 'Project Sprints', weight: '40%', value: breakdown.project },
+            { label: 'Mentor Reviews', weight: '30%', value: breakdown.mentor },
+            { label: 'Events & Workshops', weight: '20%', value: breakdown.events },
+            { label: 'Team Collaboration', weight: '10%', value: breakdown.team },
+          ].map((metric) => (
+            <div
+              key={metric.label}
+              className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5"
+            >
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700">{metric.label}</span>
+                <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                  {metric.weight}
+                </span>
+              </div>
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <span className="text-base font-bold text-slate-900">{metric.value}</span>
+                <span className="text-[11px] text-slate-400">/ 100</span>
+              </div>
+              <ProgressBar percent={metric.value} />
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Bottom Grid: Recent Activity (Left) + Quick Links (Right) */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Recent Activity Card */}
         <div className="lg:col-span-7">
           <div className="flex h-full flex-col justify-between rounded-3xl border border-slate-200/70 bg-white/80 p-5 sm:p-6 shadow-xs backdrop-blur-xl transition-all duration-300 hover:shadow-md">
             <div>
-              <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <Clock size={16} className="text-[#2161F5]" />
                   <h2 className="text-base font-bold text-slate-900">Recent Activity</h2>
                 </div>
-                <button
-                  type="button"
+                <Link
+                  to="/student/citadel/progress-report"
                   className="flex items-center gap-1 text-xs font-semibold text-[#2161F5] hover:underline"
                 >
                   <span>View All Activity</span>
                   <ChevronRight size={13} />
-                </button>
+                </Link>
               </div>
 
-              {/* 2D Empty State Illustration matching screenshot */}
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100/90 bg-blue-50 text-[#2161F5] shadow-2xs">
-                  <FileText size={26} strokeWidth={1.8} />
+              {recentActivities.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100/90 bg-blue-50 text-[#2161F5] shadow-2xs">
+                    <FileText size={26} strokeWidth={1.8} />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-800">No recent activity</h3>
+                  <p className="text-xs text-slate-400 mt-1 max-w-xs">
+                    Your sprint activity, updates, and milestones will appear here.
+                  </p>
                 </div>
-                <h3 className="text-sm font-bold text-slate-800">No recent activity</h3>
-                <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                  Your sprint activity, updates, and milestones will appear here.
-                </p>
-              </div>
+              ) : (
+                <div className="flex flex-col divide-y divide-slate-100">
+                  {recentActivities.map((item) => (
+                    <div key={item.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex items-start gap-3">
+                        <span
+                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                            item.tone === 'green'
+                              ? 'bg-emerald-50 text-emerald-600'
+                              : item.tone === 'amber'
+                                ? 'bg-amber-50 text-amber-600'
+                                : 'bg-blue-50 text-[#2161F5]'
+                          }`}
+                        >
+                          {item.tone === 'green' ? (
+                            <MessageSquare size={15} />
+                          ) : item.tone === 'amber' ? (
+                            <Sparkles size={15} />
+                          ) : (
+                            <CheckCircle2 size={15} />
+                          )}
+                        </span>
+                        <div>
+                          <p className="text-xs sm:text-sm font-semibold text-slate-800">{item.title}</p>
+                          <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">{item.subtitle}</p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-medium text-slate-400">
+                        {item.dateLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -386,9 +614,10 @@ export function CitadelHubPage() {
                 </Link>
 
                 {/* Link 2: Meet Your Team */}
-                <Link
-                  to="/student/citadel/sprints"
-                  className="group flex items-center justify-between rounded-2xl border border-slate-100 bg-white/70 p-3.5 shadow-2xs transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/25 hover:shadow-xs"
+                <button
+                  type="button"
+                  onClick={() => setTeamModalOpen(true)}
+                  className="group flex items-center justify-between rounded-2xl border border-slate-100 bg-white/70 p-3.5 shadow-2xs text-left transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/25 hover:shadow-xs cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 transition-colors group-hover:bg-purple-600 group-hover:text-white">
@@ -402,7 +631,7 @@ export function CitadelHubPage() {
                     size={14}
                     className="text-slate-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-purple-600"
                   />
-                </Link>
+                </button>
 
                 {/* Link 3: Check Guidelines */}
                 <button
@@ -576,6 +805,143 @@ export function CitadelHubPage() {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Team Overview Modal */}
+      {teamModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-xs"
+          onClick={() => setTeamModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl transition-all"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
+                  <Users size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {citadelTeam ? citadelTeam.team.name : 'Citadel Team'}
+                  </h3>
+                  <p className="text-xs text-slate-400">Team assignment & mentorship</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeamModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {citadelTeam ? (
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1 text-xs">
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <span className="text-slate-400">Problem Statement</span>
+                  <p className="mt-0.5 font-semibold text-slate-800">
+                    {citadelTeam.team.problemStatementTitle ?? 'Pending assignment'}
+                  </p>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <span className="text-slate-500">Assigned Mentor</span>
+                  <span className="font-semibold text-slate-800">
+                    {citadelTeam.team.mentorEmail ?? 'Unassigned'}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <span className="text-slate-500">Assigned Trainer</span>
+                  <span className="font-semibold text-slate-800">
+                    {citadelTeam.team.trainerEmail ?? 'Unassigned'}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="font-medium text-slate-600">Team Members</span>
+                    <span className="font-semibold text-slate-800">
+                      {citadelTeam.team.memberCount} Member{citadelTeam.team.memberCount === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  {citadelTeam.team.members && citadelTeam.team.members.length > 0 ? (
+                    <div className="space-y-2">
+                      {citadelTeam.team.members.map((member) => {
+                        const isSelf = Boolean(user?.id && member.studentId === user.id);
+                        const initials = member.name
+                          .split(' ')
+                          .map((part) => part[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase();
+                        return (
+                          <div
+                            key={member.studentId}
+                            className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200/70 bg-white px-3 py-2"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-purple-100 text-[11px] font-bold text-purple-700">
+                                {initials}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate font-semibold text-slate-900">
+                                    {member.name}
+                                  </span>
+                                  {isSelf && <Badge tone="blue">You</Badge>}
+                                </div>
+                                {member.email && (
+                                  <p className="truncate text-[11px] text-slate-500">
+                                    {member.email}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            {member.domain && (
+                              <span className="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                                {member.domain}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Member details unavailable.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 leading-relaxed">
+                You are not assigned to a Citadel team yet. Your trainer or college admin will add
+                you to a project team soon.
+              </p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setTeamModalOpen(false)}
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Close
+              </button>
+              {citadelTeam && (
+                <Link
+                  to="/student/citadel/sprints"
+                  onClick={() => setTeamModalOpen(false)}
+                  className="rounded-xl bg-[#2161F5] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+                >
+                  Go to Sprints
+                </Link>
+              )}
             </div>
           </div>
         </div>

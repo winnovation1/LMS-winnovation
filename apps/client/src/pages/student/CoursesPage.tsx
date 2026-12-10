@@ -5,18 +5,16 @@ import {
   PlayCircle,
   CheckCircle2,
   Calendar,
+  Clock,
   XCircle,
   Search,
   Filter,
   ChevronDown,
   ArrowRight,
-  FileText,
-  Video,
-  Trophy,
   Sparkles,
   Quote,
 } from 'lucide-react';
-import { useStudentActivity, useStudentCourses } from '../../features/student/hooks';
+import { useStudentCourses } from '../../features/student/hooks';
 import type { CourseStatus } from '../../features/student/types';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { useUrlSearchQuery } from '../../lib/useUrlSearchQuery';
@@ -28,12 +26,12 @@ const TABS: { value: TabValue; label: string }[] = [
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },
   { value: 'upcoming', label: 'Upcoming' },
+  { value: 'pending_payment', label: 'Payment Pending' },
   { value: 'dropped', label: 'Dropped' },
 ];
 
 export function CoursesPage() {
   const { data: courses, isLoading: coursesLoading } = useStudentCourses();
-  const { data: activityData, isLoading: activityLoading } = useStudentActivity();
 
   const [tab, setTab] = useState<TabValue>('all');
   const [searchQuery, setSearchQuery] = useUrlSearchQuery();
@@ -51,7 +49,11 @@ export function CoursesPage() {
 
   // Compute breakdown stats
   const overview = useMemo(() => {
-    const list = courses ?? [];
+    // A pending payment isn't an enrollment yet: it doesn't count towards
+    // enrolled courses or overall progress.
+    const all = courses ?? [];
+    const pendingPayment = all.filter((c) => c.status === 'pending_payment').length;
+    const list = all.filter((c) => c.status !== 'pending_payment');
     const enrolled = list.length;
     const inProgress = list.filter((c) => c.status === 'in_progress').length;
     const completed = list.filter((c) => c.status === 'completed').length;
@@ -61,10 +63,10 @@ export function CoursesPage() {
       ? Math.round(list.reduce((sum, c) => sum + c.progressPercent, 0) / enrolled)
       : 0;
 
-    return { enrolled, inProgress, completed, upcoming, dropped, overallPercent };
+    return { enrolled, inProgress, completed, upcoming, dropped, pendingPayment, overallPercent };
   }, [courses]);
 
-const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'Enrolled in course',course: c.name, timeAgo: c.updatedLabel, icon: BookOpen,color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70'}));
+const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title: c.status === 'pending_payment' ? 'Payment pending' : 'Enrolled in course',course: c.name, timeAgo: c.updatedLabel, icon: BookOpen,color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70'}));
 
   if (coursesLoading) {
     return <PageLoading />;
@@ -229,9 +231,15 @@ const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'E
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#2161F5] border border-blue-100">
                       <BookOpen size={20} strokeWidth={1.8} />
                     </div>
-                    <span className="glass-floating-badge px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-[#2161F5]">
-                      {course.status.replace('_', ' ')}
-                    </span>
+                    {course.status === 'pending_payment' ? (
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                        Payment pending
+                      </span>
+                    ) : (
+                      <span className="glass-floating-badge px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-[#2161F5]">
+                        {course.status.replace('_', ' ')}
+                      </span>
+                    )}
                   </div>
 
                   <div className="mt-4">
@@ -243,6 +251,11 @@ const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'E
                     </p>
                   </div>
 
+                  {course.status === 'pending_payment' ? (
+                    <div className="mt-5 pt-3 border-t border-slate-100 text-[12px] font-semibold text-amber-700">
+                      Complete payment to unlock lessons →
+                    </div>
+                  ) : (
                   <div className="mt-5 pt-3 border-t border-slate-100">
                     <div className="flex items-center justify-between text-[11.5px] font-semibold text-slate-600 mb-1.5">
                       <span>Progress</span>
@@ -255,6 +268,7 @@ const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'E
                       />
                     </div>
                   </div>
+                  )}
                 </Link>
               ))}
             </div>
@@ -357,6 +371,16 @@ const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'E
                     </span>
                     <span className="font-bold text-[#15213D]">{overview.dropped}</span>
                   </div>
+
+                  {overview.pendingPayment > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-[#617594] font-medium">
+                        <Clock size={14} className="text-amber-500" />
+                        Payment Pending
+                      </span>
+                      <span className="font-bold text-[#15213D]">{overview.pendingPayment}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

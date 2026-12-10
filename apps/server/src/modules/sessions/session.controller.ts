@@ -1,56 +1,157 @@
+
 import type { Request, Response } from 'express';
+
 import { ApiError } from '../../utils/ApiError.js';
-import { markAttendanceSchema, updateSessionSchema } from './session.validation.js';
+
+import {
+  markAttendanceSchema,
+  updateSessionSchema,
+} from './session.validation.js';
+
 import * as sessionService from './session.service.js';
-import { toAttendanceHistoryEntryDto, toSessionDto } from './session.mapper.js';
+
+import {
+  toAttendanceHistoryEntryDto,
+  toSessionDto,
+} from './session.mapper.js';
 
 function requireUser(req: Request) {
   if (!req.user) {
     throw new ApiError(401, 'Not authenticated');
   }
+
   return req.user;
 }
 
 function requireParam(req: Request, name: string): string {
   const value = req.params[name];
+
   if (!value) {
-    throw new ApiError(400, `Missing required parameter: ${name}`);
+    throw new ApiError(
+      400,
+      `Missing required parameter: ${name}`
+    );
   }
+
   return value;
 }
 
-export async function listSessions(req: Request, res: Response): Promise<void> {
+// GET /api/courses/:id/sessions
+export async function listSessions(
+  req: Request,
+  res: Response
+): Promise<void> {
   const user = requireUser(req);
-  const sessions = await sessionService.listCourseSessions(requireParam(req, 'id'), user);
-  res.json({ sessions: sessions.map(toSessionDto) });
+  const courseId = requireParam(req, 'id');
+
+  const sessions = await sessionService.listCourseSessions(
+    courseId,
+    user
+  );
+
+  res.json({
+    sessions: sessions.map(toSessionDto),
+  });
 }
 
-export async function getRoster(req: Request, res: Response): Promise<void> {
+// GET /api/courses/:id/roster
+export async function getRoster(
+  req: Request,
+  res: Response
+): Promise<void> {
   const user = requireUser(req);
-  const roster = await sessionService.getRoster(requireParam(req, 'id'), user.userId);
+  const courseId = requireParam(req, 'id');
+
+  const roster = await sessionService.getRoster(
+    courseId,
+    user.userId
+  );
+
   res.json({ roster });
 }
 
-export async function updateSession(req: Request, res: Response): Promise<void> {
+// PATCH /api/sessions/:id
+export async function updateSession(
+  req: Request,
+  res: Response
+): Promise<void> {
   const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
   const input = updateSessionSchema.parse(req.body);
-  const session = await sessionService.updateSession(requireParam(req, 'id'), user.userId, input);
-  res.json({ session: toSessionDto(session) });
+
+  const session = await sessionService.updateSession(
+    sessionId,
+    user.userId,
+    input
+  );
+
+  res.json({
+    session: toSessionDto(session),
+  });
 }
 
-export async function markAttendance(req: Request, res: Response): Promise<void> {
+// POST /api/sessions/:id/attendance
+export async function markAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
   const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
   const input = markAttendanceSchema.parse(req.body);
-  const session = await sessionService.markAttendance(requireParam(req, 'id'), user.userId, input);
-  res.json({ session: toSessionDto(session) });
+
+  const session = await sessionService.markAttendance(
+    sessionId,
+    user.userId,
+    input
+  );
+
+  res.json({
+    session: toSessionDto(session),
+  });
 }
 
-export async function getStudentAttendance(req: Request, res: Response): Promise<void> {
+// GET /api/sessions/:id/attendance
+// Returns attendance records already saved for this session.
+export async function getSessionAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
   const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
+  const records = await sessionService.getSessionAttendance(
+    sessionId,
+    user.userId
+  );
+
+  res.json({ records });
+}
+
+// GET /api/students/:id/attendance?courseId=...
+export async function getStudentAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const studentId = requireParam(req, 'id');
   const courseId = req.query.courseId;
-  if (typeof courseId !== 'string') {
-    throw new ApiError(400, 'Missing required query parameter: courseId');
+
+  if (typeof courseId !== 'string' || !courseId.trim()) {
+    throw new ApiError(
+      400,
+      'Missing required query parameter: courseId'
+    );
   }
-  const rows = await sessionService.getStudentAttendance(requireParam(req, 'id'), courseId, user);
-  res.json({ attendance: rows.map(toAttendanceHistoryEntryDto) });
+
+  const rows = await sessionService.getStudentAttendance(
+    studentId,
+    courseId,
+    user
+  );
+
+  res.json({
+    attendance: rows.map(toAttendanceHistoryEntryDto),
+  });
 }

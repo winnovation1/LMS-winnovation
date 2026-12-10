@@ -1,23 +1,24 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
   AttendanceHistoryEntryDto,
   BookingDto,
   CertificateDto,
-  CourseDeliveryMode,
   CourseDto,
   CourseListPageDto,
   CourseProgressDto,
+  CreateEnrollmentResponseDto,
   EnrollmentDto,
   EventDto,
   NotificationDto,
   ProblemStatementDto,
-  RazorpayCheckoutDto,
   TeamSprintsDto,
   VideoProgressDto,
 } from '@forge-loom/shared-types';
 import { apiRequest, ApiClientError } from '../../lib/apiClient';
 import { openRazorpayCheckout } from '../../lib/razorpay';
+import { catalogQueryString, type CatalogFilters } from '../catalog/catalogFilters';
 import type {
   ActivityItem,
   CourseStatus,
@@ -41,7 +42,10 @@ import type {
 // is the one hook already swapped over, by Phase 2.
 
 export function useStudentStats() {
-return useQuery({ queryKey: ['student', 'stats'], queryFn: () => apiRequest<StudentStats>('/api/student-stats/me') });
+  return useQuery({
+    queryKey: ['student', 'stats'],
+    queryFn: () => apiRequest<StudentStats>('/api/student-stats/me'),
+  });
 }
 
 const ENROLLMENTS_KEY = ['student', 'enrollments'];
@@ -68,23 +72,47 @@ function enrollmentStatusToCourseStatus(status: EnrollmentDto['status']): Course
     case 'refunded':
       return 'dropped';
     case 'pending_payment':
+      return 'pending_payment';
     default:
       return 'upcoming';
   }
 }
 
 function toCourseSummary(enrollment: EnrollmentDto, index: number): CourseSummary {
+  const pending = enrollment.status === 'pending_payment';
   return {
     id: enrollment.courseId,
     name: enrollment.course?.title ?? 'Course',
     level: 'Beginner',
     status: enrollmentStatusToCourseStatus(enrollment.status),
     progressPercent: enrollment.status === 'completed' ? 100 : 0,
-    updatedLabel: enrollment.enrolledAt
-      ? `Enrolled ${new Date(enrollment.enrolledAt).toLocaleDateString()}`
-      : 'Enrolled',
+    updatedLabel: pending
+      ? 'Payment not completed'
+      : enrollment.enrolledAt
+        ? `Enrolled ${new Date(enrollment.enrolledAt).toLocaleDateString()}`
+        : 'Enrolled',
     accentClassName: CARD_ACCENTS[index % CARD_ACCENTS.length] ?? 'bg-blue-600',
   };
+}
+
+// A course can have several enrollments over time (e.g. refunded, then bought
+// again). Show one card per course, for the enrollment that matters most.
+const ENROLLMENT_PRIORITY: Record<EnrollmentDto['status'], number> = {
+  active: 3,
+  completed: 3,
+  pending_payment: 2,
+  refunded: 1,
+};
+
+function onePerCourse(enrollments: EnrollmentDto[]): EnrollmentDto[] {
+  const byCourse = new Map<string, EnrollmentDto>();
+  for (const enrollment of enrollments) {
+    const current = byCourse.get(enrollment.courseId);
+    if (!current || ENROLLMENT_PRIORITY[enrollment.status] > ENROLLMENT_PRIORITY[current.status]) {
+      byCourse.set(enrollment.courseId, enrollment);
+    }
+  }
+  return [...byCourse.values()];
 }
 
 export function useStudentCourses() {
@@ -93,7 +121,7 @@ export function useStudentCourses() {
     queryFn: async () => {
       try {
         const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
-        return (r.enrollments ?? []).map(toCourseSummary);
+        return onePerCourse(r.enrollments ?? []).map(toCourseSummary);
       } catch (err) {
         console.warn('Could not fetch enrollments, fallback to empty list:', err);
         return [];
@@ -102,34 +130,33 @@ export function useStudentCourses() {
   });
 }
 
-export function useCatalog(deliveryMode?: CourseDeliveryMode) {
-  return useQuery({
-    queryKey: ['student', 'catalog', deliveryMode ?? 'all'],
-    queryFn: async () => {
-      try {
-        const params = new URLSearchParams({ limit: '50' });
-        if (deliveryMode) params.set('deliveryMode', deliveryMode);
-        return await apiRequest<CourseListPageDto>(`/api/catalog?${params.toString()}`);
-      } catch (err) {
-        console.warn('Could not fetch catalog:', err);
-        return { courses: [], nextCursor: null };
-      }
-    },
+export const CATALOG_PAGE_SIZE = 12;
+
+/**
+ * The published catalog, one page at a time ("Load more"). Filters live in
+ * the query key, so changing one starts again from the first page. Errors
+ * propagate: a failed load must not look like an empty catalog.
+ */
+export function useCatalog(filters: CatalogFilters) {
+  return useInfiniteQuery({
+    queryKey: ['student', 'catalog', filters],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<CourseListPageDto>(
+        `/api/catalog?${catalogQueryString(filters, CATALOG_PAGE_SIZE, pageParam)}`
+      ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
 }
 
+/** The student's enrollments, for course access states. Errors propagate. */
 export function useMyEnrollments() {
   return useQuery({
     queryKey: ENROLLMENTS_KEY,
-    queryFn: async () => {
-      try {
-        const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
-        return r.enrollments ?? [];
-      } catch (err) {
-        console.warn('Could not fetch enrollments:', err);
-        return [];
-      }
-    },
+    queryFn: () =>
+      apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine').then(
+        (r) => r.enrollments ?? []
+      ),
   });
 }
 
@@ -148,10 +175,15 @@ export function useEnroll() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ courseId, courseTitle, userEmail }: EnrollInput) => {
-      const created = await apiRequest<{
-        enrollment: EnrollmentDto;
-        razorpay: RazorpayCheckoutDto;
-      }>('/api/enrollments', { method: 'POST', body: { courseId } });
+      const created = await apiRequest<CreateEnrollmentResponseDto>('/api/enrollments', {
+        method: 'POST',
+        body: { courseId },
+      });
+
+      // Free course: the server has already activated the enrollment.
+      if (!created.razorpay) {
+        return created.enrollment;
+      }
 
       const payment = await openRazorpayCheckout({
         key: created.razorpay.keyId,
@@ -176,9 +208,13 @@ export function useEnroll() {
       );
       return verified.enrollment;
     },
-    onSuccess: () => {
+    // Settled, not just success: a dismissed checkout still created (or
+    // reused) a pending enrollment the UI should reflect.
+    onSettled: (_data, _error, { courseId }) => {
       void queryClient.invalidateQueries({ queryKey: ENROLLMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['student', 'courses'] });
+      // The course page's access level (and whether it carries lesson videos).
+      void queryClient.invalidateQueries({ queryKey: ['student', 'course', courseId] });
     },
   });
 }
@@ -403,6 +439,7 @@ async function fetchMySprints(): Promise<TeamSprintsDto | null> {
 export function useSprints() {
   return useQuery({
     queryKey: ['student', 'sprints'],
+    refetchInterval: 8000,
     queryFn: async () => {
       const data = await fetchMySprints();
       if (!data) return [];
@@ -412,14 +449,17 @@ export function useSprints() {
         title: `Sprint Cycle ${sprint.cycleNumber}`,
         phase: SPRINT_PHASE_LABELS[sprint.cycleNumber - 1] ?? `Cycle ${sprint.cycleNumber}`,
         status: sprintStatusToDisplay(sprint.status),
+        rawStatus: sprint.status,
         canSubmitMilestone: sprint.status === 'in_progress',
         progressPercent: sprint.progressPercent,
         dateRangeLabel: formatDateRange(sprint.startDate, sprint.endDate),
         tasks: sprint.tasks.map((task) => ({
           title: task.title,
           status: task.status,
+          dueDate: task.dueDate,
           dueLabel: new Date(task.dueDate).toLocaleDateString(),
         })),
+        submissions: data.submissionsBySprintId[sprint.id] ?? [],
         teamMembers: data.team.memberCount,
       }));
     },
@@ -449,21 +489,18 @@ export function useMyCitadelTeam() {
   return useQuery({
     queryKey: CITADEL_TEAM_KEY,
     queryFn: fetchMySprints,
+    refetchInterval: 8000,
   });
 }
 
 export function useMyCertificates() {
   return useQuery({
     queryKey: ['student', 'certificates'],
-    queryFn: async () => {
-      try {
-        const r = await apiRequest<{ certificates: CertificateDto[] }>('/api/certificates/mine');
-        return r.certificates ?? [];
-      } catch (err) {
-        console.warn('Could not fetch certificates, fallback to empty list:', err);
-        return [];
-      }
-    },
+    // Errors propagate: a failed load must not look like "no certificates yet".
+    queryFn: () =>
+      apiRequest<{ certificates: CertificateDto[] }>('/api/certificates/mine').then(
+        (r) => r.certificates ?? []
+      ),
   });
 }
 
@@ -486,6 +523,142 @@ export function useSubmitMilestone() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
       void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'activity'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+    },
+  });
+}
+
+export function useUpdateMilestoneSubmission() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      submissionId,
+      artifactUrls,
+      demoDate,
+    }: {
+      sprintId: string;
+      submissionId: string;
+      artifactUrls: string[];
+      demoDate?: string | null;
+    }) =>
+      apiRequest(`/api/sprints/${sprintId}/submissions/${submissionId}`, {
+        method: 'PATCH',
+        body: { artifactUrls, demoDate },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'activity'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+    },
+  });
+}
+
+function formatOptimisticDueLabel(dueDate: string): string {
+  const parsed = new Date(dueDate);
+  return Number.isNaN(parsed.getTime()) ? dueDate : parsed.toLocaleDateString();
+}
+
+export function useReplaceSprintTasks() {
+  const queryClient = useQueryClient();
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const inFlightCountRef = useRef(0);
+
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      tasks,
+    }: {
+      sprintId: string;
+      tasks: Array<{
+        title: string;
+        status: 'pending' | 'in_progress' | 'completed';
+        dueDate: string;
+      }>;
+    }) => {
+      // Serialize task updates so rapid consecutive clicks land in strict click order on remote Neon.
+      const runSave = () =>
+        apiRequest(`/api/sprints/${sprintId}/tasks`, {
+          method: 'PUT',
+          body: { tasks },
+        });
+      const queuedSave = saveQueueRef.current.then(runSave, runSave);
+      saveQueueRef.current = queuedSave.catch(() => undefined);
+      return queuedSave;
+    },
+    onMutate: async ({ sprintId, tasks }) => {
+      inFlightCountRef.current += 1;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: SPRINTS_KEY }),
+        queryClient.cancelQueries({ queryKey: CITADEL_TEAM_KEY }),
+      ]);
+
+      const previousSprints = queryClient.getQueryData<Sprint[]>(SPRINTS_KEY);
+      const previousCitadelTeam = queryClient.getQueryData<TeamSprintsDto | null>(CITADEL_TEAM_KEY);
+
+      const completedCount = tasks.filter((task) => task.status === 'completed').length;
+      const progressPercent = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+      queryClient.setQueryData<Sprint[]>(SPRINTS_KEY, (old) =>
+        old?.map((sprint) => {
+          if (sprint.id !== sprintId) return sprint;
+          return {
+            ...sprint,
+            progressPercent,
+            tasks: tasks.map((task) => {
+              const matchedTask =
+                sprint.tasks.find((existing) => existing.dueDate === task.dueDate && existing.title === task.title) ??
+                sprint.tasks.find((existing) => existing.dueDate === task.dueDate);
+              return {
+                title: task.title,
+                status: task.status,
+                dueDate: task.dueDate,
+                dueLabel: matchedTask?.dueLabel ?? formatOptimisticDueLabel(task.dueDate),
+              };
+            }),
+          };
+        })
+      );
+
+      queryClient.setQueryData<TeamSprintsDto | null>(CITADEL_TEAM_KEY, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          sprints: old.sprints.map((sprint) =>
+            sprint.id === sprintId
+              ? {
+                  ...sprint,
+                  tasks: tasks.map((task) => ({ ...task })),
+                  progressPercent,
+                }
+              : sprint
+          ),
+        };
+      });
+
+      return { previousSprints, previousCitadelTeam };
+    },
+    onError: (_err, _variables, context) => {
+      if (inFlightCountRef.current > 1) return;
+      if (context?.previousSprints !== undefined) {
+        queryClient.setQueryData(SPRINTS_KEY, context.previousSprints);
+      }
+      if (context?.previousCitadelTeam !== undefined) {
+        queryClient.setQueryData(CITADEL_TEAM_KEY, context.previousCitadelTeam);
+      }
+    },
+    onSettled: () => {
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+      if (inFlightCountRef.current === 0) {
+        void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
+        void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+        void queryClient.invalidateQueries({ queryKey: ['student', 'stats'] });
+        void queryClient.invalidateQueries({ queryKey: ['mentor', 'teams-with-details'] });
+      }
     },
   });
 }
@@ -531,7 +704,9 @@ export function useProblemStatements() {
     queryKey: PROBLEM_STATEMENTS_KEY,
     queryFn: async () => {
       try {
-        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>('/api/problem-statements');
+        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>(
+          '/api/problem-statements'
+        );
         return (r.problemStatements ?? []).map(toProblemStatement);
       } catch (err) {
         console.warn('Could not fetch problem statements, fallback to empty list:', err);
@@ -637,6 +812,22 @@ export function useCreateBooking() {
     },
   });
 }
+function eventToEventItem(e: EventDto): EventItem {
+  const start = new Date(e.scheduledAt);
+  return {
+    id: e.id,
+    title: e.title,
+    type: e.type,
+    dayLabel: String(start.getDate()).padStart(2, '0'),
+    monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
+    timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    location: e.venue ?? 'TBA',
+    status: start.getTime() > Date.now() ? 'upcoming' : 'completed',
+    description: e.description ?? 'No description available.',
+    whatToExpect: e.agenda,
+    participants: `${e.registeredCount} Participants`,
+  };
+}
 
 export function useRescheduleBooking() {
   const queryClient = useQueryClient();
@@ -665,6 +856,7 @@ export function useEvents() {
           return {
             id: e.id,
             title: e.title,
+            type: e.type,
             dayLabel: String(d.getDate()),
             monthLabel: d.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
             timeLabel: d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
@@ -757,26 +949,8 @@ export function useVideoProgress(courseId: string | undefined) {
   });
 }
 
-export function useUpdateVideoProgress() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: {
-      courseId: string;
-      dayNumber: number;
-      positionSeconds: number;
-      durationSeconds: number;
-    }) =>
-      apiRequest<{ progress: VideoProgressDto }>('/api/video-progress', {
-        method: 'POST',
-        body: input,
-      }).then((r) => r.progress),
-    onSuccess: (progress) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['student', 'video-progress', progress.courseId],
-      });
-    },
-  });
-}
+// Saving playback progress lives in features/course-player/hooks.ts
+// (useLessonProgressReporter), which writes into this query's cache.
 
 export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
   return useQuery({

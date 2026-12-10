@@ -18,6 +18,7 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
   const isCalendar = location.pathname.includes('/calendar');
   const isTracker = location.pathname.includes('/tracker');
   const isCitadel = location.pathname.includes('/citadel');
+  const isCourseAdmin = user?.role === Role.CourseAdmin;
   const userName = user?.email.split('@')[0] ?? 'student1';
   const userInitials = userName.slice(0, 2).toUpperCase();
 
@@ -25,6 +26,8 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
     onNavigate();
     if (user?.role === Role.Student) {
       navigate(isCitadel ? '/student/citadel' : '/student/courses');
+    } else if (isCourseAdmin) {
+      navigate('/course-admin/courses/new');
     } else if (user?.role === Role.Mentor) {
       navigate('/mentor/teams');
     } else if (user) {
@@ -43,7 +46,7 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 sm:w-64 flex-col justify-between border-r border-slate-200/70 bg-white/85 backdrop-blur-xl p-5 transition-transform duration-300 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 sm:w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/70 bg-white/85 backdrop-blur-xl p-5 transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:h-screen lg:self-start lg:translate-x-0 ${
           open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
@@ -115,7 +118,13 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
             </svg>
 
             <div className="relative z-10 flex items-end justify-between">
-              {isCitadel ? (
+              {isCourseAdmin ? (
+                <div className="flex flex-col">
+                  <span className="text-[11.5px] font-medium text-slate-500">Build</span>
+                  <span className="text-[15px] font-bold text-slate-800 leading-tight">Courses</span>
+                  <span className="text-[11.5px] font-medium text-slate-500 mt-0.5">Inspire Learners</span>
+                </div>
+              ) : isCitadel ? (
                 <div className="flex flex-col">
                   <span className="text-[11.5px] font-medium text-slate-500">Build</span>
                   <span className="text-[15px] font-bold text-slate-800 leading-tight">Skills</span>

@@ -53,10 +53,11 @@ export function nextPhase(phase: CohortPhase): CohortPhase {
   return PHASE_ORDER[Math.min(index + 1, PHASE_ORDER.length - 1)] ?? phase;
 }
 
-export function useAnalytics() {
+export function useAnalytics(days = 7) {
   return useQuery({
-    queryKey: ['admin', 'analytics'],
-    queryFn: () => apiRequest<AnalyticsDto>('/api/admin/analytics'),
+    queryKey: ['admin', 'analytics', days],
+    queryFn: () =>
+      apiRequest<AnalyticsDto>(`/api/admin/analytics?days=${days}`),
   });
 }
 
