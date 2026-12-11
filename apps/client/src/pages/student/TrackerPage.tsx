@@ -22,11 +22,19 @@ import {
   useStudentCourses,
   useStudentStats,
   useCourseProgress,
+  useVideoProgress,
   useWeeklyProgress,
 } from '../../features/student/hooks';
 import { ProgressChart } from '../../components/charts/ProgressChart';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+function CourseVideoStat({ courseId }: { courseId: string }) {
+  const { data } = useVideoProgress(courseId);
+  const videos = data ?? [];
+  const completed = videos.filter((v) => v.completed).length;
+  const avg = videos.length > 0 ? Math.round(videos.reduce((sum, v) => sum + v.percentWatched, 0) / videos.length) : 0;
+  return <span className="text-slate-500 text-xs">Videos: {completed} completed, avg {avg}%</span>;
+}
 function CourseProgressBar({ courseId }: { courseId: string }) {
   const { data } = useCourseProgress(courseId);
   const percent = data?.progress.overallPercent ?? 0;
@@ -378,7 +386,7 @@ export function TrackerPage() {
 
         {/* 4 Course Progress Rows */}
         <div className="flex flex-col gap-3">
-          {(courses?.slice(0, 4) ?? []).map((course, idx) => {
+          {(courses?.slice(0, 10) ?? []).map((course, idx) => {
             // Pick corresponding subject icon and container color
             const iconRender =
               idx === 0 ? (
@@ -427,6 +435,8 @@ const timeSpent = course.timeSpent ?? 'N/A';
                     <FileText size={13} className="text-slate-400" />
                     <span>
                   <CourseLessonStat courseId={course.id} />Lessons
+                  <CourseVideoStat
+                  courseId={course.id} />
                     </span>
                   </span>
 
