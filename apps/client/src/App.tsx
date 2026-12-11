@@ -115,6 +115,30 @@ const CollegeDashboardPage = lazy(() =>
 const AdminDashboardPage = lazy(() =>
   import('./pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const AdminBatchesPage = lazy(() =>
+  import('./pages/admin/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const AdminCoursesPage = lazy(() =>
+  import('./pages/admin/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const AdminStudentsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.StudentsPage }))
+);
+const AdminTrainersPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.TrainersPage }))
+);
+const AdminMentorsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.MentorsPage }))
+);
+const AdminCourseAdminsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.CourseAdminsPage }))
+);
+const AdminCollegesPage = lazy(() =>
+  import('./pages/admin/CollegesPage').then((m) => ({ default: m.CollegesPage }))
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage }))
+);
 const CourseListPage = lazy(() =>
   import('./pages/course-admin/CourseListPage').then((m) => ({ default: m.CourseListPage }))
 );
@@ -255,7 +279,24 @@ export function App() {
               </Route>
 
               <Route element={<AdminLayout />}>
-                {roleSection(Role.ForgeAdmin, <Route index element={<AdminDashboardPage />} />)}
+                {roleSection(
+                  Role.ForgeAdmin,
+                  <>
+                    <Route index element={<AdminDashboardPage />} />
+                    <Route path="batches" element={<AdminBatchesPage />} />
+                    <Route path="courses" element={<AdminCoursesPage />} />
+                    <Route path="courses/new" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/edit" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/students" element={<CourseStudentsPage />} />
+                    <Route path="courses/:id/preview" element={<CoursePreviewPage />} />
+                    <Route path="students" element={<AdminStudentsPage />} />
+                    <Route path="trainers" element={<AdminTrainersPage />} />
+                    <Route path="mentors" element={<AdminMentorsPage />} />
+                    <Route path="course-admins" element={<AdminCourseAdminsPage />} />
+                    <Route path="colleges" element={<AdminCollegesPage />} />
+                    <Route path="users" element={<AdminUsersPage />} />
+                  </>
+                )}
               </Route>
 
               <Route element={<CourseAdminLayout />}>

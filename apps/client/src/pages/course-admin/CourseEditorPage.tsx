@@ -52,6 +52,7 @@ import { PageLoading } from '../../components/ui/PageLoading';
 import { ApiClientError } from '../../lib/apiClient';
 import { apiErrorMessage } from '../../lib/apiErrorMessage';
 import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
+import { useStudioPaths } from '../../features/course-admin/studioPaths';
 
 const FIELD_LABELS: Record<string, string> = {
   title: 'Title',
@@ -125,6 +126,7 @@ export function CourseEditorPage() {
   const { id } = useParams<{ id: string }>();
   const isEditing = Boolean(id);
   const navigate = useNavigate();
+  const studio = useStudioPaths();
 
   const { data: existing, isLoading, error: loadError } = useCourse(id);
   const {
@@ -278,7 +280,7 @@ export function CourseEditorPage() {
                 : apiErrorMessage(loadError, 'Something went wrong. Please try again.')}
           </p>
           <Link
-            to="/course-admin"
+            to={studio.list}
             className="mt-5 inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             Back to My Courses
@@ -397,7 +399,7 @@ export function CourseEditorPage() {
           ...fields,
           trainerEmail: trainerEmail || undefined,
         });
-        navigate(`/course-admin/courses/${course.id}/edit`, { replace: true });
+        navigate(studio.edit(course.id), { replace: true });
       }
       return true;
     } catch (err) {
@@ -459,7 +461,7 @@ export function CourseEditorPage() {
     setDeleteError(null);
     try {
       await deleteCourse.mutateAsync();
-      navigate('/course-admin', { replace: true });
+      navigate(studio.list, { replace: true });
     } catch (err) {
       setDeleteError(apiErrorMessage(err, 'Could not delete this course.'));
     }
@@ -494,7 +496,7 @@ export function CourseEditorPage() {
   return (
     <div className="mx-auto max-w-6xl pb-24 lg:pb-0">
       <Link
-        to="/course-admin"
+        to={studio.list}
         className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600"
       >
         <ArrowLeft size={13} aria-hidden /> My Courses
@@ -516,13 +518,13 @@ export function CourseEditorPage() {
         {existing && (
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={`/course-admin/courses/${existing.id}/preview`}
+              to={studio.preview(existing.id)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <Eye size={14} aria-hidden /> Student preview
             </Link>
             <Link
-              to={`/course-admin/courses/${existing.id}/students`}
+              to={studio.students(existing.id)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <GraduationCap size={14} aria-hidden /> Students &amp; certificates

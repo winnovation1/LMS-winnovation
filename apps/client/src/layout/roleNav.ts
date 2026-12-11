@@ -21,6 +21,9 @@ import {
   Award,
   LayoutDashboard,
   Trophy,
+  GraduationCap,
+  UserRoundCheck,
+  PenTool,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -73,7 +76,15 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   ],
   [Role.Member]: [{ label: 'Feed', path: ROLE_HOME_PATH[Role.Member], icon: UserRound }],
   [Role.ForgeAdmin]: [
-    { label: 'Dashboard', path: ROLE_HOME_PATH[Role.ForgeAdmin], icon: ShieldCheck },
+    { label: 'Dashboard', path: ROLE_HOME_PATH[Role.ForgeAdmin], icon: LayoutDashboard, end: true },
+    { label: 'Batches', path: '/admin/batches', icon: Layers },
+    { label: 'Courses', path: '/admin/courses', icon: BookOpen },
+    { label: 'Students', path: '/admin/students', icon: GraduationCap },
+    { label: 'Trainers', path: '/admin/trainers', icon: Presentation },
+    { label: 'Mentors', path: '/admin/mentors', icon: UserRoundCheck },
+    { label: 'Course Admins', path: '/admin/course-admins', icon: PenTool },
+    { label: 'Colleges', path: '/admin/colleges', icon: Landmark },
+    { label: 'Access Control', path: '/admin/users', icon: ShieldCheck },
   ],
   // Not `end`: the editor, roster and preview pages live under /course-admin
   // and keep Dashboard highlighted.
