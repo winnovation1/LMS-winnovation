@@ -74,6 +74,9 @@ const ProgressReportPage = lazy(() =>
 const FeedbackPage = lazy(() =>
   import('./pages/student/citadel/FeedbackPage').then((m) => ({ default: m.FeedbackPage }))
 );
+const StudentAssignmentsPage = lazy(() =>
+  import('./pages/student/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
+);
 const CertificationsPage = lazy(() =>
   import('./pages/student/CertificationsPage').then((m) => ({ default: m.CertificationsPage }))
 );
@@ -256,6 +259,7 @@ export function App() {
                     <Route path="citadel/progress-report" element={<ProgressReportPage />} />
                     <Route path="citadel/feedback" element={<FeedbackPage />} />
                     <Route path="mentor" element={<MentorSessionsPage />} />
+                    <Route path="assignments" element={<StudentAssignmentsPage />} />
                     <Route path="certifications" element={<CertificationsPage />} />
                     <Route path="events" element={<EventsPage />} />
                   </>
