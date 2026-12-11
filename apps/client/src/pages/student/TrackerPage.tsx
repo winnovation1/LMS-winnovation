@@ -33,7 +33,7 @@ function CourseVideoStat({ courseId }: { courseId: string }) {
   const videos = data ?? [];
   const completed = videos.filter((v) => v.completed).length;
   const avg = videos.length > 0 ? Math.round(videos.reduce((sum, v) => sum + v.percentWatched, 0) / videos.length) : 0;
-  if (videos.length ===0) return
+  if (videos.length === 0) return
   <span className="text-slate-500
   text-xs">No videos yet</span>;
   return <span className="text-slate-500 text-xs">Videos: {completed} completed, avg {avg}%</span>;
@@ -41,17 +41,17 @@ function CourseVideoStat({ courseId }: { courseId: string }) {
 function CourseProgressBar({ courseId }: { courseId: string }) {
   const { data } = useCourseProgress(courseId);
   const percent = data?.progress.overallPercent ?? 0;
-  return (                <div className="flex flex-1 items-center gap-3 max-w-md">
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
-                  <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
-                    {percent}%
-                  </span>
-                </div>);
+  return (<div className="flex flex-1 items-center gap-3 max-w-md">
+    <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
+      <div
+        className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+    <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
+      {percent}%
+    </span>
+  </div>);
 }
 export function TrackerPage() {
   const { data: stats, isLoading: statsLoading } = useStudentStats();
@@ -300,8 +300,8 @@ export function TrackerPage() {
                             <span
                               key={index}
                               className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition-all ${active
-                                  ? 'bg-[#2161F5] text-white shadow-xs'
-                                  : 'bg-slate-200/80 text-slate-400'
+                                ? 'bg-[#2161F5] text-white shadow-xs'
+                                : 'bg-slate-200/80 text-slate-400'
                                 }`}
                             >
                               {WEEKDAY_LETTERS[index]}
@@ -410,11 +410,7 @@ export function TrackerPage() {
                 </div>
               );
 
-            const lessonsCount =
-              course.lessonsCompleted ?? (idx === 0 ? 12 : idx === 1 ? 9 : idx === 2 ? 14 : 5);
-            const totalLessons =
-              course.totalLessons ?? (idx === 0 ? 15 : idx === 1 ? 20 : idx === 2 ? 22 : 18);
-const timeSpent = course.timeSpent ?? 'N/A';
+            const timeSpent = course.timeSpent ?? 'N/A';
             return (
               <div
                 key={course.id}
@@ -431,15 +427,15 @@ const timeSpent = course.timeSpent ?? 'N/A';
                 </div>
 
                 {/* Progress Bar & Percentage */}
- <CourseProgressBar courseId={course.id} />
+                <CourseProgressBar courseId={course.id} />
                 {/* Lessons & Learning Time Metadata */}
                 <div className="flex items-center justify-between md:justify-end gap-5 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
                     <FileText size={13} className="text-slate-400" />
                     <span>
-                  <CourseLessonStat courseId={course.id} />Lessons
-                  <CourseVideoStat
-                  courseId={course.id} />
+                      <CourseLessonStat courseId={course.id} />Lessons
+                      <CourseVideoStat
+                        courseId={course.id} />
                     </span>
                   </span>
 
@@ -599,5 +595,5 @@ function CourseLessonStat({ courseId }: { courseId: string }) {
   const { data } = useCourseProgress(courseId);
   const progress = data?.progress;
   if (!progress) return <span>…</span>;
-return <span>{`${progress.modulesCompleted}/${progress.modulesTotal}`}</span>;
+  return <span>{`${progress.modulesCompleted}/${progress.modulesTotal}`}</span>;
 }
