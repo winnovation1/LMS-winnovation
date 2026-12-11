@@ -154,6 +154,21 @@ const AdminCollegesPage = lazy(() =>
 const AdminUsersPage = lazy(() =>
   import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage }))
 );
+const CourseAdminDashboardPage = lazy(() =>
+  import('./pages/course-admin/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const CourseAdminBatchesPage = lazy(() =>
+  import('./pages/course-admin/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const CourseAdminContentPage = lazy(() =>
+  import('./pages/course-admin/ContentPage').then((m) => ({ default: m.ContentPage }))
+);
+const CourseAdminAssessmentsPage = lazy(() =>
+  import('./pages/course-admin/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage }))
+);
+const CourseAdminProgressPage = lazy(() =>
+  import('./pages/course-admin/ProgressPage').then((m) => ({ default: m.ProgressPage }))
+);
 const CourseListPage = lazy(() =>
   import('./pages/course-admin/CourseListPage').then((m) => ({ default: m.CourseListPage }))
 );
@@ -323,7 +338,12 @@ export function App() {
                 {roleSection(
                   Role.CourseAdmin,
                   <>
-                    <Route index element={<CourseListPage />} />
+                    <Route index element={<CourseAdminDashboardPage />} />
+                    <Route path="courses" element={<CourseListPage />} />
+                    <Route path="batches" element={<CourseAdminBatchesPage />} />
+                    <Route path="content" element={<CourseAdminContentPage />} />
+                    <Route path="assessments" element={<CourseAdminAssessmentsPage />} />
+                    <Route path="progress" element={<CourseAdminProgressPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
                     <Route path="courses/:id/students" element={<CourseStudentsPage />} />

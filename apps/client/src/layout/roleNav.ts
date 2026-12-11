@@ -26,6 +26,7 @@ import {
   PenTool,
   ClipboardCheck,
   CalendarCheck,
+  FolderOpen,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -95,7 +96,14 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Colleges', path: '/admin/colleges', icon: Landmark },
     { label: 'Access Control', path: '/admin/users', icon: ShieldCheck },
   ],
-  // Not `end`: the editor, roster and preview pages live under /course-admin
-  // and keep Dashboard highlighted.
-  [Role.CourseAdmin]: [{ label: 'Dashboard', path: '/course-admin', icon: LayoutDashboard }],
+  // Courses is not `end`: the editor, roster and preview pages live under
+  // /course-admin/courses and keep it highlighted.
+  [Role.CourseAdmin]: [
+    { label: 'Dashboard', path: '/course-admin', icon: LayoutDashboard, end: true },
+    { label: 'Courses', path: '/course-admin/courses', icon: BookOpen },
+    { label: 'Batches', path: '/course-admin/batches', icon: Layers },
+    { label: 'Course Content', path: '/course-admin/content', icon: FolderOpen },
+    { label: 'Assessments', path: '/course-admin/assessments', icon: ClipboardCheck },
+    { label: 'Progress & Certificates', path: '/course-admin/progress', icon: Award },
+  ],
 };

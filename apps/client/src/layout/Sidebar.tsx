@@ -28,6 +28,8 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
       navigate(isCitadel ? '/student/citadel' : '/student/courses');
     } else if (isCourseAdmin) {
       navigate('/course-admin/courses/new');
+    } else if (user?.role === Role.ForgeAdmin) {
+      navigate('/admin/batches');
     } else if (user?.role === Role.Mentor) {
       navigate('/mentor/teams');
     } else if (user) {
