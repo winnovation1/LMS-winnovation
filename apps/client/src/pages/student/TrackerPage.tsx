@@ -33,6 +33,9 @@ function CourseVideoStat({ courseId }: { courseId: string }) {
   const videos = data ?? [];
   const completed = videos.filter((v) => v.completed).length;
   const avg = videos.length > 0 ? Math.round(videos.reduce((sum, v) => sum + v.percentWatched, 0) / videos.length) : 0;
+  if (videos.length ===0) return
+  <span className="text-slate-500
+  text-xs">No videos yet</span>;
   return <span className="text-slate-500 text-xs">Videos: {completed} completed, avg {avg}%</span>;
 }
 function CourseProgressBar({ courseId }: { courseId: string }) {
