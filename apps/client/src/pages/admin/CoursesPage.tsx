@@ -5,8 +5,9 @@ import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { EmptyState, PageHeader, SELECT_CLASS } from '../../components/ui/PageHeader';
+import { EmptyState, PageHeader, SELECT_CLASS, LoadError } from '../../components/ui/PageHeader';
 import { useAdminCourses } from '../../features/batches/api';
+import { errorText } from '../../features/batches/errorText';
 import { useStudioPaths } from '../../features/course-admin/studioPaths';
 import { formatCoursePrice } from '../../lib/formatPrice';
 
@@ -14,7 +15,7 @@ const STATUS_TONE = { draft: 'amber', published: 'green', archived: 'slate' } as
 const PRIMARY = 'inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700';
 
 export function CoursesPage() {
-  const { data: courses = [], isLoading } = useAdminCourses();
+  const { data: courses = [], isLoading, error: coursesError, refetch: coursesRefetch } = useAdminCourses();
   const studio = useStudioPaths();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -35,6 +36,9 @@ export function CoursesPage() {
         subtitle="Every course on the platform. Create courses with the same editor Course Admins use."
         actions={<Link to={studio.create} className={PRIMARY}><Plus size={16} /> Create Course</Link>}
       />
+      {coursesError && (
+        <LoadError message={errorText(coursesError, "Couldn't load this page.")} onRetry={() => void coursesRefetch()} />
+      )}
       <Card>
         <div className="mb-4 flex flex-wrap gap-2">
           <div className="relative min-w-[220px] flex-1">

@@ -20,7 +20,8 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { LoadError, PageHeader } from '../../components/ui/PageHeader';
+import { errorText } from '../../features/batches/errorText';
 import { SimpleLineChart } from '../../components/charts/SimpleLineChart';
 
 const STAT_LINKS = 'block rounded-xl transition-transform hover:-translate-y-0.5';
@@ -30,7 +31,7 @@ export function DashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const { data: stats, isLoading: statsLoading } = useNationalStats();
-  const { data: batches = [], isLoading: batchesLoading } = useBatches();
+  const { data: batches = [], isLoading: batchesLoading, error: batchesError } = useBatches();
   const { data: analytics, isLoading: analyticsLoading } = useAnalytics(attendanceDays);
 
   if (statsLoading || batchesLoading || analyticsLoading) {
@@ -50,6 +51,8 @@ export function DashboardPage() {
           </Button>
         }
       />
+
+      {batchesError && <LoadError message={errorText(batchesError, "Couldn't load batches.")} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Link to="/admin/students" className={STAT_LINKS}>

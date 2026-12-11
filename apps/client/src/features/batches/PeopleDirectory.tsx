@@ -7,7 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { EmptyState, LABEL_CLASS, PageHeader, SELECT_CLASS } from '../../components/ui/PageHeader';
+import { EmptyState, LABEL_CLASS, LoadError, PageHeader, SELECT_CLASS } from '../../components/ui/PageHeader';
 import { exportRowsToExcel } from '../../lib/attendanceImport';
 import {
   useColleges,
@@ -58,7 +58,7 @@ const NEEDS_COLLEGE: PeopleRole[] = ['student', 'trainer', 'mentor', 'college_ad
 
 export function PeopleDirectory({ role }: { role: PeopleRole }) {
   const copy = COPY[role];
-  const { data: people = [], isLoading } = usePeople(role);
+  const { data: people = [], isLoading, error: loadError, refetch } = usePeople(role);
   const { data: colleges = [] } = useColleges();
   const setStatus = useSetUserStatus();
 
@@ -117,6 +117,7 @@ export function PeopleDirectory({ role }: { role: PeopleRole }) {
           <button type="button" className="ml-3 text-xs font-medium underline" onClick={() => setCreated(null)}>Dismiss</button>
         </div>
       )}
+      {loadError && <LoadError message={errorText(loadError, "Couldn't load this list.")} onRetry={() => void refetch()} />}
       {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <Card>

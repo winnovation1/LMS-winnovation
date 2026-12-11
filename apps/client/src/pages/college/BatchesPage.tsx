@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, TrendingUp, Users } from 'lucide-react';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { PageHeader, LoadError } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { StatCard } from '../../components/ui/StatCard';
 import { apiRequest } from '../../lib/apiClient';
+import { errorText } from '../../features/batches/errorText';
 import { useBatches } from '../../features/batches/api';
 import { BatchList } from '../../features/batches/BatchList';
 import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
@@ -16,7 +17,7 @@ interface PersonOption {
 }
 
 export function BatchesPage() {
-  const { data: batches = [], isLoading } = useBatches();
+  const { data: batches = [], isLoading, error: batchesError, refetch: batchesRefetch } = useBatches();
   const { data: options } = useQuery({
     queryKey: ['teams', 'options'],
     queryFn: () => apiRequest<{ students: PersonOption[] }>('/api/teams/options'),
@@ -42,6 +43,9 @@ export function BatchesPage() {
         emptyTitle="No batches yet"
         emptyDescription="The Super Admin creates batches for your college."
       />
+      {batchesError && (
+        <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />
+      )}
       <BatchDetailModal batchId={openId} onClose={() => setOpenId(null)} canManageMembers candidates={options?.students ?? []} />
     </div>
   );

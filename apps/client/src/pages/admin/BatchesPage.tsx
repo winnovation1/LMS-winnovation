@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { CohortDto } from '@forge-loom/shared-types';
 import { Button } from '../../components/ui/Button';
-import { PageHeader, SELECT_CLASS } from '../../components/ui/PageHeader';
+import { PageHeader, SELECT_CLASS, LoadError } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import {
   useAdvanceBatchPhase,
@@ -20,7 +20,7 @@ import { errorText } from '../../features/batches/errorText';
 
 export function BatchesPage() {
   const [collegeId, setCollegeId] = useState('');
-  const { data: batches = [], isLoading } = useBatches({ collegeId: collegeId || undefined });
+  const { data: batches = [], isLoading, error: batchesError, refetch: batchesRefetch } = useBatches({ collegeId: collegeId || undefined });
   const { data: colleges = [] } = useColleges();
   const { data: students = [] } = usePeople('student');
   const deleteBatch = useDeleteBatch();
@@ -77,6 +77,9 @@ export function BatchesPage() {
           </>
         }
       />
+      {batchesError && (
+        <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />
+      )}
 
       {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

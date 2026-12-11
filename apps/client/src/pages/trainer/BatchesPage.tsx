@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { PageHeader, LoadError } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { StatCard } from '../../components/ui/StatCard';
 import { Layers, TrendingUp, Users } from 'lucide-react';
+import { errorText } from '../../features/batches/errorText';
 import { useBatches } from '../../features/batches/api';
 import { BatchList } from '../../features/batches/BatchList';
 import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
@@ -19,7 +20,7 @@ function nameFromEmail(email: string) {
 
 export function BatchesPage() {
   const { user } = useAuth();
-  const { data: batches = [], isLoading } = useBatches();
+  const { data: batches = [], isLoading, error: batchesError, refetch: batchesRefetch } = useBatches();
   const { data: collegeStudents = [] } = useCollegeStudents();
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -51,6 +52,9 @@ export function BatchesPage() {
         emptyTitle="No batches assigned yet"
         emptyDescription="The Super Admin assigns trainers to batches. They will appear here."
       />
+      {batchesError && (
+        <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />
+      )}
       <BatchDetailModal
         batchId={openId}
         onClose={() => setOpenId(null)}

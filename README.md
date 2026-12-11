@@ -136,13 +136,17 @@ docker compose -f infra/docker-compose.yml up -d
 * Redis running on port `6379`
 
 ### 3. Run Database Migrations & Seed Accounts
+
+> Troubleshooting `npm run dev`:
+> * `Can't reach database server` (P1001) — no internet, Wi-Fi blocking port 5432 (try a hotspot), Neon project suspended, or an old `DATABASE_URL` in `apps/server/.env.local` (must end with `?sslmode=require`).
+> * `EADDRINUSE :::4000` — another server is still running; stop it (`npx kill-port 4000`).
+> * Pages show "The database is not up to date" (HTTP 503) — run `npm run db:migrate`, then restart.
 ```bash
 # Apply Prisma migrations (includes 20261211120000_batches_resources_submissions:
 # Cohort course/trainer/mentor, CohortMember, ClassResource, AssessmentSubmission).
 # Databases that were kept in sync with `prisma db push` can run it too — the
 # catch-up statements in it are idempotent. Or use `npx prisma db push`.
-npx prisma migrate deploy --schema=apps/server/prisma/schema.prisma
-npm run prisma:generate --workspace=apps/server
+npm run db:migrate
 
 # Dry run: shows the target database and its row counts, changes nothing
 npm run seed --workspace=@forge-loom/server
