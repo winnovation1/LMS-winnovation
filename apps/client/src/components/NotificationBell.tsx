@@ -6,6 +6,7 @@ import {
   useMarkNotificationRead,
   useMyNotifications,
 } from '../features/notifications/hooks';
+import { NotificationDetailModal } from './NotificationDetailModal';
 
 const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   booking_created: Calendar,
@@ -32,6 +33,7 @@ export function NotificationBell() {
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const [open, setOpen] = useState(false);
+  const [selectedNotification, setSelectedNotification] = useState<NotificationDto | null>(null);
 
   const unreadCount = notifications?.filter((n) => !n.read).length ?? 0;
 
@@ -39,6 +41,8 @@ export function NotificationBell() {
     if (!notification.read) {
       markRead.mutate(notification.id);
     }
+    setOpen(false);
+    setSelectedNotification(notification);
   }
 
   return (
@@ -112,6 +116,11 @@ export function NotificationBell() {
           </div>
         </>
       )}
+
+      <NotificationDetailModal
+        notification={selectedNotification}
+        onClose={() => setSelectedNotification(null)}
+      />
     </div>
   );
 }
