@@ -127,6 +127,15 @@ const TalentPoolPage = lazy(() =>
 const CollegeDashboardPage = lazy(() =>
   import('./pages/college/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const CollegeBatchesPage = lazy(() =>
+  import('./pages/college/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const CollegeTeamsPage = lazy(() =>
+  import('./pages/college/TeamsPage').then((m) => ({ default: m.TeamsPage }))
+);
+const CollegeEventsPage = lazy(() =>
+  import('./pages/college/EventsPage').then((m) => ({ default: m.EventsPage }))
+);
 const AdminDashboardPage = lazy(() =>
   import('./pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
@@ -310,7 +319,15 @@ export function App() {
               </Route>
 
               <Route element={<CollegeLayout />}>
-                {roleSection(Role.CollegeAdmin, <Route index element={<CollegeDashboardPage />} />)}
+                {roleSection(
+                  Role.CollegeAdmin,
+                  <>
+                    <Route index element={<CollegeDashboardPage />} />
+                    <Route path="batches" element={<CollegeBatchesPage />} />
+                    <Route path="teams" element={<CollegeTeamsPage />} />
+                    <Route path="events" element={<CollegeEventsPage />} />
+                  </>
+                )}
               </Route>
 
               <Route element={<AdminLayout />}>

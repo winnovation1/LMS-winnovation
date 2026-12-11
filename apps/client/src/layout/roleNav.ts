@@ -76,7 +76,10 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.Sponsor], icon: HeartHandshake },
   ],
   [Role.CollegeAdmin]: [
-    { label: 'Dashboard', path: ROLE_HOME_PATH[Role.CollegeAdmin], icon: Landmark },
+    { label: 'Dashboard', path: ROLE_HOME_PATH[Role.CollegeAdmin], icon: Landmark, end: true },
+    { label: 'Batches', path: '/college/batches', icon: Layers },
+    { label: 'Teams', path: '/college/teams', icon: UsersRound },
+    { label: 'Events', path: '/college/events', icon: PartyPopper },
   ],
   [Role.CommunityLeader]: [
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.CommunityLeader], icon: UsersRound },

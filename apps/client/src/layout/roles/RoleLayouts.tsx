@@ -50,6 +50,7 @@ export function CollegeLayout() {
       portalName="Campus Administration"
       badgeText="Institution Portal"
       accentClass="bg-teal-400/15"
+      quickAction={{ label: 'Manage Teams', to: '/college/teams' }}
     />
   );
 }

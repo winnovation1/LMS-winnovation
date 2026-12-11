@@ -1,4 +1,3 @@
-import { useState, type FormEvent } from 'react';
 import {
   CalendarPlus,
   GraduationCap,
@@ -25,11 +24,11 @@ import {
   useDecideCollegeEnrollmentRequest,
 } from '../../features/college/hooks';
 
+import { HostEventForm } from '../../features/batches/EventsManager';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
 import { PageLoading } from '../../components/ui/PageLoading';
 
 export function DashboardPage() {
@@ -58,9 +57,6 @@ export function DashboardPage() {
 
   const decideEnrollmentRequest = useDecideCollegeEnrollmentRequest();
 
-  const [eventTitle, setEventTitle] = useState('');
-  const [eventDate, setEventDate] = useState('');
-  const [hosted, setHosted] = useState(false);
 
   if (
     programsLoading ||
@@ -109,16 +105,6 @@ export function DashboardPage() {
     rejected: { tone: 'red' as const, label: 'Rejected' },
     paid: { tone: 'green' as const, label: 'Paid' },
   };
-
-  function handleHostEvent(event: FormEvent) {
-    event.preventDefault();
-
-    if (!eventTitle.trim() || !eventDate) return;
-
-    setHosted(true);
-    setEventTitle('');
-    setEventDate('');
-  }
 
   function handleDecision(requestId: string, decision: 'approved' | 'rejected') {
     decideEnrollmentRequest.mutate({
@@ -651,27 +637,7 @@ export function DashboardPage() {
             Host an Event
           </h2>
 
-          <form onSubmit={handleHostEvent} className="flex flex-col gap-3">
-            <Input
-              placeholder="Event title"
-              value={eventTitle}
-              onChange={(event) => setEventTitle(event.target.value)}
-            />
-
-            <Input
-              type="date"
-              value={eventDate}
-              onChange={(event) => setEventDate(event.target.value)}
-            />
-
-            <Button type="submit" disabled={!eventTitle.trim() || !eventDate}>
-              Host Event
-            </Button>
-
-            {hosted && (
-              <p className="text-xs text-green-600">Event added to the shared calendar.</p>
-            )}
-          </form>
+<HostEventForm compact />
         </Card>
       </div>
     </div>
