@@ -45,6 +45,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.Student]: [
     { label: 'Home', path: '/student', icon: Home, end: true },
     { label: 'Courses', path: '/student/courses', icon: BookOpen },
+    { label: 'My Batches', path: '/student/batches', icon: Layers, end: true },
     { label: 'Assignments', path: '/student/assignments', icon: ClipboardCheck, end: true },
     { label: 'Browse Catalog', path: '/student/catalog', icon: Search, end: true },
     { label: 'Calendar', path: '/student/calendar', icon: Calendar, end: true },

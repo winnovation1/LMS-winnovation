@@ -15,6 +15,7 @@ import {
   Quote,
 } from 'lucide-react';
 import { useStudentCourses } from '../../features/student/hooks';
+import { useBatches } from '../../features/batches/api';
 import type { CourseStatus } from '../../features/student/types';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { useUrlSearchQuery } from '../../lib/useUrlSearchQuery';
@@ -32,6 +33,14 @@ const TABS: { value: TabValue; label: string }[] = [
 
 export function CoursesPage() {
   const { data: courses, isLoading: coursesLoading } = useStudentCourses();
+  const { data: myBatches = [] } = useBatches();
+  const batchByCourse = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const b of myBatches) {
+      if (b.course) map.set(b.course.id, [...(map.get(b.course.id) ?? []), b.name]);
+    }
+    return map;
+  }, [myBatches]);
 
   const [tab, setTab] = useState<TabValue>('all');
   const [searchQuery, setSearchQuery] = useUrlSearchQuery();
@@ -249,6 +258,11 @@ const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title: c
                     <p className="text-[12px] text-slate-500 mt-1">
                       {course.level} · {course.updatedLabel}
                     </p>
+                    {batchByCourse.get(course.id) && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                        Batch: {batchByCourse.get(course.id)?.join(', ')}
+                      </p>
+                    )}
                   </div>
 
                   {course.status === 'pending_payment' ? (

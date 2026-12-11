@@ -193,7 +193,7 @@ async function notifyAdded(cohort: { name: string }, studentIds: string[]): Prom
         id,
         'batch_assigned',
         `You were added to ${cohort.name}`,
-        'Open Courses to see the batch course and shared class resources.'
+        'Open My Batches to see your course, trainer, mentor and class content.'
       ).catch(() => undefined)
     )
   );
