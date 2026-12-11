@@ -77,31 +77,45 @@ All test accounts across all 11 roles use the **universal development password**
 Password: test1234
 ```
 
+Seeded by `apps/server/src/scripts/resetAndSeed.ts` (data in `apps/server/src/scripts/demoSeed/data.ts`).
+
 ### Multi-Tenant College Clusters (Institution-Scoped Fixtures)
 
-| College Cluster | Role | Display Name | Login Email | Default Route |
+| College | Role | Name | Login Email | Demo state |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cluster 1**<br>*(Forge Institute of Technology)* | **CollegeAdmin** | Forge Institute of Technology | `college1@forgeloom.dev` | `/college` |
-| | **Student** | Student One | `student1@forgeloom.dev` | `/student` |
-| | **Mentor** | Mentor One | `mentor1@forgeloom.dev` | `/mentor` |
-| | **Trainer** | Trainer One | `trainer1@forgeloom.dev` | `/trainer` |
-| **Cluster 2**<br>*(Riverside College of Engineering)* | **CollegeAdmin** | Riverside College of Engineering | `college2@forgeloom.dev` | `/college` |
-| | **Student** | Student Two | `student2@forgeloom.dev` | `/student` |
-| | **Mentor** | Mentor Two | `mentor2@forgeloom.dev` | `/mentor` |
-| | **Trainer** | Trainer Two | `trainer2@forgeloom.dev` | `/trainer` |
+| **Forge Institute of Technology**<br>*(Greater Noida)* | **CollegeAdmin** | Sanjay Gupta | `sanjay.gupta@forgeloom.dev` | 2 pending trainer enrollment requests |
+| | **Mentor** | Meera Iyer | `meera.iyer@forgeloom.dev` | 9 mentees, Teams Alpha / Beta / Gamma |
+| | **Trainer** | Rahul Deshmukh | `rahul.deshmukh@forgeloom.dev` | Full Stack (offline), AWS, Data Analytics (draft) |
+| | **Trainer** | Kavya Reddy | `kavya.reddy@forgeloom.dev` | Machine Learning (offline, session today), Generative AI |
+| | **Student** | Arjun Malhotra | `arjun.malhotra@forgeloom.dev` | Main demo student: Team Alpha (Sprint 1 submitted), 3 certificates, Unity not started |
+| | **Student** | Ishita Sharma | `ishita.sharma@forgeloom.dev` | Team Beta (Sprint 3 submitted → investor unlock) |
+| | **Student** | Aarav Mehta | `aarav.mehta@forgeloom.dev` | Team Gamma, HR shortlisted |
+| | **Student** | Priya Nair | `priya.nair@forgeloom.dev` | Team Beta, HR shortlisted |
+| | **Student** | Rohan Verma | `rohan.verma@forgeloom.dev` | Team Gamma, below attendance threshold |
+| | **Student** | Ananya Kapoor | `ananya.kapoor@forgeloom.dev` | Team Alpha |
+| | **Student** | Kabir Singh | `kabir.singh@forgeloom.dev` | Team Alpha |
+| | **Student** | Sneha Patel | `sneha.patel@forgeloom.dev` | Team Beta, Generative AI finished (certificate not yet issued) |
+| | **Student** | Nikhil Yadav | `nikhil.yadav@forgeloom.dev` | New student, no team yet |
+| **Riverside College of Engineering**<br>*(Pune)* | **CollegeAdmin** | Lakshmi Pillai | `lakshmi.pillai@forgeloom.dev` | |
+| | **Mentor** | Vikram Rao | `vikram.rao@forgeloom.dev` | Team Delta (investor access granted) |
+| | **Trainer** | Pooja Bansal | `pooja.bansal@forgeloom.dev` | Python for Beginners |
+| | **Student** | Aditya Kulkarni | `aditya.kulkarni@forgeloom.dev` | Team Delta |
+| | **Student** | Riya Joshi | `riya.joshi@forgeloom.dev` | Team Delta |
+| | **Student** | Siddharth Jain | `siddharth.jain@forgeloom.dev` | Team Delta, Python finished (certificate not yet issued) |
 
 ### Cross-Ecosystem & Platform Governance Accounts
 
-| Role | Entity / Function | Login Email | Default Route |
+| Role | Name / Organization | Login Email | Default Route |
 | :--- | :--- | :--- | :--- |
-| **ForgeAdmin** | Forge Super Admin | `admin1@forgeloom.dev` | `/admin` |
-| **CourseAdmin** | Lead Curriculum Creator | `course_admin1@forgeloom.dev` | `/course-admin` |
-| **Hr** | Corporate Hiring Partner | `hr1@forgeloom.dev` | `/hr` |
-| **Speaker** | Guest Industry Speaker | `speaker1@forgeloom.dev` | `/speaker` |
-| **Sponsor** | Corporate Sponsor | `sponsor1@forgeloom.dev` | `/sponsor` |
-| **CommunityLeader** | Chapter Organizer | `community1@forgeloom.dev` | `/community` |
-| **MediaPartner** | Media Coverage Partner | `media1@forgeloom.dev` | `/media` |
-| **Member** | General Community Member | `member1@forgeloom.dev` | `/member` |
+| **ForgeAdmin** | Anil Saxena | `anil.saxena@forgeloom.dev` | `/admin` |
+| **CourseAdmin** | Neha Sharma (Academic Programs) | `neha.sharma@forgeloom.dev` | `/course-admin` |
+| **Hr** | Divya Bhatia (Winnovation) | `divya.bhatia@forgeloom.dev` | `/hr` |
+| **Speaker** | Karan Oberoi | `karan.oberoi@forgeloom.dev` | `/speaker` |
+| **Sponsor** | Rohit Agarwal (Aravali Capital Partners) | `rohit.agarwal@forgeloom.dev` | `/sponsor` |
+| **CommunityLeader** | Aman Chauhan (Greater Noida Developers Circle) | `aman.chauhan@forgeloom.dev` | `/community` |
+| **MediaPartner** | Shreya Menon (TechPulse India) | `shreya.menon@forgeloom.dev` | `/media` |
+| **Member** | Manish Tiwari | `manish.tiwari@forgeloom.dev` | `/member` |
+| **Member** | Tanvi Arora | `tanvi.arora@forgeloom.dev` | `/member` |
 
 ---
 
@@ -123,8 +137,13 @@ docker compose -f infra/docker-compose.yml up -d
 # Run Prisma migrations
 npx prisma migrate dev --schema=apps/server/src/prisma/schema.prisma
 
-# Seed all 11 user roles with password 'test1234'
+# Dry run: shows the target database and its row counts, changes nothing
 npm run seed --workspace=@forge-loom/server
+
+# DESTRUCTIVE: backs up every table to ../db-backups/, wipes all data and
+# reseeds the full demo dataset (all roles, password 'test1234').
+# Check DATABASE_URL first: it may point at the team's shared database.
+npm run seed --workspace=@forge-loom/server -- --confirm
 ```
 
 ### 4. Start the Application
