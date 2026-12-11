@@ -351,10 +351,28 @@ export function useStudentActivity() {
   });
 }
 
+const WEEK_DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Monday–Sunday of the week containing `now`, at local midnight. */
+function currentWeekDays(now = new Date()): Date[] {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return Array.from(
+    { length: 7 },
+    (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+  );
+}
+
+function localDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function useWeeklyProgress() {
   return useQuery({
     queryKey: ['student', 'weekly-progress'],
     queryFn: async (): Promise<WeeklyProgress> => {
+      const week = currentWeekDays();
+      const dates = week.map(localDateKey);
       try {
         const enrollRes = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
         const courseIds = Array.from(
@@ -370,7 +388,8 @@ export function useWeeklyProgress() {
             totalPercent: 0,
             changeLabel: 'No sessions yet',
             points: [0, 0, 0, 0, 0, 0, 0],
-            dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            dayLabels: WEEK_DAY_LABELS,
+            dates,
           };
         }
 
@@ -382,21 +401,38 @@ export function useWeeklyProgress() {
           )
         );
 
-        const records = results.flatMap((r) => r.attendance ?? []);
+        // Only sessions with attendance marked count (null = not held/marked yet).
+        const records = results
+          .flatMap((r) => r.attendance ?? [])
+          .filter((r) => r.status !== null);
+        const percentOf = (rows: typeof records) =>
+          rows.length > 0
+            ? Math.round((rows.filter((r) => r.status === 'present').length / rows.length) * 100)
+            : 0;
         const present = records.filter((r) => r.status === 'present').length;
-        const pct = records.length > 0 ? Math.round((present / records.length) * 100) : 0;
+
+        // Each day's point is the attendance rate over sessions held up to the end of that day.
+        const points = week.map((day) => {
+          const endOfDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+          return percentOf(
+            records.filter((r) => new Date(r.session.scheduledDate).getTime() < endOfDay)
+          );
+        });
+
         return {
-          totalPercent: pct,
+          totalPercent: percentOf(records),
           changeLabel: records.length > 0 ? `${present}/${records.length} sessions` : 'No sessions yet',
-          points: [0, 0, 0, 0, 0, 0, pct],
-          dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          points,
+          dayLabels: WEEK_DAY_LABELS,
+          dates,
         };
       } catch {
         return {
           totalPercent: 0,
           changeLabel: 'No data yet',
           points: [0, 0, 0, 0, 0, 0, 0],
-          dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          dayLabels: WEEK_DAY_LABELS,
+          dates,
         };
       }
     },

@@ -365,7 +365,7 @@ export function TrackerPage() {
                 <ProgressChart
                   points={weekly?.points ?? [38, 55, 65, 78, 66, 72, 85]}
                   labels={weekly?.dayLabels}
-                  initialActiveIndex={3}
+                  dates={weekly?.dates}
                 />
               </div>
             </div>
