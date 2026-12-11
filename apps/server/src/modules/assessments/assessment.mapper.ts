@@ -5,8 +5,13 @@ export function toAssessmentDto(assessment: Assessment): AssessmentDto {
   return {
     id: assessment.id,
     courseId: assessment.courseId,
+    cohortId: assessment.cohortId,
     title: assessment.title,
     type: assessment.type,
+    instructions: assessment.instructions,
+    maxScore: assessment.maxScore,
+    attachmentUrl: assessment.attachmentUrl,
     scheduledDate: assessment.scheduledDate.toISOString(),
+    dueDate: assessment.dueDate ? assessment.dueDate.toISOString() : null,
   };
 }

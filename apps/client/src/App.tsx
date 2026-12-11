@@ -74,6 +74,9 @@ const ProgressReportPage = lazy(() =>
 const FeedbackPage = lazy(() =>
   import('./pages/student/citadel/FeedbackPage').then((m) => ({ default: m.FeedbackPage }))
 );
+const StudentAssignmentsPage = lazy(() =>
+  import('./pages/student/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
+);
 const CertificationsPage = lazy(() =>
   import('./pages/student/CertificationsPage').then((m) => ({ default: m.CertificationsPage }))
 );
@@ -88,6 +91,9 @@ const MentorRankingsPage = lazy(() =>
 const MentorTeamsPage = lazy(() =>
   import('./pages/mentor/TeamsPage').then((m) => ({ default: m.TeamsPage }))
 );
+const MentorBatchesPage = lazy(() =>
+  import('./pages/mentor/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
 const MentorSessionsRolePage = lazy(() =>
   import('./pages/mentor/SessionsPage').then((m) => ({ default: m.SessionsPage }))
 );
@@ -98,6 +104,21 @@ const TrainerDashboardPage = lazy(() =>
 );
 const TrainerCourseSessionsPage = lazy(() =>
   import('./pages/trainer/CourseSessionsPage').then((m) => ({ default: m.CourseSessionsPage }))
+);
+const TrainerBatchesPage = lazy(() =>
+  import('./pages/trainer/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const TrainerCoursesPage = lazy(() =>
+  import('./pages/trainer/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const TrainerSessionsPage = lazy(() =>
+  import('./pages/trainer/SessionsPage').then((m) => ({ default: m.SessionsPage }))
+);
+const TrainerAssessmentsPage = lazy(() =>
+  import('./pages/trainer/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage }))
+);
+const TrainerTeamsPage = lazy(() =>
+  import('./pages/trainer/TeamsPage').then((m) => ({ default: m.TeamsPage }))
 );
 
 // HR Portal
@@ -112,8 +133,77 @@ const TalentPoolPage = lazy(() =>
 const CollegeDashboardPage = lazy(() =>
   import('./pages/college/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const CollegeStudentsPage = lazy(() =>
+  import('./pages/college/StudentsPage').then((m) => ({ default: m.StudentsPage }))
+);
+const CollegeCoursesPage = lazy(() =>
+  import('./pages/college/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const CollegeFacultyPage = lazy(() =>
+  import('./pages/college/FacultyPage').then((m) => ({ default: m.FacultyPage }))
+);
+const CollegeRequestsPage = lazy(() =>
+  import('./pages/college/RequestsPage').then((m) => ({ default: m.RequestsPage }))
+);
+const CollegeAttendancePage = lazy(() =>
+  import('./pages/college/AttendancePage').then((m) => ({ default: m.AttendancePage }))
+);
+const CollegeProgressPage = lazy(() =>
+  import('./pages/college/ProgressPage').then((m) => ({ default: m.ProgressPage }))
+);
+const CollegeCertificatesPage = lazy(() =>
+  import('./pages/college/CertificatesPage').then((m) => ({ default: m.CertificatesPage }))
+);
+const CollegeBatchesPage = lazy(() =>
+  import('./pages/college/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const CollegeTeamsPage = lazy(() =>
+  import('./pages/college/TeamsPage').then((m) => ({ default: m.TeamsPage }))
+);
+const CollegeEventsPage = lazy(() =>
+  import('./pages/college/EventsPage').then((m) => ({ default: m.EventsPage }))
+);
 const AdminDashboardPage = lazy(() =>
   import('./pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const AdminBatchesPage = lazy(() =>
+  import('./pages/admin/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const AdminCoursesPage = lazy(() =>
+  import('./pages/admin/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const AdminStudentsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.StudentsPage }))
+);
+const AdminTrainersPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.TrainersPage }))
+);
+const AdminMentorsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.MentorsPage }))
+);
+const AdminCourseAdminsPage = lazy(() =>
+  import('./pages/admin/PeoplePage').then((m) => ({ default: m.CourseAdminsPage }))
+);
+const AdminCollegesPage = lazy(() =>
+  import('./pages/admin/CollegesPage').then((m) => ({ default: m.CollegesPage }))
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage }))
+);
+const CourseAdminDashboardPage = lazy(() =>
+  import('./pages/course-admin/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const CourseAdminBatchesPage = lazy(() =>
+  import('./pages/course-admin/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const CourseAdminContentPage = lazy(() =>
+  import('./pages/course-admin/ContentPage').then((m) => ({ default: m.ContentPage }))
+);
+const CourseAdminAssessmentsPage = lazy(() =>
+  import('./pages/course-admin/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage }))
+);
+const CourseAdminProgressPage = lazy(() =>
+  import('./pages/course-admin/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
 const CourseListPage = lazy(() =>
   import('./pages/course-admin/CourseListPage').then((m) => ({ default: m.CourseListPage }))
@@ -190,6 +280,7 @@ export function App() {
                     <Route path="citadel/progress-report" element={<ProgressReportPage />} />
                     <Route path="citadel/feedback" element={<FeedbackPage />} />
                     <Route path="mentor" element={<MentorSessionsPage />} />
+                    <Route path="assignments" element={<StudentAssignmentsPage />} />
                     <Route path="certifications" element={<CertificationsPage />} />
                     <Route path="events" element={<EventsPage />} />
                   </>
@@ -202,6 +293,7 @@ export function App() {
                   <>
                     <Route index element={<MentorDashboardPage />} />
                     <Route path="students" element={<Navigate to="/mentor/rankings" replace />} />
+                    <Route path="batches" element={<MentorBatchesPage />} />
                     <Route
                       path="rankings"
                       element={
@@ -235,7 +327,12 @@ export function App() {
                   Role.Trainer,
                   <>
                     <Route index element={<TrainerDashboardPage />} />
+                    <Route path="batches" element={<TrainerBatchesPage />} />
+                    <Route path="courses" element={<TrainerCoursesPage />} />
                     <Route path="courses/:id" element={<TrainerCourseSessionsPage />} />
+                    <Route path="sessions" element={<TrainerSessionsPage />} />
+                    <Route path="assessments" element={<TrainerAssessmentsPage />} />
+                    <Route path="teams" element={<TrainerTeamsPage />} />
                   </>
                 )}
               </Route>
@@ -251,18 +348,55 @@ export function App() {
               </Route>
 
               <Route element={<CollegeLayout />}>
-                {roleSection(Role.CollegeAdmin, <Route index element={<CollegeDashboardPage />} />)}
+                {roleSection(
+                  Role.CollegeAdmin,
+                  <>
+                    <Route index element={<CollegeDashboardPage />} />
+                    <Route path="students" element={<CollegeStudentsPage />} />
+                    <Route path="batches" element={<CollegeBatchesPage />} />
+                    <Route path="courses" element={<CollegeCoursesPage />} />
+                    <Route path="faculty" element={<CollegeFacultyPage />} />
+                    <Route path="requests" element={<CollegeRequestsPage />} />
+                    <Route path="attendance" element={<CollegeAttendancePage />} />
+                    <Route path="progress" element={<CollegeProgressPage />} />
+                    <Route path="certificates" element={<CollegeCertificatesPage />} />
+                    <Route path="teams" element={<CollegeTeamsPage />} />
+                    <Route path="events" element={<CollegeEventsPage />} />
+                  </>
+                )}
               </Route>
 
               <Route element={<AdminLayout />}>
-                {roleSection(Role.ForgeAdmin, <Route index element={<AdminDashboardPage />} />)}
+                {roleSection(
+                  Role.ForgeAdmin,
+                  <>
+                    <Route index element={<AdminDashboardPage />} />
+                    <Route path="batches" element={<AdminBatchesPage />} />
+                    <Route path="courses" element={<AdminCoursesPage />} />
+                    <Route path="courses/new" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/edit" element={<CourseEditorPage />} />
+                    <Route path="courses/:id/students" element={<CourseStudentsPage />} />
+                    <Route path="courses/:id/preview" element={<CoursePreviewPage />} />
+                    <Route path="students" element={<AdminStudentsPage />} />
+                    <Route path="trainers" element={<AdminTrainersPage />} />
+                    <Route path="mentors" element={<AdminMentorsPage />} />
+                    <Route path="course-admins" element={<AdminCourseAdminsPage />} />
+                    <Route path="colleges" element={<AdminCollegesPage />} />
+                    <Route path="users" element={<AdminUsersPage />} />
+                  </>
+                )}
               </Route>
 
               <Route element={<CourseAdminLayout />}>
                 {roleSection(
                   Role.CourseAdmin,
                   <>
-                    <Route index element={<CourseListPage />} />
+                    <Route index element={<CourseAdminDashboardPage />} />
+                    <Route path="courses" element={<CourseListPage />} />
+                    <Route path="batches" element={<CourseAdminBatchesPage />} />
+                    <Route path="content" element={<CourseAdminContentPage />} />
+                    <Route path="assessments" element={<CourseAdminAssessmentsPage />} />
+                    <Route path="progress" element={<CourseAdminProgressPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
                     <Route path="courses/:id/students" element={<CourseStudentsPage />} />

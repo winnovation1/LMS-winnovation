@@ -12,7 +12,6 @@ import {
   Linkedin,
   Mail,
   Video,
-  Building2,
   Layers,
   Quote,
 } from 'lucide-react';
@@ -30,9 +29,9 @@ export function HomePage() {
   const { user } = useAuth();
   const { data: stats, isLoading: statsLoading } = useStudentStats();
   const { data: coursesData, isLoading: coursesLoading } = useStudentCourses();
-  const { data: eventsData, isLoading: eventsLoading } = useStudentUpcomingEvents();
+  const { isLoading: eventsLoading } = useStudentUpcomingEvents();
   const { data: mentorData, isLoading: mentorLoading } = useStudentMentor();
-  const { data: featuredData, isLoading: featuredLoading } = useFeaturedEvent();
+  const { isLoading: featuredLoading } = useFeaturedEvent();
   const { data: calendarData } = useCalendarEntries();
 
   const [registered, setRegistered] = useState(false);

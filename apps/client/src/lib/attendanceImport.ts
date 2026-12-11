@@ -165,3 +165,72 @@ export async function downloadAttendanceTemplate(
 
   await exportRowsToExcel(rows, 'Attendance', `attendance-${slug || 'session'}.xlsx`);
 }
+
+export type SheetAttendanceStatus = 'present' | 'absent' | 'excused';
+
+const EXCUSED_VALUES = new Set(['excused', 'e', 'leave', 'late', 'medical', 'ex']);
+
+export interface AttendanceStatusImport {
+  /** roster email (as stored) -> status */
+  statuses: Record<string, SheetAttendanceStatus>;
+  matchedCount: number;
+  unmatched: string[];
+  totalRows: number;
+}
+
+/**
+ * Like parseAttendanceSpreadsheet, but keeps the three attendance states the
+ * trainer session form uses (present / absent / excused). Rows match the
+ * roster by email first, then by name.
+ */
+export async function parseAttendanceStatusSheet(
+  buffer: ArrayBuffer,
+  roster: { email: string; name?: string }[]
+): Promise<AttendanceStatusImport> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheetName = workbook.SheetNames[0];
+  const sheet = sheetName ? workbook.Sheets[sheetName] : undefined;
+  if (!sheet) return { statuses: {}, matchedCount: 0, unmatched: [], totalRows: 0 };
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+  const byEmail = new Map(roster.map((r) => [r.email.trim().toLowerCase(), r.email]));
+  const byName = new Map(
+    roster.filter((r) => r.name).map((r) => [r.name!.trim().toLowerCase(), r.email])
+  );
+
+  const statuses: Record<string, SheetAttendanceStatus> = {};
+  const unmatched: string[] = [];
+  let matchedCount = 0;
+  let totalRows = 0;
+
+  for (const row of rows) {
+    const rawEmail = String(pickCell(row, EMAIL_KEYS) ?? '').trim();
+    const rawName = String(pickCell(row, NAME_KEYS) ?? '').trim();
+    const rawStatus = pickCell(row, STATUS_KEYS);
+    if (!rawEmail && !rawName && rawStatus === undefined) continue;
+    totalRows += 1;
+
+    const target =
+      (rawEmail ? byEmail.get(rawEmail.toLowerCase()) : undefined) ??
+      (rawName ? byName.get(rawName.toLowerCase()) : undefined);
+    if (!target) {
+      unmatched.push(rawEmail || rawName || `Row ${totalRows + 1}`);
+      continue;
+    }
+    const normalized = String(rawStatus ?? '').trim().toLowerCase();
+    const status: SheetAttendanceStatus | null = EXCUSED_VALUES.has(normalized)
+      ? 'excused'
+      : (() => {
+          const flag = parseAttendanceStatusValue(rawStatus);
+          return flag === null ? null : flag ? 'present' : 'absent';
+        })();
+    if (!status) {
+      unmatched.push(`${target} (unknown status "${String(rawStatus ?? '')}")`);
+      continue;
+    }
+    statuses[target] = status;
+    matchedCount += 1;
+  }
+  return { statuses, matchedCount, unmatched, totalRows };
+}

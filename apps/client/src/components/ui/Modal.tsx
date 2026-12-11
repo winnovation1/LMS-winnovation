@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 interface ModalProps {
   open: boolean;
   onClose: () => void;
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
   children: ReactNode;
 }
 
@@ -28,7 +28,7 @@ export function Modal({ open, onClose, size = 'md', children }: ModalProps) {
       onClick={onClose}
     >
       <div
-        className={`w-full ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200/70`}
+        className={`w-full ${size === 'xl' ? 'max-w-3xl' : size === 'lg' ? 'max-w-lg' : 'max-w-md'} max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200/70`}
         onClick={(event) => event.stopPropagation()}
       >
         {children}

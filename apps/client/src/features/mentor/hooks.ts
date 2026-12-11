@@ -15,10 +15,8 @@ import type {
   TodaySession,
   UpcomingSessionHighlight,
 } from './types';
-// Thin useQuery wrappers around static mock data — same pattern as the
-// Student feature. Swapping to the real API later means changing each
-// queryFn, not the pages that consume these hooks. `useMentorTeams` and
-// `useTeamDetails` below are the ones already swapped over, by Phase 7.
+// Thin useQuery wrappers around the real API (teams, sprints, bookings,
+// notifications, /api/teams/my-students). Pages consume these hooks only.
 
 const SPRINT_PHASE_LABELS = [
   'Ideation & Research',

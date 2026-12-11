@@ -33,8 +33,11 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-function buildHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+function buildHeaders(body?: unknown): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (!(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
   }
@@ -79,9 +82,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const doFetch = () =>
     fetch(`${API_BASE_URL}${path}`, {
       method: options.method ?? 'GET',
-      headers: buildHeaders(),
+      headers: buildHeaders(options.body),
       credentials: 'include',
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body instanceof FormData
+          ? options.body
+          : options.body !== undefined
+            ? JSON.stringify(options.body)
+            : undefined,
       signal: options.signal,
     });
 

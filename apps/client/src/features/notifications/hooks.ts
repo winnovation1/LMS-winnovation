@@ -37,3 +37,17 @@ export function useMarkAllNotificationsRead() {
     },
   });
 }
+
+export function useReplyToNotification() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ notificationId, message }: { notificationId: string; message: string }) =>
+      apiRequest<{ deliveredAt: string }>(`/api/notifications/${notificationId}/reply`, {
+        method: 'POST',
+        body: { message },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+    },
+  });
+}

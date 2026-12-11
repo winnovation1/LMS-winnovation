@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
 import { createCollegeSchema } from './college.validation.js';
 import * as collegeService from './college.service.js';
+import * as insights from './collegeInsights.service.js';
 import { toCollegeDto, toPartnerCollegeDto } from './college.mapper.js';
 
 function requireOwnCollegeId(req: Request): string {
@@ -78,4 +80,49 @@ export async function myPlacements(req: Request, res: Response): Promise<void> {
   const placements = await collegeService.getCollegePlacements(collegeId);
 
   res.json({ placements });
+}
+
+const studentQuerySchema = z.object({
+  q: z.string().max(120).optional(),
+  courseId: z.string().min(1).optional(),
+  batchId: z.string().min(1).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+const reportFilterSchema = z.object({
+  courseId: z.string().min(1).optional(),
+  batchId: z.string().min(1).optional(),
+});
+
+export async function mySummary(req: Request, res: Response): Promise<void> {
+  res.json({ summary: await insights.getDashboardSummary(requireOwnCollegeId(req)) });
+}
+
+export async function myStudents(req: Request, res: Response): Promise<void> {
+  const query = studentQuerySchema.parse(req.query);
+  res.json(await insights.listCollegeStudents(requireOwnCollegeId(req), query));
+}
+
+export async function myFacultyDetails(req: Request, res: Response): Promise<void> {
+  res.json({ faculty: await insights.listCollegeFacultyDetails(requireOwnCollegeId(req)) });
+}
+
+export async function myCourses(req: Request, res: Response): Promise<void> {
+  res.json({ courses: await insights.listCollegeCourses(requireOwnCollegeId(req)) });
+}
+
+export async function myStudentAttendance(req: Request, res: Response): Promise<void> {
+  const filter = reportFilterSchema.parse(req.query);
+  res.json({ rows: await insights.listStudentAttendance(requireOwnCollegeId(req), filter) });
+}
+
+export async function myProgress(req: Request, res: Response): Promise<void> {
+  const filter = reportFilterSchema.parse(req.query);
+  res.json({ rows: await insights.listProgress(requireOwnCollegeId(req), filter) });
+}
+
+export async function myCertificates(req: Request, res: Response): Promise<void> {
+  const filter = reportFilterSchema.parse(req.query);
+  res.json({ certificates: await insights.listCertificates(requireOwnCollegeId(req), filter) });
 }

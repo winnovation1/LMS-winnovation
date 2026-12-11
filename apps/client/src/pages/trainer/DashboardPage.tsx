@@ -21,10 +21,12 @@ import {
   useCreateTrainerEnrollmentRequest,
 } from '../../features/trainer/hooks';
 
+import { useManagedAssessments, useBatches } from '../../features/batches/api';
 import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { PageLoading } from '../../components/ui/PageLoading';
+import { BulkEnrollmentRequestPanel } from '../../features/trainer/BulkEnrollmentRequestPanel';
 
 export function DashboardPage() {
   const {
@@ -46,6 +48,10 @@ export function DashboardPage() {
   } = useCollegeStudents();
 
   const enrollmentRequest = useCreateTrainerEnrollmentRequest();
+  const { data: assessments = [] } = useManagedAssessments();
+  const { data: batches = [] } = useBatches();
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentCourse, setStudentCourse] = useState('');
 
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -54,6 +60,30 @@ export function DashboardPage() {
   if (dashboardLoading || teamsLoading) {
     return <PageLoading />;
   }
+
+  const pendingGrading = assessments.reduce((sum, a) => sum + a.pendingGradingCount, 0);
+  const toGrade = assessments.filter((a) => a.pendingGradingCount > 0);
+  const upcomingAssessments = assessments
+    .filter((a) => new Date(a.dueDate ?? a.scheduledDate) >= new Date())
+    .slice(0, 4);
+
+  // One row per student; students in several of your courses list them all.
+  const studentQ = studentQuery.trim().toLowerCase();
+  const groupedStudents = [
+    ...students
+      .reduce((map, row) => {
+        const entry = map.get(row.studentId) ?? { studentId: row.studentId, email: row.email, courses: [] as string[], statuses: [] as string[] };
+        entry.courses.push(row.course);
+        entry.statuses.push(row.enrollmentStatus);
+        map.set(row.studentId, entry);
+        return map;
+      }, new Map<string, { studentId: string; email: string; courses: string[]; statuses: string[] }>())
+      .values(),
+  ].filter(
+    (row) =>
+      (!studentQ || row.email.toLowerCase().includes(studentQ)) &&
+      (!studentCourse || row.courses.includes(studentCourse))
+  );
 
   const publishedCourses = courses.filter(
     (course) => course.status === 'published'
@@ -118,7 +148,7 @@ export function DashboardPage() {
         <StatCard
           image="/images/dashboard/tasks.svg"
           label="Pending Grading"
-          value="—"
+          value={String(pendingGrading)}
         />
       </div>
 
@@ -256,6 +286,8 @@ export function DashboardPage() {
         </form>
       </Card>
 
+      <BulkEnrollmentRequestPanel courses={publishedCourses} />
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 
         {/* Assigned Students */}
@@ -271,29 +303,51 @@ export function DashboardPage() {
             </Badge>
           </div>
 
-          <div className="flex flex-col divide-y divide-slate-100">
-            {!students.length ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            <input
+              className="min-w-[160px] flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm"
+              placeholder="Search students"
+              value={studentQuery}
+              onChange={(e) => setStudentQuery(e.target.value)}
+            />
+            <select
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
+              value={studentCourse}
+              onChange={(e) => setStudentCourse(e.target.value)}
+            >
+              <option value="">All courses</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.title}>{c.title}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex max-h-80 flex-col divide-y divide-slate-100 overflow-y-auto">
+            {!groupedStudents.length ? (
               <p className="py-4 text-sm text-slate-400">
-                No active or completed students enrolled in your courses yet.
+                {students.length
+                  ? 'No students match your search.'
+                  : 'No active or completed students enrolled in your courses yet.'}
               </p>
             ) : (
-              students.map((student) => (
+              groupedStudents.map((student) => (
                 <div
-                  key={student.id}
+                  key={student.studentId}
                   className="flex items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-800">
                       {student.email || student.studentId}
                     </p>
-
-                    <p className="text-xs text-slate-500">
-                      {student.course}
+                    <p className="truncate text-xs text-slate-500" title={student.courses.join(', ')}>
+                      {student.courses.join(' · ')}
                     </p>
                   </div>
 
-                  <Badge tone="green">
-                    {student.enrollmentStatus}
+                  <Badge tone={student.statuses.every((st) => st === 'completed') ? 'green' : 'blue'}>
+                    {student.courses.length > 1
+                      ? `${student.courses.length} courses`
+                      : student.statuses[0]}
                   </Badge>
                 </div>
               ))
@@ -375,6 +429,7 @@ export function DashboardPage() {
                       <ArrowRight size={14} />
                     </Link>
 
+{course.deliveryMode === 'offline' && (
                     <Link
                       to={`/trainer/courses/${course.id}?attendance=next`}
                       className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
@@ -382,6 +437,7 @@ export function DashboardPage() {
                       <ClipboardCheck size={15} />
                       Take Attendance
                     </Link>
+                    )}
                   </div>
                 </div>
               ))
@@ -391,16 +447,81 @@ export function DashboardPage() {
 
         {/* Assignment Submissions */}
         <Card>
-          <div className="mb-4">
-            <h2 className="font-semibold text-slate-900">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+              <ClipboardCheck size={17} />
               Assignment Submissions
             </h2>
+            <Link to="/trainer/assessments" className="text-xs font-medium text-blue-600 hover:underline">
+              Open assessments
+            </Link>
           </div>
 
-          <p className="py-4 text-sm text-slate-400">
-            Assignment submission and grading APIs are not connected yet.
-            Grading statistics will appear here when backend support is available.
-          </p>
+          {toGrade.length === 0 ? (
+            <p className="py-2 text-sm text-slate-500">
+              {assessments.length
+                ? 'All submissions are graded.'
+                : 'No assessments yet — create one from Assessments.'}
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-slate-100">
+              {toGrade.slice(0, 5).map((a) => (
+                <Link
+                  key={a.id}
+                  to={`/trainer/assessments?open=${a.id}`}
+                  className="flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-800">{a.title}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {a.courseTitle}{a.cohortName ? ` · ${a.cohortName}` : ''}
+                    </p>
+                  </div>
+                  <Badge tone="red">{a.pendingGradingCount} to grade</Badge>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {upcomingAssessments.length > 0 && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Open / upcoming</p>
+              {upcomingAssessments.map((a) => (
+                <p key={a.id} className="flex justify-between gap-2 py-1 text-xs text-slate-600">
+                  <span className="truncate">{a.title}</span>
+                  <span className="shrink-0">{a.submittedCount}/{a.eligibleCount} submitted</span>
+                </p>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Batches */}
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+              <Layers size={17} />
+              My Batches
+            </h2>
+            <Link to="/trainer/batches" className="text-xs font-medium text-blue-600 hover:underline">
+              View all
+            </Link>
+          </div>
+          {batches.length === 0 ? (
+            <p className="text-sm text-slate-500">No batches assigned to you yet.</p>
+          ) : (
+            <div className="flex flex-col divide-y divide-slate-100">
+              {batches.slice(0, 4).map((b) => (
+                <div key={b.id} className="py-2.5">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate font-medium text-slate-800">{b.name}</span>
+                    <span className="shrink-0 text-xs text-slate-500">{b.studentCount} students · {b.progressPercent}%</span>
+                  </div>
+                  <p className="truncate text-xs text-slate-500">{b.course?.title ?? 'No course'}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
 
         {/* Teams */}

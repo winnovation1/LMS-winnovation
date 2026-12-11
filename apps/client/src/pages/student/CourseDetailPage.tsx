@@ -15,6 +15,7 @@ import {
   useEnroll,
 } from '../../features/student/hooks';
 import { CoursePlayer } from '../../features/course-player/CoursePlayer';
+import { CourseClassroomPanel } from '../../features/batches/StudentClassroom';
 import { Button } from '../../components/ui/Button';
 import { ApiClientError } from '../../lib/apiClient';
 import { apiErrorMessage } from '../../lib/apiErrorMessage';
@@ -81,10 +82,17 @@ export function CourseDetailPage() {
     return <CoursePreview course={course} />;
   }
 
-  return course.deliveryMode === 'online' ? (
-    <CoursePlayer course={course} />
-  ) : (
-    <OfflineCourseView course={course} />
+  return (
+    <>
+      {course.deliveryMode === 'online' ? (
+        <CoursePlayer course={course} />
+      ) : (
+        <OfflineCourseView course={course} />
+      )}
+      <div className={course.deliveryMode === 'online' ? 'mt-6' : 'mx-auto mt-6 max-w-3xl'}>
+        <CourseClassroomPanel courseId={course.id} />
+      </div>
+    </>
   );
 }
 

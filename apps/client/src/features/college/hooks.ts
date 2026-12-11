@@ -11,6 +11,10 @@ import type {
 } from '@forge-loom/shared-types';
 
 import { apiRequest } from '../../lib/apiClient';
+import type {
+  BulkEnrollmentApprovalDto,
+  CollegeEnrollmentRequestDto,
+} from '@forge-loom/shared-types';
 
 // College Statistics Type
 export interface CollegeStatisticsDto {
@@ -64,7 +68,9 @@ export interface CollegeCourseAttendanceDto {
   absent: number;
   excused: number;
   totalRecords: number;
-  attendancePercentage: number;
+  deliveryMode: 'online' | 'offline';
+  /** null = online course or nothing recorded yet. */
+  attendancePercentage: number | null;
 }
 
 export function useCollegeAttendanceReport() {
@@ -78,27 +84,7 @@ export function useCollegeAttendanceReport() {
 }
 
 // Trainer Enrollment Request Types
-export interface CollegeEnrollmentRequest {
-  id: string;
-  trainerId: string;
-  studentId: string;
-  courseId: string;
-  collegeId: string;
-  status: 'pending' | 'approved' | 'rejected' | 'paid';
-  requestedAt: string;
-  student: {
-    id: string;
-    email: string;
-  };
-  trainer: {
-    id: string;
-    email: string;
-  };
-  course: {
-    id: string;
-    title: string;
-  };
-}
+export type CollegeEnrollmentRequest = CollegeEnrollmentRequestDto;
 
 // Get Enrollment Requests
 export function useCollegeEnrollmentRequests() {
@@ -131,6 +117,25 @@ export function useDecideCollegeEnrollmentRequest() {
         }
       ),
 
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['college', 'enrollment-requests'],
+      });
+    },
+  });
+}
+
+export function useBulkApproveCollegeEnrollmentRequests() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestIds: string[]) =>
+      apiRequest<BulkEnrollmentApprovalDto>(
+        '/api/colleges/mine/enrollment-requests/bulk-approve',
+        {
+          method: 'POST',
+          body: { requestIds },
+        }
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ['college', 'enrollment-requests'],

@@ -3,7 +3,16 @@ import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
-import { getAnalytics, listUsers, nationalStats, updateUserStatus } from './admin.controller.js';
+import {
+  createPerson,
+  getAnalytics,
+  listCourses,
+  listPeople,
+  listUsers,
+  nationalStats,
+  updatePerson,
+  updateUserStatus,
+} from './admin.controller.js';
 
 export const adminRouter = Router();
 
@@ -21,3 +30,15 @@ adminRouter.patch(
   authorize(Role.ForgeAdmin),
   asyncHandler(updateUserStatus)
 );
+
+// Super Admin people directories (students / trainers / mentors / ...)
+adminRouter.get('/people', authenticate, authorize(Role.ForgeAdmin), asyncHandler(listPeople));
+adminRouter.post('/people', authenticate, authorize(Role.ForgeAdmin), asyncHandler(createPerson));
+adminRouter.patch(
+  '/people/:id',
+  authenticate,
+  authorize(Role.ForgeAdmin),
+  asyncHandler(updatePerson)
+);
+// Every course on the platform, any owner.
+adminRouter.get('/courses', authenticate, authorize(Role.ForgeAdmin), asyncHandler(listCourses));

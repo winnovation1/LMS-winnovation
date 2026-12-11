@@ -135,7 +135,9 @@ export async function getStudentAttendance(
   res: Response
 ): Promise<void> {
   const user = requireUser(req);
-  const studentId = requireParam(req, 'id');
+  // `me` is the student's own history (the Tracker page asks for it that way).
+  const rawId = requireParam(req, 'id');
+  const studentId = rawId === 'me' ? user.userId : rawId;
   const courseId = req.query.courseId;
 
   if (typeof courseId !== 'string' || !courseId.trim()) {
