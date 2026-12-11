@@ -29,7 +29,7 @@ export function Sidebar({ items, open, onNavigate }: SidebarProps) {
     } else if (isCourseAdmin) {
       navigate('/course-admin/courses/new');
     } else if (user?.role === Role.ForgeAdmin) {
-      navigate('/admin/batches');
+      navigate('/admin/batches?new=1');
     } else if (user?.role === Role.Mentor) {
       navigate('/mentor/teams');
     } else if (user) {

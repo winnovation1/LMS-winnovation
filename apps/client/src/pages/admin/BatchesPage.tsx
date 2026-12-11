@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { CohortDto } from '@forge-loom/shared-types';
 import { Button } from '../../components/ui/Button';
@@ -29,6 +30,16 @@ export function BatchesPage() {
   const [editing, setEditing] = useState<CohortDto | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // /admin/batches?new=1 (header shortcut) opens the create form.
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditing(null);
+      setFormOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const openBatch = batches.find((b) => b.id === openId);
   const candidates = useMemo(
