@@ -125,7 +125,7 @@ export async function listMine(req: Request, res: Response): Promise<void> {
     .enum(['pending', 'approved', 'rejected', 'paid'])
     .optional()
     .parse(typeof req.query.status === 'string' && req.query.status !== 'all' ? req.query.status : undefined);
-  const requests = await service.listCollegeRequests(user.collegeId, status);
+  const requests = await service.listCollegeRequests(user.collegeId);
   res.json({ requests });
 }
 
