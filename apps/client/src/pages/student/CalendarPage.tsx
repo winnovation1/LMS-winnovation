@@ -417,8 +417,16 @@ export function CalendarPage() {
                 <Sparkles size={14} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[11.5px] font-semibold text-slate-800">Sprint On Schedule</p>
-                <p className="text-[10.5px] text-slate-500 truncate">3 events happening on May 28</p>
+                <p className="text-[11.5px] font-semibold text-slate-800">
+                  {selectedDate === todayKey
+                    ? 'Today'
+                    : selectedDateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+                </p>
+                <p className="text-[10.5px] text-slate-500 truncate">
+                  {selectedEntries.length === 0
+                    ? 'Nothing scheduled'
+                    : `${selectedEntries.length} ${selectedEntries.length === 1 ? 'item' : 'items'} scheduled`}
+                </p>
               </div>
             </div>
           </div>
