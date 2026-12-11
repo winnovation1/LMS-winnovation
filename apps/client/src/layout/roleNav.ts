@@ -24,6 +24,8 @@ import {
   GraduationCap,
   UserRoundCheck,
   PenTool,
+  ClipboardCheck,
+  CalendarCheck,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -56,7 +58,14 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Teams', path: '/mentor/teams', icon: Layers, end: true },
     { label: 'Sessions', path: '/mentor/sessions', icon: CalendarClock, end: true },
   ],
-  [Role.Trainer]: [{ label: 'Dashboard', path: ROLE_HOME_PATH[Role.Trainer], icon: Presentation }],
+  [Role.Trainer]: [
+    { label: 'Dashboard', path: ROLE_HOME_PATH[Role.Trainer], icon: LayoutDashboard, end: true },
+    { label: 'Batches', path: '/trainer/batches', icon: Layers },
+    { label: 'Courses & Content', path: '/trainer/courses', icon: BookOpen },
+    { label: 'Sessions & Attendance', path: '/trainer/sessions', icon: CalendarCheck },
+    { label: 'Assessments', path: '/trainer/assessments', icon: ClipboardCheck },
+    { label: 'Teams', path: '/trainer/teams', icon: UsersRound },
+  ],
   [Role.Speaker]: [{ label: 'Sessions', path: ROLE_HOME_PATH[Role.Speaker], icon: Mic }],
   [Role.Hr]: [
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.Hr], icon: Briefcase },

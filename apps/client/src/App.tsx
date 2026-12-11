@@ -99,6 +99,21 @@ const TrainerDashboardPage = lazy(() =>
 const TrainerCourseSessionsPage = lazy(() =>
   import('./pages/trainer/CourseSessionsPage').then((m) => ({ default: m.CourseSessionsPage }))
 );
+const TrainerBatchesPage = lazy(() =>
+  import('./pages/trainer/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
+const TrainerCoursesPage = lazy(() =>
+  import('./pages/trainer/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const TrainerSessionsPage = lazy(() =>
+  import('./pages/trainer/SessionsPage').then((m) => ({ default: m.SessionsPage }))
+);
+const TrainerAssessmentsPage = lazy(() =>
+  import('./pages/trainer/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage }))
+);
+const TrainerTeamsPage = lazy(() =>
+  import('./pages/trainer/TeamsPage').then((m) => ({ default: m.TeamsPage }))
+);
 
 // HR Portal
 const HrDashboardPage = lazy(() =>
@@ -259,7 +274,12 @@ export function App() {
                   Role.Trainer,
                   <>
                     <Route index element={<TrainerDashboardPage />} />
+                    <Route path="batches" element={<TrainerBatchesPage />} />
+                    <Route path="courses" element={<TrainerCoursesPage />} />
                     <Route path="courses/:id" element={<TrainerCourseSessionsPage />} />
+                    <Route path="sessions" element={<TrainerSessionsPage />} />
+                    <Route path="assessments" element={<TrainerAssessmentsPage />} />
+                    <Route path="teams" element={<TrainerTeamsPage />} />
                   </>
                 )}
               </Route>

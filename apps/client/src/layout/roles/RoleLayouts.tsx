@@ -28,6 +28,7 @@ export function TrainerLayout() {
       portalName="Trainer Classroom"
       badgeText="Sessions & Attendance"
       accentClass="bg-amber-400/15"
+      quickAction={{ label: 'Take Attendance', to: '/trainer/sessions' }}
     />
   );
 }
@@ -70,6 +71,7 @@ export function AdminLayout() {
       portalName="Forge Operations"
       badgeText="Super Admin Governance"
       accentClass="bg-indigo-500/15"
+      quickAction={{ label: '+ Create Batch', to: '/admin/batches' }}
       headerBgClass="bg-slate-900/5 border-slate-300/70"
     />
   );
