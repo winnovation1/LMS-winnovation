@@ -1,4 +1,3 @@
-
 import { useState, type FormEvent } from 'react';
 import {
   CalendarPlus,
@@ -36,10 +35,12 @@ import { PageLoading } from '../../components/ui/PageLoading';
 export function DashboardPage() {
   const { data: programs, isLoading: programsLoading } = useCollegePrograms();
   const { data: faculty, isLoading: facultyLoading } = useCollegeFaculty();
-  const { data: statistics, isLoading: statisticsLoading } =
-    useCollegeStatistics();
-  const { data: placements, isLoading: placementsLoading } =
-    useCollegePlacements();
+  const { data: statistics, isLoading: statisticsLoading } = useCollegeStatistics();
+  const {
+    data: placements,
+    isLoading: placementsLoading,
+    isError: placementsError,
+  } = useCollegePlacements();
 
   const {
     data: attendanceReport,
@@ -72,13 +73,9 @@ export function DashboardPage() {
     return <PageLoading />;
   }
 
-  const totalPlacements =
-    placements?.reduce((sum, item) => sum + item.placements, 0) ?? 0;
+  const totalPlacements = placements?.reduce((sum, item) => sum + item.placements, 0) ?? 0;
 
-  const maxPlacements = Math.max(
-    ...(placements?.map((item) => item.placements) ?? [1]),
-    1
-  );
+  const maxPlacements = Math.max(...(placements?.map((item) => item.placements) ?? [1]), 1);
 
   const totalStudents = statistics?.totalStudents ?? 0;
   const activeStudents = statistics?.activeStudents ?? 0;
@@ -90,12 +87,9 @@ export function DashboardPage() {
   const pendingRequests =
     enrollmentRequests?.filter((request) => request.status === 'pending') ?? [];
 
-  const totalPresent =
-    attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
-  const totalAbsent =
-    attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
-  const totalExcused =
-    attendanceReport?.reduce((sum, item) => sum + item.excused, 0) ?? 0;
+  const totalPresent = attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
+  const totalAbsent = attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
+  const totalExcused = attendanceReport?.reduce((sum, item) => sum + item.excused, 0) ?? 0;
   const totalMarked = totalPresent + totalAbsent + totalExcused;
 
   const overallAttendance =
@@ -126,10 +120,7 @@ export function DashboardPage() {
     setEventDate('');
   }
 
-  function handleDecision(
-    requestId: string,
-    decision: 'approved' | 'rejected'
-  ) {
+  function handleDecision(requestId: string, decision: 'approved' | 'rejected') {
     decideEnrollmentRequest.mutate({
       requestId,
       decision,
@@ -139,12 +130,9 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="mb-1 text-xl font-semibold text-slate-900">
-          College Dashboard
-        </h1>
+        <h1 className="mb-1 text-xl font-semibold text-slate-900">College Dashboard</h1>
         <p className="text-sm text-slate-500">
-          Overview of students, faculty, programs, attendance, and placement
-          performance.
+          Overview of students, faculty, programs, attendance, and placement performance.
         </p>
       </div>
 
@@ -153,10 +141,7 @@ export function DashboardPage() {
         <StatCard
           image="/images/dashboard/courses.svg"
           label="Active Programs"
-          value={String(
-            programs?.filter((program) => program.status === 'published')
-              .length ?? 0
-          )}
+          value={String(programs?.filter((program) => program.status === 'published').length ?? 0)}
         />
 
         <StatCard
@@ -174,7 +159,7 @@ export function DashboardPage() {
         <StatCard
           image="/images/dashboard/placements.svg"
           label="Placements"
-          value={String(totalPlacements)}
+          value={placementsError ? 'Unavailable' : String(totalPlacements)}
         />
 
         <StatCard
@@ -189,9 +174,7 @@ export function DashboardPage() {
         <Card>
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold text-slate-900">
-                Student Statistics
-              </h2>
+              <h2 className="font-semibold text-slate-900">Student Statistics</h2>
               <p className="mt-1 text-xs text-slate-500">
                 College-wide student enrollment overview
               </p>
@@ -203,25 +186,19 @@ export function DashboardPage() {
             <div className="rounded-xl bg-blue-50 p-3">
               <Users size={18} className="text-blue-600" />
               <p className="mt-2 text-xs text-slate-500">Total</p>
-              <p className="text-2xl font-bold text-blue-700">
-                {totalStudents}
-              </p>
+              <p className="text-2xl font-bold text-blue-700">{totalStudents}</p>
             </div>
 
             <div className="rounded-xl bg-green-50 p-3">
               <UserCheck size={18} className="text-green-600" />
               <p className="mt-2 text-xs text-slate-500">Active</p>
-              <p className="text-2xl font-bold text-green-700">
-                {activeStudents}
-              </p>
+              <p className="text-2xl font-bold text-green-700">{activeStudents}</p>
             </div>
 
             <div className="rounded-xl bg-amber-50 p-3">
               <UserX size={18} className="text-amber-600" />
               <p className="mt-2 text-xs text-slate-500">Inactive</p>
-              <p className="text-2xl font-bold text-amber-700">
-                {inactiveStudents}
-              </p>
+              <p className="text-2xl font-bold text-amber-700">{inactiveStudents}</p>
             </div>
           </div>
 
@@ -229,9 +206,7 @@ export function DashboardPage() {
             <div className="mb-2 flex justify-between text-xs text-slate-500">
               <span>Active enrollment ratio</span>
               <span>
-                {totalStudents
-                  ? `${Math.round((activeStudents / totalStudents) * 100)}%`
-                  : '0%'}
+                {totalStudents ? `${Math.round((activeStudents / totalStudents) * 100)}%` : '0%'}
               </span>
             </div>
 
@@ -239,11 +214,7 @@ export function DashboardPage() {
               <div
                 className="h-full rounded-full bg-green-500 transition-all"
                 style={{
-                  width: `${
-                    totalStudents
-                      ? (activeStudents / totalStudents) * 100
-                      : 0
-                  }%`,
+                  width: `${totalStudents ? (activeStudents / totalStudents) * 100 : 0}%`,
                 }}
               />
             </div>
@@ -257,12 +228,8 @@ export function DashboardPage() {
         <Card>
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold text-slate-900">
-                Faculty Statistics
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Trainers and mentors overview
-              </p>
+              <h2 className="font-semibold text-slate-900">Faculty Statistics</h2>
+              <p className="mt-1 text-xs text-slate-500">Trainers and mentors overview</p>
             </div>
             <Users className="text-purple-600" size={24} />
           </div>
@@ -271,25 +238,19 @@ export function DashboardPage() {
             <div className="rounded-xl bg-blue-50 p-3">
               <Users size={18} className="text-blue-600" />
               <p className="mt-2 text-xs text-slate-500">Total Faculty</p>
-              <p className="text-2xl font-bold text-blue-700">
-                {totalFaculty}
-              </p>
+              <p className="text-2xl font-bold text-blue-700">{totalFaculty}</p>
             </div>
 
             <div className="rounded-xl bg-purple-50 p-3">
               <BookOpen size={18} className="text-purple-600" />
               <p className="mt-2 text-xs text-slate-500">Trainers</p>
-              <p className="text-2xl font-bold text-purple-700">
-                {totalTrainers}
-              </p>
+              <p className="text-2xl font-bold text-purple-700">{totalTrainers}</p>
             </div>
 
             <div className="rounded-xl bg-orange-50 p-3">
               <GraduationCap size={18} className="text-orange-600" />
               <p className="mt-2 text-xs text-slate-500">Mentors</p>
-              <p className="text-2xl font-bold text-orange-700">
-                {totalMentors}
-              </p>
+              <p className="text-2xl font-bold text-orange-700">{totalMentors}</p>
             </div>
           </div>
 
@@ -297,17 +258,13 @@ export function DashboardPage() {
             <div
               className="bg-purple-500 transition-all"
               style={{
-                width: `${
-                  totalFaculty ? (totalTrainers / totalFaculty) * 100 : 0
-                }%`,
+                width: `${totalFaculty ? (totalTrainers / totalFaculty) * 100 : 0}%`,
               }}
             />
             <div
               className="bg-orange-400 transition-all"
               style={{
-                width: `${
-                  totalFaculty ? (totalMentors / totalFaculty) * 100 : 0
-                }%`,
+                width: `${totalFaculty ? (totalMentors / totalFaculty) * 100 : 0}%`,
               }}
             />
           </div>
@@ -325,13 +282,10 @@ export function DashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <GraduationCap className="text-blue-600" size={22} />
-              <h2 className="font-semibold text-slate-900">
-                Trainer Enrollment Requests
-              </h2>
+              <h2 className="font-semibold text-slate-900">Trainer Enrollment Requests</h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Review requests from trainers to enroll existing college students
-              into their courses.
+              Review requests from trainers to enroll existing college students into their courses.
             </p>
           </div>
 
@@ -344,9 +298,7 @@ export function DashboardPage() {
           <div className="rounded-xl border border-red-200 bg-red-50 p-4">
             <div className="flex items-center gap-2 text-red-700">
               <AlertCircle size={18} />
-              <p className="text-sm font-medium">
-                Unable to load enrollment requests.
-              </p>
+              <p className="text-sm font-medium">Unable to load enrollment requests.</p>
             </div>
             <p className="mt-1 text-xs text-red-600">
               Please check your connection and refresh the page.
@@ -354,13 +306,8 @@ export function DashboardPage() {
           </div>
         ) : !enrollmentRequests?.length ? (
           <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
-            <ClipboardCheck
-              size={34}
-              className="mx-auto text-slate-300"
-            />
-            <p className="mt-3 text-sm font-medium text-slate-600">
-              No enrollment requests found.
-            </p>
+            <ClipboardCheck size={34} className="mx-auto text-slate-300" />
+            <p className="mt-3 text-sm font-medium text-slate-600">No enrollment requests found.</p>
             <p className="mt-1 text-xs text-slate-400">
               Requests submitted by trainers will appear here.
             </p>
@@ -371,23 +318,14 @@ export function DashboardPage() {
               const statusBadge = REQUEST_BADGE[request.status];
 
               return (
-                <div
-                  key={request.id}
-                  className="rounded-xl border border-slate-200 p-4"
-                >
+                <div key={request.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-semibold text-slate-900">
-                        {request.course.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Course enrollment request
-                      </p>
+                      <h3 className="font-semibold text-slate-900">{request.course.title}</h3>
+                      <p className="mt-1 text-xs text-slate-500">Course enrollment request</p>
                     </div>
 
-                    <Badge tone={statusBadge.tone}>
-                      {statusBadge.label}
-                    </Badge>
+                    <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
                   </div>
 
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -408,8 +346,7 @@ export function DashboardPage() {
 
                   <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
                     <Clock size={14} />
-                    Requested on:{' '}
-                    {new Date(request.requestedAt).toLocaleDateString()}
+                    Requested on: {new Date(request.requestedAt).toLocaleDateString()}
                   </div>
 
                   {request.status === 'pending' && (
@@ -417,9 +354,7 @@ export function DashboardPage() {
                       <button
                         type="button"
                         disabled={decideEnrollmentRequest.isPending}
-                        onClick={() =>
-                          handleDecision(request.id, 'approved')
-                        }
+                        onClick={() => handleDecision(request.id, 'approved')}
                         className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <CheckCircle size={16} />
@@ -429,9 +364,7 @@ export function DashboardPage() {
                       <button
                         type="button"
                         disabled={decideEnrollmentRequest.isPending}
-                        onClick={() =>
-                          handleDecision(request.id, 'rejected')
-                        }
+                        onClick={() => handleDecision(request.id, 'rejected')}
                         className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <XCircle size={16} />
@@ -460,9 +393,7 @@ export function DashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <ClipboardCheck className="text-blue-600" size={21} />
-              <h2 className="font-semibold text-slate-900">
-                Course-wise Attendance Report
-              </h2>
+              <h2 className="font-semibold text-slate-900">Course-wise Attendance Report</h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
               Attendance recorded by trainers for your college students
@@ -478,13 +409,9 @@ export function DashboardPage() {
           <div className="rounded-xl border border-red-200 bg-red-50 p-4">
             <div className="flex items-center gap-2 text-red-700">
               <AlertCircle size={18} />
-              <p className="text-sm font-medium">
-                Unable to load attendance report.
-              </p>
+              <p className="text-sm font-medium">Unable to load attendance report.</p>
             </div>
-            <p className="mt-1 text-xs text-red-600">
-              Please check your connection and try again.
-            </p>
+            <p className="mt-1 text-xs text-red-600">Please check your connection and try again.</p>
             <button
               type="button"
               onClick={() => refetchAttendance()}
@@ -499,33 +426,25 @@ export function DashboardPage() {
               <div className="rounded-xl bg-blue-50 p-3">
                 <BookOpen size={18} className="text-blue-600" />
                 <p className="mt-2 text-xs text-slate-500">Courses</p>
-                <p className="text-2xl font-bold text-blue-700">
-                  {attendanceReport?.length ?? 0}
-                </p>
+                <p className="text-2xl font-bold text-blue-700">{attendanceReport?.length ?? 0}</p>
               </div>
 
               <div className="rounded-xl bg-green-50 p-3">
                 <UserCheck size={18} className="text-green-600" />
                 <p className="mt-2 text-xs text-slate-500">Present</p>
-                <p className="text-2xl font-bold text-green-700">
-                  {totalPresent}
-                </p>
+                <p className="text-2xl font-bold text-green-700">{totalPresent}</p>
               </div>
 
               <div className="rounded-xl bg-red-50 p-3">
                 <UserX size={18} className="text-red-600" />
                 <p className="mt-2 text-xs text-slate-500">Absent</p>
-                <p className="text-2xl font-bold text-red-700">
-                  {totalAbsent}
-                </p>
+                <p className="text-2xl font-bold text-red-700">{totalAbsent}</p>
               </div>
 
               <div className="rounded-xl bg-amber-50 p-3">
                 <AlertCircle size={18} className="text-amber-600" />
                 <p className="mt-2 text-xs text-slate-500">Excused</p>
-                <p className="text-2xl font-bold text-amber-700">
-                  {totalExcused}
-                </p>
+                <p className="text-2xl font-bold text-amber-700">{totalExcused}</p>
               </div>
             </div>
 
@@ -533,13 +452,9 @@ export function DashboardPage() {
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <TrendingUp size={18} className="text-blue-600" />
-                  <span className="text-sm font-medium text-slate-700">
-                    Overall Attendance
-                  </span>
+                  <span className="text-sm font-medium text-slate-700">Overall Attendance</span>
                 </div>
-                <span className="text-xl font-bold text-slate-900">
-                  {overallAttendance}%
-                </span>
+                <span className="text-xl font-bold text-slate-900">{overallAttendance}%</span>
               </div>
 
               <div className="h-3 overflow-hidden rounded-full bg-slate-100">
@@ -549,25 +464,20 @@ export function DashboardPage() {
                 />
               </div>
               <p className="mt-2 text-xs text-slate-400">
-                Based on present and absent records. Excused records are
-                excluded.
+                Based on present and absent records. Excused records are excluded.
                 {` ${totalMarked} total records.`}
               </p>
             </div>
 
             {!attendanceReport?.length ? (
               <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
-                <ClipboardCheck
-                  size={34}
-                  className="mx-auto text-slate-300"
-                />
+                <ClipboardCheck size={34} className="mx-auto text-slate-300" />
                 <p className="mt-3 text-sm font-medium text-slate-600">
                   No course attendance data available yet.
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  Courses with active or completed college enrollments will
-                  appear here. Attendance will update after trainers mark
-                  students present, absent, or excused.
+                  Courses with active or completed college enrollments will appear here. Attendance
+                  will update after trainers mark students present, absent, or excused.
                 </p>
               </div>
             ) : (
@@ -576,21 +486,11 @@ export function DashboardPage() {
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500">
                       <th className="px-3 py-3 font-medium">Course</th>
-                      <th className="px-3 py-3 text-center font-medium">
-                        Enrolled
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium">
-                        Present
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium">
-                        Absent
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium">
-                        Excused
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium">
-                        Attendance
-                      </th>
+                      <th className="px-3 py-3 text-center font-medium">Enrolled</th>
+                      <th className="px-3 py-3 text-center font-medium">Present</th>
+                      <th className="px-3 py-3 text-center font-medium">Absent</th>
+                      <th className="px-3 py-3 text-center font-medium">Excused</th>
+                      <th className="px-3 py-3 text-center font-medium">Attendance</th>
                     </tr>
                   </thead>
 
@@ -614,21 +514,15 @@ export function DashboardPage() {
                         </td>
 
                         <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-green-700">
-                            {course.present}
-                          </span>
+                          <span className="font-semibold text-green-700">{course.present}</span>
                         </td>
 
                         <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-red-600">
-                            {course.absent}
-                          </span>
+                          <span className="font-semibold text-red-600">{course.absent}</span>
                         </td>
 
                         <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-amber-600">
-                            {course.excused}
-                          </span>
+                          <span className="font-semibold text-amber-600">{course.excused}</span>
                         </td>
 
                         <td className="px-3 py-4 text-center">
@@ -659,9 +553,7 @@ export function DashboardPage() {
       {/* Programs and Faculty Overview */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">
-            Programs / Active Courses
-          </h2>
+          <h2 className="mb-4 font-semibold text-slate-900">Programs / Active Courses</h2>
 
           <div className="flex flex-col divide-y divide-slate-100">
             {programs?.length === 0 && (
@@ -679,9 +571,7 @@ export function DashboardPage() {
                   className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
                 >
                   <div>
-                    <p className="text-sm font-medium text-slate-800">
-                      {program.title}
-                    </p>
+                    <p className="text-sm font-medium text-slate-800">{program.title}</p>
                     <p className="text-xs text-slate-500">
                       {program.studentsEnrolled} students enrolled
                     </p>
@@ -695,9 +585,7 @@ export function DashboardPage() {
         </Card>
 
         <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">
-            Faculty Overview
-          </h2>
+          <h2 className="mb-4 font-semibold text-slate-900">Faculty Overview</h2>
 
           <div className="flex flex-col divide-y divide-slate-100">
             {faculty?.length === 0 && (
@@ -712,17 +600,12 @@ export function DashboardPage() {
                 className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
               >
                 <div>
-                  <p className="text-sm font-medium text-slate-800">
-                    {member.email}
-                  </p>
-                  <p className="text-xs capitalize text-slate-500">
-                    {member.role}
-                  </p>
+                  <p className="text-sm font-medium text-slate-800">{member.email}</p>
+                  <p className="text-xs capitalize text-slate-500">{member.role}</p>
                 </div>
 
                 <span className="text-xs text-slate-500">
-                  {member.workload}{' '}
-                  {member.role === 'trainer' ? 'teams' : 'students'}
+                  {member.workload} {member.role === 'trainer' ? 'teams' : 'students'}
                 </span>
               </div>
             ))}
@@ -733,29 +616,33 @@ export function DashboardPage() {
       {/* Placements and Events */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">
-            Placement Stats
-          </h2>
+          <h2 className="mb-4 font-semibold text-slate-900">Placement Stats</h2>
 
-          <div className="flex flex-col gap-3">
-            {placements?.map((stat) => (
-              <div key={stat.domain}>
-                <div className="mb-1 flex items-center justify-between text-sm">
-                  <span className="text-slate-700">{stat.domain}</span>
-                  <span className="text-slate-500">{stat.placements}</span>
-                </div>
+          {placementsError ? (
+            <p className="text-sm text-red-600">Placement statistics could not be loaded.</p>
+          ) : placements?.length ? (
+            <div className="flex flex-col gap-3">
+              {placements.map((stat) => (
+                <div key={stat.domain}>
+                  <div className="mb-1 flex items-center justify-between text-sm">
+                    <span className="text-slate-700">{stat.domain}</span>
+                    <span className="text-slate-500">{stat.placements}</span>
+                  </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-blue-600"
-                    style={{
-                      width: `${(stat.placements / maxPlacements) * 100}%`,
-                    }}
-                  />
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-blue-600"
+                      style={{
+                        width: `${(stat.placements / maxPlacements) * 100}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">No placement records found yet.</p>
+          )}
         </Card>
 
         <Card>
@@ -777,17 +664,12 @@ export function DashboardPage() {
               onChange={(event) => setEventDate(event.target.value)}
             />
 
-            <Button
-              type="submit"
-              disabled={!eventTitle.trim() || !eventDate}
-            >
+            <Button type="submit" disabled={!eventTitle.trim() || !eventDate}>
               Host Event
             </Button>
 
             {hosted && (
-              <p className="text-xs text-green-600">
-                Event added to the shared calendar.
-              </p>
+              <p className="text-xs text-green-600">Event added to the shared calendar.</p>
             )}
           </form>
         </Card>

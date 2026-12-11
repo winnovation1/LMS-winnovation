@@ -89,3 +89,51 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **Requested:** Connect the frontend and backend, then run the app.
 **Delivered:** Confirmed the client already targets `http://localhost:4000`; frontend remains available on port 5173. Generated the missing Prisma client. Backend startup then exposed an invalid PostgreSQL URL format in `apps/server/.env.local`; the temporary dev server was stopped. An unrelated trailing-whitespace change in `apps/server/.env.example` was left untouched.
 **Open questions / next steps:** Correct `DATABASE_URL` locally so it starts with `postgresql://` or `postgres://`, then retry backend startup and verify API health/CORS. Docker engine is unavailable; local S3/MinIO is not running.
+
+## 2026-12-10 — Local college dashboard QA
+
+**Requested:** Check the college dashboard end to end using the local app, not the live site.
+**Delivered:** Logged in locally at `http://localhost:5173/college` as college1 and college2, confirmed tenant-specific student/faculty data, reviewed dashboard sections, and exercised attendance refresh and event submission. Found two UI/backend gaps: placements calls missing `GET /api/colleges/placements` (404), then silently shows zero; “Host Event” only changes local React state and shows a success message without creating an event. No application code changed.
+**Open questions / next steps:** Implement or remove the unsupported placements request and connect the event form to the existing events API before treating the college dashboard as end-to-end ready.
+
+## 2026-12-10 — College placements API
+
+**Requested:** Fix the placements API issue found during local college dashboard QA.
+**Delivered:** Added authenticated, college-scoped `GET /api/colleges/mine/placements`, aggregating `placed` records by student domain. Updated the dashboard client to use the endpoint and show an explicit empty/error state instead of hiding failures as zero. Added focused service tests. No migration needed; the existing Placement table is used.
+**Open questions / next steps:** The current local dataset contains no placement records, so the endpoint returns `200 { "placements": [] }`; adding or managing placement records remains outside this API fix.
+
+## 2026-12-10 — Verify college dashboard counts
+
+**Requested:** Verify whether student and faculty dashboard statistics are hardcoded or reflect actual data.
+**Delivered:** Traced the dashboard hooks to authenticated college APIs and Prisma queries, then compared the Riverside API response with direct local PostgreSQL counts. Both match. Direct counts: Forge Institute has 3 students (0 active, 3 inactive), 1 trainer, 1 mentor; Riverside has 1 student (0 active, 1 inactive), 1 trainer, 1 mentor. No code changed.
+**Open questions / next steps:** None; “active student” means at least one enrollment with status `active`, as described in the dashboard.
+
+## 2026-12-10 — Seed college dashboard QA accounts
+
+**Requested:** Add minimal seed data to verify live frontend updates for student and faculty statistics.
+**Delivered:** Added two idempotent Riverside fixtures to `apps/server/src/scripts/seed.ts`: one QA student and one QA trainer. Seeded only local `forgeloom_dev`; no existing rows were reset. Frontend and API updated to 2 students (0 active, 2 inactive) and 3 faculty (2 trainers, 1 mentor). Second seed run skipped both accounts as expected; server typecheck passed.
+**Open questions / next steps:** The new QA accounts remain in local development data.
+
+## 2026-12-10 — Test active enrollment, placement, and event hosting
+
+**Requested:** Add more local seed data and check the remaining dashboard functionality.
+**Delivered:** Extended the idempotent Riverside fixture with a published QA course, one active enrollment for the QA student, and one placed QA Analyst record under the `QA Testing` domain. Local frontend and APIs now show 2 students (1 active, 1 inactive), 3 faculty (2 trainers, 1 mentor), 1 active program, and 1 placement. Submitting the Host Event form displayed success but made no API request and persisted no event.
+**Open questions / next steps:** The Host Event form remains a known UI-only stub and needs to be connected to the existing events API.
+
+## 2026-12-10 — Verify Forge Institute dashboard
+
+**Requested:** Check the Forge Institute college dashboard statistics locally as well.
+**Delivered:** Logged in as the Forge Institute college admin and compared the visible dashboard, authenticated API responses, and direct local PostgreSQL counts. All matched: 3 students (0 active, 3 inactive), 2 faculty (1 trainer, 1 mentor), 0 active programs, and 0 placements. No code or seed data changed.
+**Open questions / next steps:** None for these Forge Institute statistics.
+
+## 2026-12-10 — Seed and verify Forge Institute dashboard
+
+**Requested:** Add seed data and properly verify the Forge Institute dashboard.
+**Delivered:** Added idempotent Forge QA student/trainer accounts, a published QA course, one active enrollment, and one placed QA Analyst record under the Forge QA domain. The local UI, API, and direct PostgreSQL counts match: 4 students (1 active, 3 inactive), 3 faculty (2 trainers, 1 mentor), 1 active program, and 1 placement. Seed rerun remained idempotent; server typecheck and seeder lint passed.
+**Open questions / next steps:** None for Forge Institute dashboard statistics.
+
+## 2026-12-10 — Remove dashboard QA seed data
+
+**Requested:** Remove all extra seed data added to test placement and college statistics.
+**Delivered:** Removed all Riverside/Forge QA fixture definitions from `apps/server/src/scripts/seed.ts`; transactionally deleted the four QA users, two QA courses, two active enrollments, and two placement rows from local `forgeloom_dev`. Verified those rows are gone, baseline database counts are restored for both colleges, and the Forge dashboard again shows 3 students and 2 faculty. Server typecheck and seed-script lint pass.
+**Open questions / next steps:** None; no baseline seed accounts or unrelated database rows were removed.
