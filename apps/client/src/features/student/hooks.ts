@@ -257,26 +257,24 @@ export function useStudentMentor() {
           return {
             name: 'No Mentor Assigned',
             title: 'Book a 1-on-1 session to connect',
-            rating: 0,
-            reviewCount: 0,
             initials: 'MN',
+            bookingId: null,
           };
         }
         const name = first.mentorEmail.split('@')[0] || 'Mentor';
         return {
           name,
           title: '1-on-1 Advisory Mentor',
-          rating: 5.0,
-          reviewCount: res.bookings.length,
           initials: name.slice(0, 2).toUpperCase(),
+          bookingId: first.id,
+          bookingTitle: first.title,
         };
       } catch {
         return {
           name: 'Mentor Advisory',
           title: 'Book a session from Mentor tab',
-          rating: 0,
-          reviewCount: 0,
           initials: 'MA',
+          bookingId: null,
         };
       }
     },

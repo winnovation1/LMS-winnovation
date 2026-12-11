@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   MoreVertical,
   ArrowRight,
-  Linkedin,
   Mail,
   Video,
   Building2,
@@ -25,6 +24,7 @@ import {
   useStudentUpcomingEvents,
   useCalendarEntries,
 } from '../../features/student/hooks';
+import { MessageMentorModal } from '../../components/mentor/MessageMentorModal';
 
 export function HomePage() {
   const { user } = useAuth();
@@ -36,6 +36,7 @@ export function HomePage() {
   const { data: calendarData } = useCalendarEntries();
 
   const [registered, setRegistered] = useState(false);
+  const [messageOpen, setMessageOpen] = useState(false);
   const [courseFilter, setCourseFilter] = useState<'all' | 'in_progress' | 'not_started'>('all');
   const [eventTab, setEventTab] = useState<'upcoming' | 'registered'>('upcoming');
 
@@ -554,21 +555,15 @@ export function HomePage() {
             {/* Mentor Info */}
             <div className="flex items-center gap-3.5">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#EAF2FF] text-[#2161F5] font-bold text-sm border border-blue-100 shadow-2xs">
-                {mentorData?.initials ?? 'RV'}
+                {mentorData?.initials ?? 'MN'}
               </div>
               <div className="flex flex-col">
                 <h3 className="text-[14.5px] font-bold text-[#15213D] leading-tight">
-                  {mentorData?.name ?? 'Rohit Verma'}
+                  {mentorData?.name ?? 'No Mentor Assigned'}
                 </h3>
                 <p className="text-[11.5px] text-[#617594] mt-0.5">
-                  {mentorData?.title ?? 'Full Stack Developer @ Forge'}
+                  {mentorData?.title ?? 'Book a 1-on-1 session to connect'}
                 </p>
-                <div className="flex items-center gap-1 text-[11.5px] font-semibold text-amber-600 mt-1">
-                  <Star size={12} className="fill-amber-400 text-amber-400" />
-                  <span>
-                    {mentorData?.rating ?? 4.9} ({mentorData?.reviewCount ?? 120}+ mentees)
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -583,25 +578,17 @@ export function HomePage() {
           </div>
 
           <div className="mt-5 flex flex-col gap-2.5">
-            {/* Social & Message Buttons */}
-            <div className="flex gap-2">
-              <a
-                href="#linkedin"
-                onClick={(e) => e.preventDefault()}
-                className="flex-1 flex items-center justify-center gap-1.5 rounded-xl glass-floating-badge py-2 text-[12px] font-semibold text-slate-700 hover:text-[#2161F5] hover:border-blue-200 transition-all cursor-pointer"
-              >
-                <Linkedin size={14} className="text-blue-600" />
-                <span>LinkedIn</span>
-              </a>
-              <a
-                href="#message"
-                onClick={(e) => e.preventDefault()}
-                className="flex-1 flex items-center justify-center gap-1.5 rounded-xl glass-floating-badge py-2 text-[12px] font-semibold text-slate-700 hover:text-[#2161F5] hover:border-blue-200 transition-all cursor-pointer"
+            {/* Message the mentor through their booking (same flow as the Mentor page) */}
+            {mentorData?.bookingId && (
+              <button
+                type="button"
+                onClick={() => setMessageOpen(true)}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl glass-floating-badge py-2 text-[12px] font-semibold text-slate-700 hover:text-[#2161F5] hover:border-blue-200 transition-all cursor-pointer"
               >
                 <Mail size={14} className="text-slate-500" />
                 <span>Message</span>
-              </a>
-            </div>
+              </button>
+            )}
 
             {/* Primary Book Session Button */}
             <Link to="/student/mentor" className="w-full">
@@ -641,6 +628,14 @@ export function HomePage() {
           </button>
         </div>
       </div>
+
+      <MessageMentorModal
+        open={messageOpen}
+        onClose={() => setMessageOpen(false)}
+        bookingId={mentorData?.bookingId ?? null}
+        mentorName={mentorData?.name ?? 'Mentor'}
+        subtitle={mentorData?.bookingTitle}
+      />
     </div>
   );
 }

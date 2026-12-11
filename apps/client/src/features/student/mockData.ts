@@ -131,9 +131,8 @@ export const MOCK_UPCOMING_EVENTS: UpcomingEvent[] = [
 export const MOCK_MENTOR: MentorSummary = {
   name: 'Mentor One',
   title: 'Lead Mentor & Technical Advisory',
-  rating: 5.0,
-  reviewCount: 48,
   initials: 'M1',
+  bookingId: null,
 };
 
 export const MOCK_FEATURED_EVENT: FeaturedEvent = {
