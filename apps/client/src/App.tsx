@@ -88,6 +88,9 @@ const MentorRankingsPage = lazy(() =>
 const MentorTeamsPage = lazy(() =>
   import('./pages/mentor/TeamsPage').then((m) => ({ default: m.TeamsPage }))
 );
+const MentorBatchesPage = lazy(() =>
+  import('./pages/mentor/BatchesPage').then((m) => ({ default: m.BatchesPage }))
+);
 const MentorSessionsRolePage = lazy(() =>
   import('./pages/mentor/SessionsPage').then((m) => ({ default: m.SessionsPage }))
 );
@@ -265,6 +268,7 @@ export function App() {
                   <>
                     <Route index element={<MentorDashboardPage />} />
                     <Route path="students" element={<Navigate to="/mentor/rankings" replace />} />
+                    <Route path="batches" element={<MentorBatchesPage />} />
                     <Route
                       path="rankings"
                       element={

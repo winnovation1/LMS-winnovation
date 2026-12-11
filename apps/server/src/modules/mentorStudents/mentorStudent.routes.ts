@@ -180,7 +180,8 @@ async function updateStudent(req: Request, res: Response): Promise<void> {
   const mentorProfile = await prisma.mentorProfile.findUnique({ where: { userId: mentor.userId } });
   const profile = await prisma.studentProfile.findFirst({
     where: {
-      id: studentProfileId,
+      // Accepts the StudentProfile id or the student's user id.
+      AND: [{ OR: [{ id: studentProfileId }, { userId: studentProfileId }] }],
       OR: [
         ...(mentorProfile ? [{ mentorId: mentorProfile.id }] : []),
         { teamMemberships: { some: { team: { mentorId: mentor.userId } } } },

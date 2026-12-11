@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { MentorStudentFormModal, type MentorStudentFormValues } from './MentorStudentFormModal';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -18,6 +19,8 @@ import {
   UserCheck,
   Users,
   X,
+  Pencil,
+  UserPlus,
 } from 'lucide-react';
 import {
   useAssignedStudents,
@@ -196,6 +199,7 @@ export function StudentRankingsPanel() {
   const [selectedEmails, setSelectedEmails] = useState<Set<string>>(new Set());
   const [breakdownStudentId, setBreakdownStudentId] = useState<string | null>(null);
   const [detailStudentId, setDetailStudentId] = useState<string | null>(null);
+  const [studentForm, setStudentForm] = useState<MentorStudentFormValues | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sync if user navigates directly from Sessions -> Mark Attendance for a specific session
@@ -534,6 +538,9 @@ export function StudentRankingsPanel() {
               </Button>
               <Button variant="secondary" className="text-xs" onClick={handleExportRankings}>
                 <Download size={14} /> Export Excel
+              </Button>
+              <Button className="text-xs" onClick={() => setStudentForm({ name: '', email: '' })}>
+                <UserPlus size={14} /> Add Student
               </Button>
             </div>
           </div>
@@ -1059,6 +1066,12 @@ export function StudentRankingsPanel() {
       </Card>
 
       {/* Complete Student Profile Detail Modal */}
+      <MentorStudentFormModal
+        open={Boolean(studentForm)}
+        student={studentForm}
+        onClose={() => setStudentForm(null)}
+      />
+
       <Modal open={Boolean(detailRow)} onClose={() => setDetailStudentId(null)}>
         {detailRow && (
           <div className="max-h-[80vh] overflow-y-auto pr-1">
@@ -1080,13 +1093,32 @@ export function StudentRankingsPanel() {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailStudentId(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="secondary"
+                  className="!px-3 !py-1.5 text-xs"
+                  onClick={() =>
+                    setStudentForm({
+                      id: detailRow.id,
+                      name: detailRow.name,
+                      email: detailRow.email ?? '',
+                      domain: detailRow.domain ?? null,
+                      skills: detailRow.skills ?? [],
+                      linkedIn: detailRow.linkedIn ?? null,
+                      teamName: detailRow.team,
+                    })
+                  }
+                >
+                  <Pencil size={13} /> Edit Info
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setDetailStudentId(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Session Attendance Toggle inside Modal */}

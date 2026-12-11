@@ -175,7 +175,10 @@ function AssessmentFormModal({
       instructions: assessment?.instructions ?? '',
       attachmentUrl: assessment?.attachmentUrl ?? '',
     });
-  }, [open, assessment, courses]);
+    // Reset only when the modal opens or switches assessment — not when the
+    // parent re-renders with a new courses array.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, assessment]);
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const courseBatches = batches.filter((b) => b.course?.id === form.courseId);

@@ -56,7 +56,8 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.Mentor]: [
     { label: 'Dashboard', path: '/mentor', icon: Home, end: true },
     { label: 'Students & Rankings', path: '/mentor/rankings', icon: Trophy, end: true },
-    { label: 'Teams', path: '/mentor/teams', icon: Layers, end: true },
+    { label: 'Teams', path: '/mentor/teams', icon: UsersRound, end: true },
+    { label: 'Batches', path: '/mentor/batches', icon: Layers, end: true },
     { label: 'Sessions', path: '/mentor/sessions', icon: CalendarClock, end: true },
   ],
   [Role.Trainer]: [
