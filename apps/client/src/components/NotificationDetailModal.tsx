@@ -1,7 +1,11 @@
-import { Calendar, Clock, MessageSquare, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, Calendar, Check, Clock, MessageSquare, Reply, Send, X } from 'lucide-react';
+import { useReplyToNotification } from '../features/notifications/hooks';
+import { apiErrorMessage } from '../lib/apiErrorMessage';
 import { Modal } from './ui/Modal';
 
 interface NotificationDetail {
+  id?: string;
   title: string;
   body?: string;
   timeLabel?: string;
@@ -27,9 +31,22 @@ function parseDirectMessageTitle(title: string): {
 
 /**
  * Shared detail modal used by both the topbar NotificationBell and Mentor
- * Dashboard notifications so mentors can open and read full student messages.
+ * Dashboard notifications so mentors and students can view and reply to messages.
  */
 export function NotificationDetailModal({ notification, onClose }: NotificationDetailModalProps) {
+  const replyMutation = useReplyToNotification();
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replySent, setReplySent] = useState(false);
+
+  useEffect(() => {
+    setReplyOpen(false);
+    setReplyText('');
+    setReplyError(null);
+    setReplySent(false);
+  }, [notification?.id, notification?.title]);
+
   const timestamp =
     notification?.timeLabel ??
     (notification?.createdAt ? new Date(notification.createdAt).toLocaleString() : '');
@@ -38,6 +55,30 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
   const senderInitials = parsedMessage?.senderEmail
     ? parsedMessage.senderEmail.slice(0, 2).toUpperCase()
     : 'NT';
+  const canReply = Boolean(parsedMessage && notification?.id);
+
+  async function handleSendReply(e: FormEvent) {
+    e.preventDefault();
+    if (!notification?.id) return;
+    const trimmed = replyText.trim();
+    if (!trimmed) {
+      setReplyError('Please write a reply before sending.');
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setReplyError('Please keep your reply within 1000 characters.');
+      return;
+    }
+    setReplyError(null);
+    try {
+      await replyMutation.mutateAsync({ notificationId: notification.id, message: trimmed });
+      setReplyText('');
+      setReplyOpen(false);
+      setReplySent(true);
+    } catch (err) {
+      setReplyError(apiErrorMessage(err, 'Could not send reply. Please try again.'));
+    }
+  }
 
   return (
     <Modal open={Boolean(notification)} onClose={onClose}>
@@ -53,7 +94,7 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
                   {parsedMessage ? 'Direct Message' : 'Notification'}
                 </span>
                 <h2 className="text-base font-bold text-[#15213D] leading-snug">
-                  {parsedMessage ? 'Message from Student' : notification.title}
+                  {parsedMessage ? 'Session Message' : notification.title}
                 </h2>
               </div>
             </div>
@@ -90,23 +131,96 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-1">
-            {timestamp ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                <Clock size={12} />
-                {timestamp}
+          {replySent && parsedMessage && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-800">
+              <Check size={14} className="shrink-0 text-emerald-600" />
+              <span>
+                Reply sent to <strong>{parsedMessage.senderEmail}</strong> via notifications.
               </span>
-            ) : (
-              <span />
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl bg-[#2161F5] px-5 py-2 text-xs font-semibold text-white shadow-xs shadow-blue-500/20 hover:bg-blue-600 transition-colors cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
+            </div>
+          )}
+
+          {replyOpen && canReply && (
+            <form onSubmit={handleSendReply} noValidate className="space-y-3 border-t border-slate-100 pt-3">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="notification-reply-input" className="text-xs font-semibold text-[#15213D]">
+                    Reply to {parsedMessage?.senderEmail}
+                  </label>
+                  <span className="text-[11px] text-slate-400">{replyText.trim().length}/1000</span>
+                </div>
+                <textarea
+                  id="notification-reply-input"
+                  rows={3}
+                  autoFocus
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Write your reply..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-[#15213D] placeholder:text-slate-400 focus:border-[#2161F5] focus:outline-none"
+                />
+              </div>
+
+              {replyError && (
+                <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                  <AlertCircle size={14} className="shrink-0 text-rose-500" />
+                  <span>{replyError}</span>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyOpen(false);
+                    setReplyError(null);
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={replyMutation.isPending}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#2161F5] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  <Send size={13} />
+                  <span>{replyMutation.isPending ? 'Sending…' : 'Send Reply'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {!replyOpen && (
+            <div className="flex items-center justify-between gap-3 pt-1">
+              {timestamp ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                  <Clock size={12} />
+                  {timestamp}
+                </span>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                {canReply && !replySent && (
+                  <button
+                    type="button"
+                    onClick={() => setReplyOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-2 text-xs font-semibold text-[#2161F5] hover:bg-blue-100/70 transition-colors cursor-pointer"
+                  >
+                    <Reply size={13} />
+                    <span>Reply</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl bg-[#2161F5] px-5 py-2 text-xs font-semibold text-white shadow-xs shadow-blue-500/20 hover:bg-blue-600 transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Modal>
