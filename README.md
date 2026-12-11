@@ -41,6 +41,9 @@ The repository includes publication-ready, beautifully styled PDF technical docu
 * **1-on-1 Mentor Advisory**: Real-time slot availability queries, glassmorphic booking modals, calendar integration, and post-session milestone grading.
 * **Corporate HR Talent Pool**: Pre-screened student profiles with skill tags, Builder Score range sliders, verified GitHub project portfolios, and interview scheduling.
 * **Dynamic Verifiable PDF Certificates**: On-the-fly certificate generation with cryptographically signed tokens and public QR code verification (`/verify/:token`).
+* **Batch Management (Cohorts)**: Super Admin creates batches that link a college, course, trainer, mentor and students (search, email, or Excel/CSV bulk import that can create missing student accounts). Batch members are enrolled in the batch course automatically; every panel shows students per batch and batch progress.
+* **Role Panels with Sidebars**: Super Admin (Dashboard, Batches, Courses, Students, Trainers, Mentors, Course Admins, Colleges, Access Control), Course Admin (Dashboard, Courses, Batches, Course Content, Assessments, Progress & Certificates), Trainer (Dashboard, Batches, Courses & Content, Sessions & Attendance, Assessments, Teams), College Admin (Dashboard, Batches, Teams, Events) and Mentor (adds Batches plus Add/Edit student info).
+* **Class Content & Assignments**: Trainers share PDFs, slides, notes and links with a course or one batch (Cloudinary upload or link); assignments with due dates and max scores, student submissions (file/link/text), grading with feedback, Excel grade export; Excel attendance import/export.
 * **100% 2D Flat Vector Visuals**: Clean, modern SVG iconography across all student, mentor, college, and admin dashboards (free of dated 3D or emoji artifacts).
 
 ---
@@ -134,8 +137,12 @@ docker compose -f infra/docker-compose.yml up -d
 
 ### 3. Run Database Migrations & Seed Accounts
 ```bash
-# Run Prisma migrations
-npx prisma migrate dev --schema=apps/server/src/prisma/schema.prisma
+# Apply Prisma migrations (includes 20261211120000_batches_resources_submissions:
+# Cohort course/trainer/mentor, CohortMember, ClassResource, AssessmentSubmission).
+# Databases that were kept in sync with `prisma db push` can run it too — the
+# catch-up statements in it are idempotent. Or use `npx prisma db push`.
+npx prisma migrate deploy --schema=apps/server/prisma/schema.prisma
+npm run prisma:generate --workspace=apps/server
 
 # Dry run: shows the target database and its row counts, changes nothing
 npm run seed --workspace=@forge-loom/server
