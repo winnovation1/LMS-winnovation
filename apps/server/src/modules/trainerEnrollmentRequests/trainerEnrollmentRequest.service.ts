@@ -2,9 +2,10 @@
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ensureSessionsForCourse } from '../sessions/session.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 const REQUEST_INCLUDE = {
-  student: { select: { id: true, email: true } },
+  student: { select: { id: true, email: true, studentProfile: { select: { name: true } } } },
   trainer: { select: { id: true, email: true } },
   course: { select: { id: true, title: true } },
   reviewer: { select: { id: true, email: true } },
@@ -73,7 +74,7 @@ export async function createRequest(
   }
 
   if (existingRequest) {
-    return prisma.trainerEnrollmentRequest.update({
+    const reopened = await prisma.trainerEnrollmentRequest.update({
       where: { id: existingRequest.id },
       data: {
         trainerId,
@@ -85,9 +86,11 @@ export async function createRequest(
       },
       include: REQUEST_INCLUDE,
     });
+    await notifyCollegeAdmins(reopened.collegeId, course.title);
+    return reopened;
   }
 
-  return prisma.trainerEnrollmentRequest.create({
+  const created = await prisma.trainerEnrollmentRequest.create({
     data: {
       trainerId,
       studentId,
@@ -96,11 +99,34 @@ export async function createRequest(
     },
     include: REQUEST_INCLUDE,
   });
+  await notifyCollegeAdmins(created.collegeId, course.title);
+  return created;
 }
 
-export async function listCollegeRequests(collegeId: string) {
+/** Best effort: tells the college's admins a request is waiting. */
+async function notifyCollegeAdmins(collegeId: string, courseTitle: string): Promise<void> {
+  const admins = await prisma.user.findMany({
+    where: { collegeId, role: 'college_admin', status: 'active' },
+    select: { id: true },
+  });
+  await Promise.all(
+    admins.map((a) =>
+      createNotification(
+        a.id,
+        'enrollment_request',
+        'New enrollment request',
+        `A trainer asked to enroll a student in ${courseTitle}.`
+      ).catch(() => undefined)
+    )
+  );
+}
+
+export async function listCollegeRequests(
+  collegeId: string,
+  status?: 'pending' | 'approved' | 'rejected' | 'paid'
+) {
   return prisma.trainerEnrollmentRequest.findMany({
-    where: { collegeId },
+    where: { collegeId, ...(status && { status }) },
     include: REQUEST_INCLUDE,
     orderBy: { requestedAt: 'desc' },
   });
@@ -122,7 +148,20 @@ export async function decideRequest(
     });
 
     if (!pendingRequest) {
-      throw new ApiError(404, 'Pending enrollment request not found');
+      const decided = await tx.trainerEnrollmentRequest.findFirst({ where: { id: requestId, collegeId } });
+      throw decided
+        ? new ApiError(409, `This request was already ${decided.status}.`)
+        : new ApiError(404, 'Enrollment request not found');
+    }
+
+    // Claim the request first: of two concurrent decisions only one can move
+    // it out of "pending", so an approval can never create two enrollments.
+    const claimed = await tx.trainerEnrollmentRequest.updateMany({
+      where: { id: requestId, collegeId, status: 'pending' },
+      data: { status: decision, reviewerId, decidedAt: new Date() },
+    });
+    if (claimed.count === 0) {
+      throw new ApiError(409, 'This request was just decided by someone else.');
     }
 
     if (decision === 'approved') {
@@ -163,34 +202,41 @@ export async function decideRequest(
       }
     }
 
-    return tx.trainerEnrollmentRequest.update({
+    return tx.trainerEnrollmentRequest.findUniqueOrThrow({
       where: { id: requestId },
-      data: {
-        status: decision,
-        reviewerId,
-        decidedAt: new Date(),
-      },
       include: REQUEST_INCLUDE,
     });
   });
 
-  // Generate course sessions after successful approval.
+  // The decision is committed above. Follow-up work is best effort: a failure
+  // here must not report the (already saved) decision as failed.
   if (decision === 'approved') {
-    const course = await prisma.course.findUnique({
-      where: { id: request.courseId },
-      include: {
-        syllabus: {
-          orderBy: { dayNumber: 'asc' },
-        },
-      },
-    });
-
-    if (!course) {
-      throw new ApiError(404, 'Course not found');
+    try {
+      const course = await prisma.course.findUnique({
+        where: { id: request.courseId },
+        include: { syllabus: { orderBy: { dayNumber: 'asc' } } },
+      });
+      if (course) await ensureSessionsForCourse(course);
+    } catch (err) {
+      console.error('Session generation after enrollment approval failed:', err);
     }
-
-    await ensureSessionsForCourse(course);
   }
+
+  const verb = decision === 'approved' ? 'approved' : 'rejected';
+  await Promise.all(
+    [request.studentId, request.trainerId].map((userId) =>
+      createNotification(
+        userId,
+        'enrollment_decided',
+        `Enrollment ${verb}: ${request.course.title}`,
+        userId === request.studentId
+          ? decision === 'approved'
+            ? 'You can now open the course from My Courses.'
+            : 'Your college did not approve this enrollment.'
+          : `${request.student.studentProfile?.name ?? request.student.email} — ${verb} by the college admin.`
+      ).catch(() => undefined)
+    )
+  );
 
   return request;
 }

@@ -8,7 +8,9 @@ export type NotificationType =
   | 'hr_message'
   | 'batch_assigned'
   | 'resource_shared'
-  | 'assessment_graded';
+  | 'assessment_graded'
+  | 'enrollment_request'
+  | 'enrollment_decided';
 
 export interface NotificationDto {
   id: string;

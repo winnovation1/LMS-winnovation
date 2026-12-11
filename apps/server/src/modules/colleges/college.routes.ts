@@ -18,6 +18,13 @@ import {
   myAttendanceReport,
   myPlacements,
   partners,
+  mySummary,
+  myStudents,
+  myFacultyDetails,
+  myCourses,
+  myStudentAttendance,
+  myProgress,
+  myCertificates,
 } from './college.controller.js';
 
 export const collegeRouter = Router();
@@ -86,3 +93,13 @@ collegeRouter.post(
   authorize(Role.CollegeAdmin),
   asyncHandler(decideEnrollmentRequest)
 );
+
+// College Admin panel reports — read-only, pinned to the admin's own college.
+const collegeAdminOnly = [authenticate, authorize(Role.CollegeAdmin)] as const;
+collegeRouter.get('/mine/summary', ...collegeAdminOnly, asyncHandler(mySummary));
+collegeRouter.get('/mine/students', ...collegeAdminOnly, asyncHandler(myStudents));
+collegeRouter.get('/mine/faculty-details', ...collegeAdminOnly, asyncHandler(myFacultyDetails));
+collegeRouter.get('/mine/courses', ...collegeAdminOnly, asyncHandler(myCourses));
+collegeRouter.get('/mine/attendance/students', ...collegeAdminOnly, asyncHandler(myStudentAttendance));
+collegeRouter.get('/mine/progress', ...collegeAdminOnly, asyncHandler(myProgress));
+collegeRouter.get('/mine/certificates', ...collegeAdminOnly, asyncHandler(myCertificates));

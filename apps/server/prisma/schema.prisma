@@ -155,6 +155,8 @@ enum NotificationType {
   batch_assigned
   resource_shared
   assessment_graded
+  enrollment_request
+  enrollment_decided
 }
 
 enum EventType {

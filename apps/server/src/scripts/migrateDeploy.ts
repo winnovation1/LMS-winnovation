@@ -12,7 +12,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../config/env.js';
 
-const NEW_MIGRATIONS = new Set(['20261211120000_batches_resources_submissions']);
+const NEW_MIGRATIONS = new Set([
+  '20261211120000_batches_resources_submissions',
+  '20261211130000_enrollment_request_notifications',
+]);
 
 function prisma(args: string[]): { status: number; output: string } {
   const result = spawnSync('npx', ['prisma', ...args], {

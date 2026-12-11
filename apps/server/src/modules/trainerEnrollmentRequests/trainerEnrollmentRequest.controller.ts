@@ -42,7 +42,11 @@ export async function listMine(req: Request, res: Response): Promise<void> {
     throw new ApiError(403, 'This account is not associated with a college');
   }
 
-  const requests = await service.listCollegeRequests(user.collegeId);
+  const status = z
+    .enum(['pending', 'approved', 'rejected', 'paid'])
+    .optional()
+    .parse(typeof req.query.status === 'string' && req.query.status !== 'all' ? req.query.status : undefined);
+  const requests = await service.listCollegeRequests(user.collegeId, status);
   res.json({ requests });
 }
 

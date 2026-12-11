@@ -1,3 +1,4 @@
+import { nameFromEmail } from '../users/displayName.js';
 import { Role } from '@forge-loom/shared-types';
 import type { College, Role as PrismaRole } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -166,6 +167,7 @@ export async function getCollegeFaculty(collegeId: string): Promise<CollegeFacul
   return [
     ...trainers.map((trainer, index) => ({
       userId: trainer.userId,
+      name: nameFromEmail(emailByUserId.get(trainer.userId) ?? ''),
       email: emailByUserId.get(trainer.userId) ?? '',
       role: 'trainer' as const,
       workload: trainerWorkloads[index] ?? 0,
@@ -173,6 +175,7 @@ export async function getCollegeFaculty(collegeId: string): Promise<CollegeFacul
 
     ...mentors.map((mentor, index) => ({
       userId: mentor.userId,
+      name: nameFromEmail(emailByUserId.get(mentor.userId) ?? ''),
       email: emailByUserId.get(mentor.userId) ?? '',
       role: 'mentor' as const,
       workload: mentorWorkloads[index] ?? 0,
@@ -239,7 +242,9 @@ export interface CollegeCourseAttendanceDto {
   absent: number;
   excused: number;
   totalRecords: number;
-  attendancePercentage: number;
+  deliveryMode: 'online' | 'offline';
+  /** present / (present + absent); null when nothing recorded or online. */
+  attendancePercentage: number | null;
 }
 
 export async function getCollegeAttendanceReport(
@@ -269,6 +274,7 @@ export async function getCollegeAttendanceReport(
       course: {
         select: {
           title: true,
+          deliveryMode: true,
         },
       },
     },
@@ -283,6 +289,7 @@ export async function getCollegeAttendanceReport(
     string,
     {
       courseTitle: string;
+      deliveryMode: 'online' | 'offline';
       studentIds: Set<string>;
       present: number;
       absent: number;
@@ -294,6 +301,7 @@ export async function getCollegeAttendanceReport(
     if (!courseMap.has(enrollment.courseId)) {
       courseMap.set(enrollment.courseId, {
         courseTitle: enrollment.course.title,
+        deliveryMode: enrollment.course.deliveryMode,
         studentIds: new Set<string>(),
         present: 0,
         absent: 0,
@@ -343,9 +351,9 @@ export async function getCollegeAttendanceReport(
     const totalRecords = course.present + course.absent + course.excused;
 
     const attendancePercentage =
-      course.present + course.absent > 0
+      course.deliveryMode === 'offline' && course.present + course.absent > 0
         ? Number(((course.present / (course.present + course.absent)) * 100).toFixed(2))
-        : 0;
+        : null;
 
     return {
       courseId,
@@ -355,6 +363,7 @@ export async function getCollegeAttendanceReport(
       absent: course.absent,
       excused: course.excused,
       totalRecords,
+      deliveryMode: course.deliveryMode,
       attendancePercentage,
     };
   });
