@@ -78,6 +78,7 @@ export async function create(req: Request, res: Response): Promise<void> {
   const { studentId } = createSchema.parse(req.body);
 
   const request = await service.createRequest(user.userId, requireParam(req, 'id'), studentId);
+  await service.notifyCollegeAdmins(request.collegeId);
 
   res.status(201).json({ request });
 }
@@ -111,6 +112,12 @@ export async function confirmBulk(req: Request, res: Response): Promise<void> {
     requireParam(req, 'id'),
     studentIds
   );
+  if (user.collegeId) {
+    await service.notifyCollegeAdmins(
+      user.collegeId,
+      result.summary.created + result.summary.reusedRejected
+    );
+  }
   res.status(201).json(result);
 }
 
@@ -125,7 +132,7 @@ export async function listMine(req: Request, res: Response): Promise<void> {
     .enum(['pending', 'approved', 'rejected', 'paid'])
     .optional()
     .parse(typeof req.query.status === 'string' && req.query.status !== 'all' ? req.query.status : undefined);
-  const requests = await service.listCollegeRequests(user.collegeId);
+  const requests = await service.listCollegeRequests(user.collegeId, status);
   res.json({ requests });
 }
 

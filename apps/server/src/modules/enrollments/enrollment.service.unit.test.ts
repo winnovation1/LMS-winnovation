@@ -14,6 +14,8 @@ const db = vi.hoisted(() => ({
     update: vi.fn(),
     updateMany: vi.fn(),
   },
+  // Paid enrollments mark the matching approved trainer request as paid.
+  trainerEnrollmentRequest: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
 }));
 vi.mock('../../config/prisma.js', () => ({ prisma: db }));
 
