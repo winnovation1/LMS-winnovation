@@ -18,7 +18,7 @@ import {
 // Batches are stored as cohorts. Super Admin (Forge Admin) owns their
 // lifecycle; every other role reads only the batches it is part of (scoping
 // lives in cohort.service#visibleCohortsWhere). Students can be added by the
-// Super Admin, the college's admin or the batch trainer.
+// Super Admin or the batch trainer; College Admins only read batches.
 export const cohortRouter = Router();
 
 const READERS = [
@@ -29,7 +29,7 @@ const READERS = [
   Role.CourseAdmin,
   Role.Student,
 ];
-const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.CollegeAdmin, Role.Trainer];
+const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.Trainer];
 
 cohortRouter.post('/', authenticate, authorize(Role.ForgeAdmin), asyncHandler(create));
 cohortRouter.get('/', authenticate, authorize(...READERS), asyncHandler(list));

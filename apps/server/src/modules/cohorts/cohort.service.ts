@@ -91,10 +91,9 @@ async function requireVisibleCohort(
   return cohort;
 }
 
-/** Forge Admin, the batch college's admin, or the batch's trainer. */
+/** Forge Admin or the batch's trainer (College Admins only read batches). */
 function canManageMembers(cohort: CohortWithRelations, viewer: AuthenticatedUser): boolean {
   if (viewer.role === Role.ForgeAdmin) return true;
-  if (viewer.role === Role.CollegeAdmin) return viewer.collegeId === cohort.collegeId;
   if (viewer.role === Role.Trainer) {
     return cohort.trainerId === viewer.userId || cohort.course?.trainerId === viewer.userId;
   }

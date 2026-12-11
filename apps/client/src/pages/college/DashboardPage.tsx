@@ -1,645 +1,195 @@
-import {
-  CalendarPlus,
-  GraduationCap,
-  Users,
-  UserCheck,
-  UserX,
-  BookOpen,
-  ClipboardCheck,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle,
-  XCircle,
-  Clock,
-} from 'lucide-react';
-
-import { useCollegePlacements } from '../../features/college/data';
-
-import {
-  useCollegeFaculty,
-  useCollegePrograms,
-  useCollegeStatistics,
-  useCollegeAttendanceReport,
-  useCollegeEnrollmentRequests,
-  useDecideCollegeEnrollmentRequest,
-} from '../../features/college/hooks';
-
-import { HostEventForm } from '../../features/batches/EventsManager';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Award, BookOpen, GraduationCap, Layers, UserCheck, UserRoundCog } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { ProgressBar } from '../../components/ui/ProgressBar';
 import { StatCard } from '../../components/ui/StatCard';
-import { Button } from '../../components/ui/Button';
-import { PageLoading } from '../../components/ui/PageLoading';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { QueryState } from '../../components/ui/QueryState';
+import { useBatches } from '../../features/batches/api';
+import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
+import { batchStatus } from '../../features/batches/format';
+import { errorText } from '../../features/batches/errorText';
+import { useCollegeRequests, useCollegeSummary, useDecideRequest } from '../../features/college/api';
+import { useCollegePlacements } from '../../features/college/data';
+
+const LINK = 'inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline';
 
 export function DashboardPage() {
-  const { data: programs, isLoading: programsLoading } = useCollegePrograms();
-  const { data: faculty, isLoading: facultyLoading } = useCollegeFaculty();
-  const { data: statistics, isLoading: statisticsLoading } = useCollegeStatistics();
-  const {
-    data: placements,
-    isLoading: placementsLoading,
-    isError: placementsError,
-  } = useCollegePlacements();
+  const summary = useCollegeSummary();
+  const batches = useBatches();
+  const requests = useCollegeRequests('pending');
+  const placements = useCollegePlacements();
+  const decide = useDecideRequest();
+  const [openBatch, setOpenBatch] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const {
-    data: attendanceReport,
-    isLoading: attendanceLoading,
-    isError: attendanceError,
-    refetch: refetchAttendance,
-  } = useCollegeAttendanceReport();
+  const s = summary.data;
+  const activeBatches = (batches.data ?? []).filter((b) => batchStatus(b.startDate, b.endDate).label !== 'Ended');
 
-  // Trainer Enrollment Requests
-  const {
-    data: enrollmentRequests,
-    isLoading: enrollmentRequestsLoading,
-    isError: enrollmentRequestsError,
-  } = useCollegeEnrollmentRequests();
-
-  const decideEnrollmentRequest = useDecideCollegeEnrollmentRequest();
-
-
-  if (
-    programsLoading ||
-    facultyLoading ||
-    statisticsLoading ||
-    placementsLoading ||
-    attendanceLoading ||
-    enrollmentRequestsLoading
-  ) {
-    return <PageLoading />;
-  }
-
-  const totalPlacements = placements?.reduce((sum, item) => sum + item.placements, 0) ?? 0;
-
-  const maxPlacements = Math.max(...(placements?.map((item) => item.placements) ?? [1]), 1);
-
-  const totalStudents = statistics?.totalStudents ?? 0;
-  const activeStudents = statistics?.activeStudents ?? 0;
-  const inactiveStudents = statistics?.inactiveStudents ?? 0;
-  const totalFaculty = statistics?.totalFaculty ?? 0;
-  const totalTrainers = statistics?.totalTrainers ?? 0;
-  const totalMentors = statistics?.totalMentors ?? 0;
-
-  const pendingRequests =
-    enrollmentRequests?.filter((request) => request.status === 'pending') ?? [];
-
-  const totalPresent = attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
-  const totalAbsent = attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
-  const totalExcused = attendanceReport?.reduce((sum, item) => sum + item.excused, 0) ?? 0;
-  const totalMarked = totalPresent + totalAbsent + totalExcused;
-
-  const overallAttendance =
-    totalPresent + totalAbsent > 0
-      ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100)
-      : 0;
-
-  const PROGRAM_BADGE = {
-    published: { tone: 'green' as const, label: 'Active' },
-    draft: { tone: 'slate' as const, label: 'Draft' },
-    archived: { tone: 'amber' as const, label: 'Archived' },
-  };
-
-  const REQUEST_BADGE = {
-    pending: { tone: 'amber' as const, label: 'Pending' },
-    approved: { tone: 'green' as const, label: 'Approved' },
-    rejected: { tone: 'red' as const, label: 'Rejected' },
-    paid: { tone: 'green' as const, label: 'Paid' },
-  };
-
-  function handleDecision(requestId: string, decision: 'approved' | 'rejected') {
-    decideEnrollmentRequest.mutate({
-      requestId,
-      decision,
-    });
+  function decideRequest(requestId: string, decision: 'approved' | 'rejected', label: string) {
+    setActionMessage(null);
+    setBusyId(requestId);
+    decide.mutate(
+      { requestId, decision },
+      {
+        onSuccess: () => setActionMessage({ ok: true, text: `${label} ${decision}.` }),
+        onError: (err) => setActionMessage({ ok: false, text: errorText(err, 'The decision could not be saved.') }),
+        onSettled: () => setBusyId(null),
+      }
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="mb-1 text-xl font-semibold text-slate-900">College Dashboard</h1>
-        <p className="text-sm text-slate-500">
-          Overview of students, faculty, programs, attendance, and placement performance.
-        </p>
-      </div>
+      <PageHeader title="College Dashboard" subtitle="Manage and monitor your institution's academic activities." />
 
-      {/* Main Dashboard Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <StatCard
-          image="/images/dashboard/courses.svg"
-          label="Active Programs"
-          value={String(programs?.filter((program) => program.status === 'published').length ?? 0)}
-        />
-
-        <StatCard
-          image="/images/dashboard/students.svg"
-          label="Total Students"
-          value={String(totalStudents)}
-        />
-
-        <StatCard
-          image="/images/dashboard/faculty.svg"
-          label="Total Faculty"
-          value={String(totalFaculty)}
-        />
-
-        <StatCard
-          image="/images/dashboard/placements.svg"
-          label="Placements"
-          value={placementsError ? 'Unavailable' : String(totalPlacements)}
-        />
-
-        <StatCard
-          image="/images/dashboard/students.svg"
-          label="Active Students"
-          value={String(activeStudents)}
-        />
-      </div>
-
-      {/* Student and Faculty Statistics */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-slate-900">Student Statistics</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                College-wide student enrollment overview
-              </p>
-            </div>
-            <GraduationCap className="text-blue-600" size={24} />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl bg-blue-50 p-3">
-              <Users size={18} className="text-blue-600" />
-              <p className="mt-2 text-xs text-slate-500">Total</p>
-              <p className="text-2xl font-bold text-blue-700">{totalStudents}</p>
-            </div>
-
-            <div className="rounded-xl bg-green-50 p-3">
-              <UserCheck size={18} className="text-green-600" />
-              <p className="mt-2 text-xs text-slate-500">Active</p>
-              <p className="text-2xl font-bold text-green-700">{activeStudents}</p>
-            </div>
-
-            <div className="rounded-xl bg-amber-50 p-3">
-              <UserX size={18} className="text-amber-600" />
-              <p className="mt-2 text-xs text-slate-500">Inactive</p>
-              <p className="text-2xl font-bold text-amber-700">{inactiveStudents}</p>
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <div className="mb-2 flex justify-between text-xs text-slate-500">
-              <span>Active enrollment ratio</span>
-              <span>
-                {totalStudents ? `${Math.round((activeStudents / totalStudents) * 100)}%` : '0%'}
-              </span>
-            </div>
-
-            <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-green-500 transition-all"
-                style={{
-                  width: `${totalStudents ? (activeStudents / totalStudents) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <p className="mt-3 text-xs text-slate-400">
-            Active means having at least one active course enrollment.
-          </p>
-        </Card>
-
-        <Card>
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-slate-900">Faculty Statistics</h2>
-              <p className="mt-1 text-xs text-slate-500">Trainers and mentors overview</p>
-            </div>
-            <Users className="text-purple-600" size={24} />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl bg-blue-50 p-3">
-              <Users size={18} className="text-blue-600" />
-              <p className="mt-2 text-xs text-slate-500">Total Faculty</p>
-              <p className="text-2xl font-bold text-blue-700">{totalFaculty}</p>
-            </div>
-
-            <div className="rounded-xl bg-purple-50 p-3">
-              <BookOpen size={18} className="text-purple-600" />
-              <p className="mt-2 text-xs text-slate-500">Trainers</p>
-              <p className="text-2xl font-bold text-purple-700">{totalTrainers}</p>
-            </div>
-
-            <div className="rounded-xl bg-orange-50 p-3">
-              <GraduationCap size={18} className="text-orange-600" />
-              <p className="mt-2 text-xs text-slate-500">Mentors</p>
-              <p className="text-2xl font-bold text-orange-700">{totalMentors}</p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="bg-purple-500 transition-all"
-              style={{
-                width: `${totalFaculty ? (totalTrainers / totalFaculty) * 100 : 0}%`,
-              }}
-            />
-            <div
-              className="bg-orange-400 transition-all"
-              style={{
-                width: `${totalFaculty ? (totalMentors / totalFaculty) * 100 : 0}%`,
-              }}
-            />
-          </div>
-
-          <div className="mt-3 flex gap-5 text-xs text-slate-500">
-            <span>● Trainers</span>
-            <span>● Mentors</span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Trainer Enrollment Requests */}
-      <Card>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <GraduationCap className="text-blue-600" size={22} />
-              <h2 className="font-semibold text-slate-900">Trainer Enrollment Requests</h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Review requests from trainers to enroll existing college students into their courses.
-            </p>
-          </div>
-
-          <div className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-            {pendingRequests.length} Pending
-          </div>
+      <QueryState isLoading={summary.isLoading} error={summary.error} onRetry={() => void summary.refetch()}>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <Link to="/college/students"><StatCard icon={GraduationCap} label="Students" value={String(s?.students ?? 0)} /></Link>
+          <Link to="/college/batches"><StatCard icon={Layers} iconClassName="bg-violet-50 text-violet-600" label="Batches" value={String(s?.batches ?? 0)} /></Link>
+          <Link to="/college/courses"><StatCard icon={BookOpen} iconClassName="bg-sky-50 text-sky-600" label="Courses" value={String(s?.courses ?? 0)} /></Link>
+          <Link to="/college/faculty"><StatCard icon={UserRoundCog} iconClassName="bg-emerald-50 text-emerald-600" label="Faculty" value={String(s?.faculty ?? 0)} /></Link>
+          <Link to="/college/requests"><StatCard icon={UserCheck} iconClassName="bg-amber-50 text-amber-600" label="Pending Requests" value={String(s?.pendingRequests ?? 0)} /></Link>
         </div>
+      </QueryState>
 
-        {enrollmentRequestsError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
-            <div className="flex items-center gap-2 text-red-700">
-              <AlertCircle size={18} />
-              <p className="text-sm font-medium">Unable to load enrollment requests.</p>
-            </div>
-            <p className="mt-1 text-xs text-red-600">
-              Please check your connection and refresh the page.
-            </p>
-          </div>
-        ) : !enrollmentRequests?.length ? (
-          <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
-            <ClipboardCheck size={34} className="mx-auto text-slate-300" />
-            <p className="mt-3 text-sm font-medium text-slate-600">No enrollment requests found.</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Requests submitted by trainers will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {enrollmentRequests.map((request) => {
-              const statusBadge = REQUEST_BADGE[request.status];
-
-              return (
-                <div key={request.id} className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{request.course.title}</h3>
-                      <p className="mt-1 text-xs text-slate-500">Course enrollment request</p>
-                    </div>
-
-                    <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs text-slate-500">Student</p>
-                      <p className="mt-1 break-all text-sm font-medium text-slate-800">
-                        {request.student.email}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs text-slate-500">Requested by Trainer</p>
-                      <p className="mt-1 break-all text-sm font-medium text-slate-800">
-                        {request.trainer.email}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                    <Clock size={14} />
-                    Requested on: {new Date(request.requestedAt).toLocaleDateString()}
-                  </div>
-
-                  {request.status === 'pending' && (
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      <button
-                        type="button"
-                        disabled={decideEnrollmentRequest.isPending}
-                        onClick={() => handleDecision(request.id, 'approved')}
-                        className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <CheckCircle size={16} />
-                        Approve
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={decideEnrollmentRequest.isPending}
-                        onClick={() => handleDecision(request.id, 'rejected')}
-                        className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <XCircle size={16} />
-                        Reject
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {decideEnrollmentRequest.isError && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
-            <p className="text-sm text-red-700">
-              Unable to update the enrollment request. Please try again.
-            </p>
-          </div>
-        )}
-      </Card>
-
-      {/* Course-wise Attendance Report */}
       <Card>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <ClipboardCheck className="text-blue-600" size={21} />
-              <h2 className="font-semibold text-slate-900">Course-wise Attendance Report</h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Attendance recorded by trainers for your college students
-            </p>
-          </div>
-
-          <Button type="button" onClick={() => refetchAttendance()}>
-            Refresh
-          </Button>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="font-semibold text-slate-900">Active Batches</h2>
+          <Link to="/college/batches" className={LINK}>View all <ArrowRight size={14} /></Link>
         </div>
-
-        {attendanceError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
-            <div className="flex items-center gap-2 text-red-700">
-              <AlertCircle size={18} />
-              <p className="text-sm font-medium">Unable to load attendance report.</p>
-            </div>
-            <p className="mt-1 text-xs text-red-600">Please check your connection and try again.</p>
-            <button
-              type="button"
-              onClick={() => refetchAttendance()}
-              className="mt-3 text-sm font-semibold text-red-700 underline"
-            >
-              Try again
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-blue-50 p-3">
-                <BookOpen size={18} className="text-blue-600" />
-                <p className="mt-2 text-xs text-slate-500">Courses</p>
-                <p className="text-2xl font-bold text-blue-700">{attendanceReport?.length ?? 0}</p>
-              </div>
-
-              <div className="rounded-xl bg-green-50 p-3">
-                <UserCheck size={18} className="text-green-600" />
-                <p className="mt-2 text-xs text-slate-500">Present</p>
-                <p className="text-2xl font-bold text-green-700">{totalPresent}</p>
-              </div>
-
-              <div className="rounded-xl bg-red-50 p-3">
-                <UserX size={18} className="text-red-600" />
-                <p className="mt-2 text-xs text-slate-500">Absent</p>
-                <p className="text-2xl font-bold text-red-700">{totalAbsent}</p>
-              </div>
-
-              <div className="rounded-xl bg-amber-50 p-3">
-                <AlertCircle size={18} className="text-amber-600" />
-                <p className="mt-2 text-xs text-slate-500">Excused</p>
-                <p className="text-2xl font-bold text-amber-700">{totalExcused}</p>
-              </div>
-            </div>
-
-            <div className="mb-5 rounded-xl border border-slate-100 p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <TrendingUp size={18} className="text-blue-600" />
-                  <span className="text-sm font-medium text-slate-700">Overall Attendance</span>
-                </div>
-                <span className="text-xl font-bold text-slate-900">{overallAttendance}%</span>
-              </div>
-
-              <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-green-500 transition-all"
-                  style={{ width: `${overallAttendance}%` }}
-                />
-              </div>
-              <p className="mt-2 text-xs text-slate-400">
-                Based on present and absent records. Excused records are excluded.
-                {` ${totalMarked} total records.`}
-              </p>
-            </div>
-
-            {!attendanceReport?.length ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
-                <ClipboardCheck size={34} className="mx-auto text-slate-300" />
-                <p className="mt-3 text-sm font-medium text-slate-600">
-                  No course attendance data available yet.
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  Courses with active or completed college enrollments will appear here. Attendance
-                  will update after trainers mark students present, absent, or excused.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs text-slate-500">
-                      <th className="px-3 py-3 font-medium">Course</th>
-                      <th className="px-3 py-3 text-center font-medium">Enrolled</th>
-                      <th className="px-3 py-3 text-center font-medium">Present</th>
-                      <th className="px-3 py-3 text-center font-medium">Absent</th>
-                      <th className="px-3 py-3 text-center font-medium">Excused</th>
-                      <th className="px-3 py-3 text-center font-medium">Attendance</th>
+        <QueryState isLoading={batches.isLoading} error={batches.error} onRetry={() => void batches.refetch()}>
+          {activeBatches.length === 0 ? (
+            <p className="py-4 text-sm text-slate-500">No active batches. The Super Admin creates batches for your college.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] text-sm">
+                <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
+                  <tr>
+                    <th className="rounded-l-lg px-3 py-2">Batch</th>
+                    <th className="px-3 py-2">Course</th>
+                    <th className="px-3 py-2">Students</th>
+                    <th className="px-3 py-2">Progress</th>
+                    <th className="rounded-r-lg px-3 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeBatches.slice(0, 5).map((b) => (
+                    <tr key={b.id}>
+                      <td className="px-3 py-2.5 font-medium text-slate-800">{b.name}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{b.course?.title ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-slate-700">{b.studentCount}</td>
+                      <td className="w-44 px-3 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1"><ProgressBar percent={b.progressPercent} colorClassName="bg-emerald-500" /></div>
+                          <span className="w-9 text-right text-xs text-slate-600">{b.progressPercent}%</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <button type="button" className="text-sm font-medium text-blue-600 hover:underline" onClick={() => setOpenBatch(b.id)}>
+                          View details
+                        </button>
+                      </td>
                     </tr>
-                  </thead>
-
-                  <tbody>
-                    {attendanceReport.map((course) => (
-                      <tr
-                        key={course.courseId}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-                      >
-                        <td className="px-3 py-4">
-                          <p className="text-sm font-semibold text-slate-800">
-                            {course.courseTitle}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {course.totalRecords} attendance records
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-4 text-center text-sm font-medium text-slate-700">
-                          {course.studentsEnrolled}
-                        </td>
-
-                        <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-green-700">{course.present}</span>
-                        </td>
-
-                        <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-red-600">{course.absent}</span>
-                        </td>
-
-                        <td className="px-3 py-4 text-center">
-                          <span className="font-semibold text-amber-600">{course.excused}</span>
-                        </td>
-
-                        <td className="px-3 py-4 text-center">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-sm font-bold text-slate-800">
-                              {course.attendancePercentage}%
-                            </span>
-                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                              <div
-                                className="h-full rounded-full bg-green-500"
-                                style={{
-                                  width: `${course.attendancePercentage}%`,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </QueryState>
       </Card>
 
-      {/* Programs and Faculty Overview */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">Programs / Active Courses</h2>
-
-          <div className="flex flex-col divide-y divide-slate-100">
-            {programs?.length === 0 && (
-              <p className="py-4 text-sm text-slate-400">
-                No students at this college have enrolled in a course yet.
-              </p>
-            )}
-
-            {programs?.map((program) => {
-              const badge = PROGRAM_BADGE[program.status];
-
-              return (
-                <div
-                  key={program.courseId}
-                  className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{program.title}</p>
-                    <p className="text-xs text-slate-500">
-                      {program.studentsEnrolled} students enrolled
-                    </p>
-                  </div>
-
-                  <Badge tone={badge.tone}>{badge.label}</Badge>
-                </div>
-              );
-            })}
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold text-slate-900">Enrollment Requests</h2>
+            {(requests.data?.length ?? 0) > 0 && <Badge tone="amber">{requests.data?.length} pending</Badge>}
           </div>
+          {actionMessage && (
+            <p className={`mb-2 rounded-lg px-3 py-2 text-xs ${actionMessage.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>
+              {actionMessage.text}
+            </p>
+          )}
+          <QueryState isLoading={requests.isLoading} error={requests.error} onRetry={() => void requests.refetch()}>
+            {(requests.data ?? []).length === 0 ? (
+              <p className="py-3 text-sm text-slate-500">No pending requests.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {(requests.data ?? []).slice(0, 3).map((r) => {
+                  const studentName = r.student.studentProfile?.name ?? r.student.email;
+                  return (
+                    <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-800">{r.course.title}</p>
+                        <p className="truncate text-xs text-slate-500">{studentName} · requested by {r.trainer.email}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" disabled={busyId !== null} onClick={() => decideRequest(r.id, 'approved', studentName)} className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
+                          {busyId === r.id && decide.variables?.decision === 'approved' ? 'Approving…' : 'Approve'}
+                        </button>
+                        <button type="button" disabled={busyId !== null} onClick={() => decideRequest(r.id, 'rejected', studentName)} className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50">
+                          {busyId === r.id && decide.variables?.decision === 'rejected' ? 'Rejecting…' : 'Reject'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </QueryState>
+          <Link to="/college/requests" className={`${LINK} mt-3`}>View all requests</Link>
         </Card>
 
         <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">Faculty Overview</h2>
-
-          <div className="flex flex-col divide-y divide-slate-100">
-            {faculty?.length === 0 && (
-              <p className="py-4 text-sm text-slate-400">
-                No trainers or mentors are linked to this college yet.
-              </p>
+          <h2 className="mb-3 font-semibold text-slate-900">Attendance Overview</h2>
+          <QueryState isLoading={summary.isLoading} error={summary.error}>
+            {s?.attendancePercent === null || s?.attendancePercent === undefined ? (
+              <p className="py-2 text-sm text-slate-500">Not recorded yet — attendance applies to offline sessions.</p>
+            ) : (
+              <>
+                <p className="text-4xl font-bold text-emerald-700">{s.attendancePercent}%</p>
+                <div className="mt-3"><ProgressBar percent={s.attendancePercent} colorClassName="bg-emerald-500" /></div>
+              </>
             )}
-
-            {faculty?.map((member) => (
-              <div
-                key={member.userId}
-                className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-              >
-                <div>
-                  <p className="text-sm font-medium text-slate-800">{member.email}</p>
-                  <p className="text-xs capitalize text-slate-500">{member.role}</p>
-                </div>
-
-                <span className="text-xs text-slate-500">
-                  {member.workload} {member.role === 'trainer' ? 'teams' : 'students'}
-                </span>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="text-xs text-slate-500">Average course progress</p>
+                <p className="font-semibold text-slate-800">{s?.averageProgress ?? 0}%</p>
               </div>
-            ))}
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="flex items-center gap-1 text-xs text-slate-500"><Award size={12} /> Certificates issued</p>
+                <p className="font-semibold text-slate-800">{s?.certificatesIssued ?? 0}</p>
+              </div>
+            </div>
+          </QueryState>
+          <div className="mt-3 flex flex-wrap gap-4">
+            <Link to="/college/attendance" className={LINK}>View attendance report</Link>
+            <Link to="/college/progress" className={LINK}>Progress reports</Link>
           </div>
         </Card>
       </div>
 
-      {/* Placements and Events */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">Placement Stats</h2>
-
-          {placementsError ? (
-            <p className="text-sm text-red-600">Placement statistics could not be loaded.</p>
-          ) : placements?.length ? (
-            <div className="flex flex-col gap-3">
-              {placements.map((stat) => (
-                <div key={stat.domain}>
-                  <div className="mb-1 flex items-center justify-between text-sm">
-                    <span className="text-slate-700">{stat.domain}</span>
-                    <span className="text-slate-500">{stat.placements}</span>
-                  </div>
-
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-blue-600"
-                      style={{
-                        width: `${(stat.placements / maxPlacements) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </div>
+      <Card>
+        <h2 className="mb-3 font-semibold text-slate-900">Placements</h2>
+        <QueryState isLoading={placements.isLoading} error={placements.error} onRetry={() => void placements.refetch()}>
+          {(placements.data ?? []).length === 0 ? (
+            <p className="text-sm text-slate-500">No placement records yet.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {(placements.data ?? []).map((p) => (
+                <span key={p.domain} className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700">
+                  {p.domain}: <b>{p.placements}</b>
+                </span>
               ))}
             </div>
-          ) : (
-            <p className="text-sm text-slate-500">No placement records found yet.</p>
           )}
-        </Card>
+        </QueryState>
+      </Card>
 
-        <Card>
-          <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
-            <CalendarPlus size={16} />
-            Host an Event
-          </h2>
-
-<HostEventForm compact />
-        </Card>
-      </div>
+      <BatchDetailModal batchId={openBatch} onClose={() => setOpenBatch(null)} canManageMembers={false} />
     </div>
   );
 }

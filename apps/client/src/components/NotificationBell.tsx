@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Briefcase, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
+import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
 import type { NotificationDto, NotificationType } from '@forge-loom/shared-types';
 import {
   useMarkAllNotificationsRead,
@@ -19,6 +19,8 @@ const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   batch_assigned: Layers,
   resource_shared: FolderOpen,
   assessment_graded: ClipboardCheck,
+  enrollment_request: UserPlus,
+  enrollment_decided: UserCheck,
 };
 
 function formatRelativeTime(iso: string): string {

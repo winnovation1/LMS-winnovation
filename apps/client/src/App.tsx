@@ -133,6 +133,27 @@ const TalentPoolPage = lazy(() =>
 const CollegeDashboardPage = lazy(() =>
   import('./pages/college/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const CollegeStudentsPage = lazy(() =>
+  import('./pages/college/StudentsPage').then((m) => ({ default: m.StudentsPage }))
+);
+const CollegeCoursesPage = lazy(() =>
+  import('./pages/college/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const CollegeFacultyPage = lazy(() =>
+  import('./pages/college/FacultyPage').then((m) => ({ default: m.FacultyPage }))
+);
+const CollegeRequestsPage = lazy(() =>
+  import('./pages/college/RequestsPage').then((m) => ({ default: m.RequestsPage }))
+);
+const CollegeAttendancePage = lazy(() =>
+  import('./pages/college/AttendancePage').then((m) => ({ default: m.AttendancePage }))
+);
+const CollegeProgressPage = lazy(() =>
+  import('./pages/college/ProgressPage').then((m) => ({ default: m.ProgressPage }))
+);
+const CollegeCertificatesPage = lazy(() =>
+  import('./pages/college/CertificatesPage').then((m) => ({ default: m.CertificatesPage }))
+);
 const CollegeBatchesPage = lazy(() =>
   import('./pages/college/BatchesPage').then((m) => ({ default: m.BatchesPage }))
 );
@@ -331,7 +352,14 @@ export function App() {
                   Role.CollegeAdmin,
                   <>
                     <Route index element={<CollegeDashboardPage />} />
+                    <Route path="students" element={<CollegeStudentsPage />} />
                     <Route path="batches" element={<CollegeBatchesPage />} />
+                    <Route path="courses" element={<CollegeCoursesPage />} />
+                    <Route path="faculty" element={<CollegeFacultyPage />} />
+                    <Route path="requests" element={<CollegeRequestsPage />} />
+                    <Route path="attendance" element={<CollegeAttendancePage />} />
+                    <Route path="progress" element={<CollegeProgressPage />} />
+                    <Route path="certificates" element={<CollegeCertificatesPage />} />
                     <Route path="teams" element={<CollegeTeamsPage />} />
                     <Route path="events" element={<CollegeEventsPage />} />
                   </>

@@ -1,27 +1,15 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Layers, TrendingUp, Users } from 'lucide-react';
 import { PageHeader, LoadError } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { StatCard } from '../../components/ui/StatCard';
-import { apiRequest } from '../../lib/apiClient';
 import { errorText } from '../../features/batches/errorText';
 import { useBatches } from '../../features/batches/api';
 import { BatchList } from '../../features/batches/BatchList';
 import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
 
-interface PersonOption {
-  id: string;
-  name: string;
-  email: string;
-}
-
 export function BatchesPage() {
   const { data: batches = [], isLoading, error: batchesError, refetch: batchesRefetch } = useBatches();
-  const { data: options } = useQuery({
-    queryKey: ['teams', 'options'],
-    queryFn: () => apiRequest<{ students: PersonOption[] }>('/api/teams/options'),
-  });
   const [openId, setOpenId] = useState<string | null>(null);
 
   if (isLoading) return <PageLoading />;
@@ -30,7 +18,7 @@ export function BatchesPage() {
 
   return (
     <div>
-      <PageHeader title="Batches" subtitle="Your college's batches. Enroll your students by search, email or Excel sheet." />
+      <PageHeader title="Batches" subtitle="Your college's batches — course, trainer, mentor, students, dates and progress. The Super Admin manages batch membership." />
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard icon={Layers} label="Batches" value={String(batches.length)} />
         <StatCard icon={Users} iconClassName="bg-emerald-50 text-emerald-600" label="Students in batches" value={String(students)} />
@@ -46,7 +34,7 @@ export function BatchesPage() {
       {batchesError && (
         <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />
       )}
-      <BatchDetailModal batchId={openId} onClose={() => setOpenId(null)} canManageMembers candidates={options?.students ?? []} />
+      <BatchDetailModal batchId={openId} onClose={() => setOpenId(null)} canManageMembers={false} />
     </div>
   );
 }

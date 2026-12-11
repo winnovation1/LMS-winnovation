@@ -64,7 +64,9 @@ export interface CollegeCourseAttendanceDto {
   absent: number;
   excused: number;
   totalRecords: number;
-  attendancePercentage: number;
+  deliveryMode: 'online' | 'offline';
+  /** null = online course or nothing recorded yet. */
+  attendancePercentage: number | null;
 }
 
 export function useCollegeAttendanceReport() {
