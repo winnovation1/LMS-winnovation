@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
 import type { NotificationDto, NotificationType } from '@forge-loom/shared-types';
 import {
@@ -35,6 +36,23 @@ function formatRelativeTime(iso: string): string {
 
 export function NotificationBell() {
   const { data: notifications } = useMyNotifications();
+  const queryClient = useQueryClient();
+  const lastSeenRef = useRef<string | null>(null);
+
+  // A batch, enrollment or grade notification means data on other pages
+  // changed: refresh it so the new batch/course shows without a page reload.
+  useEffect(() => {
+    const newest = notifications?.find((n) =>
+      ['batch_assigned', 'enrollment_decided', 'resource_shared', 'assessment_graded'].includes(n.type)
+    );
+    if (!newest) return;
+    if (lastSeenRef.current && lastSeenRef.current !== newest.id) {
+      for (const key of [['student'], ['batches'], ['assessments'], ['class-resources']]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    }
+    lastSeenRef.current = newest.id;
+  }, [notifications, queryClient]);
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const [open, setOpen] = useState(false);

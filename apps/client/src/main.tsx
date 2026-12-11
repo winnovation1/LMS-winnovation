@@ -16,7 +16,6 @@ const queryClient = new QueryClient({
         if (error instanceof ApiClientError && error.status === 503) return false;
         return failureCount < 1;
       },
-      refetchOnWindowFocus: false,
     },
   },
 });
