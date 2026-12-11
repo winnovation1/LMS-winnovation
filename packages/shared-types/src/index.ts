@@ -26,3 +26,4 @@ export * from './youtube.js';
 export * from './coursePricing.js';
 export * from './classResource.js';
 export * from './people.js';
+export * from './trainerEnrollmentRequest.js';
