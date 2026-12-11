@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "pretypecheck": "tsc -p ../../packages/shared-types",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/scripts/resetAndSeed.ts",
     "test": "vitest run",
