@@ -1,4 +1,3 @@
-
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
 import { createCollegeSchema } from './college.validation.js';
@@ -64,16 +63,19 @@ export async function partners(_req: Request, res: Response): Promise<void> {
   });
 }
 // College Course-wise Attendance Report
-export async function myAttendanceReport(
-  req: Request,
-  res: Response
-): Promise<void> {
+export async function myAttendanceReport(req: Request, res: Response): Promise<void> {
   const collegeId = requireOwnCollegeId(req);
 
-  const attendanceReport =
-    await collegeService.getCollegeAttendanceReport(collegeId);
+  const attendanceReport = await collegeService.getCollegeAttendanceReport(collegeId);
 
   res.json({
     attendanceReport,
   });
+}
+
+export async function myPlacements(req: Request, res: Response): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+  const placements = await collegeService.getCollegePlacements(collegeId);
+
+  res.json({ placements });
 }

@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Copy,
   FileText,
   Lightbulb,
   Mail,
@@ -65,7 +64,6 @@ export function MentorSessionsPage() {
   const [messageText, setMessageText] = useState('');
   const [messageError, setMessageError] = useState<string | null>(null);
   const [messageSent, setMessageSent] = useState(false);
-  const [copiedMentorEmail, setCopiedMentorEmail] = useState(false);
 
   const sessions = useMemo(() => data ?? [], [data]);
 
@@ -183,13 +181,6 @@ export function MentorSessionsPage() {
     setMessageError(null);
     setMessageSent(false);
     setMessageOpen(true);
-  }
-
-  async function handleCopyMentorEmail() {
-    if (!selected?.mentorName) return;
-    await navigator.clipboard?.writeText(selected.mentorName).catch(() => undefined);
-    setCopiedMentorEmail(true);
-    setTimeout(() => setCopiedMentorEmail(false), 2000);
   }
 
   async function handleSendMentorMessage(e: React.FormEvent) {
@@ -513,29 +504,14 @@ export function MentorSessionsPage() {
                         <p className="text-[11px] text-slate-400 truncate">{selected.mentorTitle || 'Mentor'}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleCopyMentorEmail}
-                        title={selected.mentorName ? `Copy ${selected.mentorName}` : 'Copy email'}
-                        className="rounded-xl border border-slate-200/80 p-2 text-slate-500 hover:bg-slate-50 hover:text-[#2161F5] transition-colors cursor-pointer"
-                        aria-label="Copy mentor email"
-                      >
-                        {copiedMentorEmail ? (
-                          <Check size={14} className="text-emerald-600" />
-                        ) : (
-                          <Copy size={14} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={openMessageModal}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#2161F5] hover:bg-blue-100/70 transition-colors cursor-pointer"
-                      >
-                        <MessageSquare size={13} />
-                        <span>Message</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={openMessageModal}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#2161F5] hover:bg-blue-100/70 transition-colors cursor-pointer"
+                    >
+                      <MessageSquare size={13} />
+                      <span>Message</span>
+                    </button>
                   </div>
 
                   {/* Agenda */}
@@ -1107,28 +1083,6 @@ export function MentorSessionsPage() {
                 <span>{messageError}</span>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
-              <span className="truncate">Email: {selected?.mentorName}</span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyMentorEmail}
-                  className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-[#2161F5] cursor-pointer"
-                >
-                  {copiedMentorEmail ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                  <span>{copiedMentorEmail ? 'Copied' : 'Copy'}</span>
-                </button>
-                <span className="text-slate-300">·</span>
-                <a
-                  href={`mailto:${selected?.mentorName || ''}`}
-                  className="inline-flex items-center gap-1 font-semibold text-[#2161F5] hover:underline"
-                >
-                  <Mail size={12} />
-                  <span>Open Email App</span>
-                </a>
-              </div>
-            </div>
 
             <div className="flex gap-3 pt-1">
               <button

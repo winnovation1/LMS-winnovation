@@ -256,6 +256,8 @@ export function useMentorNotifications() {
           id: n.id,
           title: n.title,
           body: n.body,
+          read: n.read,
+          createdAt: n.createdAt,
           timeLabel: formatNotificationTimeLabel(n.createdAt),
         }))
       ),

@@ -1,4 +1,3 @@
-
 import { Router } from 'express';
 import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
@@ -17,6 +16,7 @@ import {
   myPrograms,
   myStatistics,
   myAttendanceReport,
+  myPlacements,
   partners,
 } from './college.controller.js';
 
@@ -26,20 +26,10 @@ export const collegeRouter = Router();
 collegeRouter.get('/', asyncHandler(list));
 
 // Create college — Forge Admin only
-collegeRouter.post(
-  '/',
-  authenticate,
-  authorize(Role.ForgeAdmin),
-  asyncHandler(create)
-);
+collegeRouter.post('/', authenticate, authorize(Role.ForgeAdmin), asyncHandler(create));
 
 // Partner colleges — Sponsor only
-collegeRouter.get(
-  '/partners',
-  authenticate,
-  authorize(Role.Sponsor),
-  asyncHandler(partners)
-);
+collegeRouter.get('/partners', authenticate, authorize(Role.Sponsor), asyncHandler(partners));
 
 // College programs — College Admin only
 collegeRouter.get(
@@ -71,6 +61,14 @@ collegeRouter.get(
   authenticate,
   authorize(Role.CollegeAdmin),
   asyncHandler(myAttendanceReport)
+);
+
+// College placement statistics — College Admin only
+collegeRouter.get(
+  '/mine/placements',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myPlacements)
 );
 
 // View trainer enrollment requests — College Admin only
