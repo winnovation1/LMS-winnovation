@@ -5,6 +5,7 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 import {
+  bulkApprove as bulkApproveEnrollmentRequests,
   listMine as listEnrollmentRequests,
   decide as decideEnrollmentRequest,
 } from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
@@ -85,4 +86,11 @@ collegeRouter.post(
   authenticate,
   authorize(Role.CollegeAdmin),
   asyncHandler(decideEnrollmentRequest)
+);
+
+collegeRouter.post(
+  '/mine/enrollment-requests/bulk-approve',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(bulkApproveEnrollmentRequests)
 );

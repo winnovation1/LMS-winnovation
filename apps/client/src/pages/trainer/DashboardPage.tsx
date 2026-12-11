@@ -25,6 +25,7 @@ import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { PageLoading } from '../../components/ui/PageLoading';
+import { BulkEnrollmentRequestPanel } from '../../features/trainer/BulkEnrollmentRequestPanel';
 
 export function DashboardPage() {
   const {
@@ -255,6 +256,8 @@ export function DashboardPage() {
           </button>
         </form>
       </Card>
+
+      <BulkEnrollmentRequestPanel courses={publishedCourses} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 

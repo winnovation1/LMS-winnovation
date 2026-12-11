@@ -24,3 +24,4 @@ export * from './adminAnalytics.js';
 export * from './placement.js';
 export * from './youtube.js';
 export * from './coursePricing.js';
+export * from './trainerEnrollmentRequest.js';

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   CalendarPlus,
   GraduationCap,
@@ -23,6 +23,7 @@ import {
   useCollegeAttendanceReport,
   useCollegeEnrollmentRequests,
   useDecideCollegeEnrollmentRequest,
+  useBulkApproveCollegeEnrollmentRequests,
 } from '../../features/college/hooks';
 
 import { Card } from '../../components/ui/Card';
@@ -57,10 +58,26 @@ export function DashboardPage() {
   } = useCollegeEnrollmentRequests();
 
   const decideEnrollmentRequest = useDecideCollegeEnrollmentRequest();
+  const bulkApproveEnrollmentRequests = useBulkApproveCollegeEnrollmentRequests();
 
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [hosted, setHosted] = useState(false);
+  const [selectedRequestIds, setSelectedRequestIds] = useState<string[]>([]);
+
+  const pendingRequests =
+    enrollmentRequests?.filter((request) => request.status === 'pending') ?? [];
+
+  useEffect(() => {
+    const pendingIds = new Set(
+      (enrollmentRequests ?? [])
+        .filter((request) => request.status === 'pending')
+        .map((request) => request.id)
+    );
+    setSelectedRequestIds((current) =>
+      current.filter((requestId) => pendingIds.has(requestId))
+    );
+  }, [enrollmentRequests]);
 
   if (
     programsLoading ||
@@ -83,9 +100,6 @@ export function DashboardPage() {
   const totalFaculty = statistics?.totalFaculty ?? 0;
   const totalTrainers = statistics?.totalTrainers ?? 0;
   const totalMentors = statistics?.totalMentors ?? 0;
-
-  const pendingRequests =
-    enrollmentRequests?.filter((request) => request.status === 'pending') ?? [];
 
   const totalPresent = attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
   const totalAbsent = attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
@@ -126,6 +140,32 @@ export function DashboardPage() {
       decision,
     });
   }
+
+  function toggleRequest(requestId: string) {
+    setSelectedRequestIds((current) =>
+      current.includes(requestId)
+        ? current.filter((id) => id !== requestId)
+        : [...current, requestId]
+    );
+  }
+
+  function toggleAllPending() {
+    const pendingIds = pendingRequests.map((request) => request.id);
+    setSelectedRequestIds((current) =>
+      current.length === pendingIds.length ? [] : pendingIds
+    );
+  }
+
+  function handleBulkApprove() {
+    if (selectedRequestIds.length === 0) return;
+    bulkApproveEnrollmentRequests.mutate(selectedRequestIds, {
+      onSuccess: () => setSelectedRequestIds([]),
+    });
+  }
+
+  const allPendingSelected =
+    pendingRequests.length > 0 &&
+    selectedRequestIds.length === pendingRequests.length;
 
   return (
     <div className="space-y-6">
@@ -294,6 +334,39 @@ export function DashboardPage() {
           </div>
         </div>
 
+        {pendingRequests.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={allPendingSelected}
+                onChange={toggleAllPending}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Select all pending
+            </label>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-500">
+                {selectedRequestIds.length} selected
+              </span>
+              <Button
+                type="button"
+                onClick={handleBulkApprove}
+                disabled={
+                  selectedRequestIds.length === 0 ||
+                  bulkApproveEnrollmentRequests.isPending ||
+                  decideEnrollmentRequest.isPending
+                }
+              >
+                <CheckCircle size={16} />
+                {bulkApproveEnrollmentRequests.isPending
+                  ? 'Approving…'
+                  : 'Approve selected'}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {enrollmentRequestsError ? (
           <div className="rounded-xl border border-red-200 bg-red-50 p-4">
             <div className="flex items-center gap-2 text-red-700">
@@ -318,11 +391,33 @@ export function DashboardPage() {
               const statusBadge = REQUEST_BADGE[request.status];
 
               return (
-                <div key={request.id} className="rounded-xl border border-slate-200 p-4">
+                <div
+                  key={request.id}
+                  className={`rounded-xl border p-4 ${
+                    selectedRequestIds.includes(request.id)
+                      ? 'border-blue-300 bg-blue-50/30'
+                      : 'border-slate-200'
+                  }`}
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{request.course.title}</h3>
-                      <p className="mt-1 text-xs text-slate-500">Course enrollment request</p>
+                    <div className="flex items-start gap-3">
+                      {request.status === 'pending' && (
+                        <input
+                          type="checkbox"
+                          checked={selectedRequestIds.includes(request.id)}
+                          onChange={() => toggleRequest(request.id)}
+                          aria-label={`Select request for ${request.student.email}`}
+                          className="mt-1 h-4 w-4 rounded border-slate-300"
+                        />
+                      )}
+                      <div>
+                        <h3 className="font-semibold text-slate-900">
+                          {request.course.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Course enrollment request
+                        </p>
+                      </div>
                     </div>
 
                     <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
@@ -353,7 +448,10 @@ export function DashboardPage() {
                     <div className="mt-4 flex flex-wrap gap-3">
                       <button
                         type="button"
-                        disabled={decideEnrollmentRequest.isPending}
+                        disabled={
+                          decideEnrollmentRequest.isPending ||
+                          bulkApproveEnrollmentRequests.isPending
+                        }
                         onClick={() => handleDecision(request.id, 'approved')}
                         className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -363,7 +461,10 @@ export function DashboardPage() {
 
                       <button
                         type="button"
-                        disabled={decideEnrollmentRequest.isPending}
+                        disabled={
+                          decideEnrollmentRequest.isPending ||
+                          bulkApproveEnrollmentRequests.isPending
+                        }
                         onClick={() => handleDecision(request.id, 'rejected')}
                         className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -382,6 +483,26 @@ export function DashboardPage() {
           <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
             <p className="text-sm text-red-700">
               Unable to update the enrollment request. Please try again.
+            </p>
+          </div>
+        )}
+
+        {bulkApproveEnrollmentRequests.isError && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
+            <p className="text-sm text-red-700">
+              Unable to approve the selected requests. Please try again.
+            </p>
+          </div>
+        )}
+
+        {bulkApproveEnrollmentRequests.data && (
+          <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3">
+            <p className="text-sm font-medium text-green-800">
+              Bulk approval completed
+            </p>
+            <p className="mt-1 text-xs text-green-700">
+              {bulkApproveEnrollmentRequests.data.summary.approved} approved,{' '}
+              {bulkApproveEnrollmentRequests.data.summary.skipped} skipped.
             </p>
           </div>
         )}

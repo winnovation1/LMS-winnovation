@@ -8,6 +8,9 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   create as createEnrollmentRequest,
   listStudents as listCollegeStudents,
+  confirmBulk as confirmBulkEnrollmentRequests,
+  previewBulk as previewBulkEnrollmentRequests,
+  uploadCsv,
 } from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
 
 import {
@@ -61,6 +64,19 @@ courseRouter.post(
   authenticate,
   authorize(Role.Trainer),
   asyncHandler(createEnrollmentRequest)
+);
+courseRouter.post(
+  '/:id/enrollment-requests/bulk/preview',
+  authenticate,
+  authorize(Role.Trainer),
+  uploadCsv,
+  asyncHandler(previewBulkEnrollmentRequests)
+);
+courseRouter.post(
+  '/:id/enrollment-requests/bulk/confirm',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(confirmBulkEnrollmentRequests)
 );
 courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
 // Trainer of the course or its owning course admin (checked in the service).
