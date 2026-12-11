@@ -35,14 +35,18 @@ import {
 
 export const courseRouter = Router();
 
+// Course Admins author courses; the Super Admin (Forge Admin) can too, with
+// the same editor and the same ownership rules (course.service).
+const COURSE_AUTHORS = [Role.CourseAdmin, Role.ForgeAdmin];
+
 // Any authenticated role can browse/read published courses (catalog use case,
 // Phase 2) — only mutation and the "mine"/"teaching" listings are role-scoped.
 courseRouter.get('/', authenticate, asyncHandler(list));
-courseRouter.get('/mine', authenticate, authorize(Role.CourseAdmin), asyncHandler(listMine));
+courseRouter.get('/mine', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(listMine));
 courseRouter.get(
   '/trainers',
   authenticate,
-  authorize(Role.CourseAdmin),
+  authorize(...COURSE_AUTHORS),
   asyncHandler(listTrainers)
 );
 courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
@@ -67,7 +71,7 @@ courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
 courseRouter.get(
   '/:id/roster',
   authenticate,
-  authorize(Role.Trainer, Role.CourseAdmin),
+  authorize(Role.Trainer, ...COURSE_AUTHORS),
   asyncHandler(getRoster)
 );
 courseRouter.get('/:id/assessments', authenticate, asyncHandler(listAssessments));
@@ -75,17 +79,17 @@ courseRouter.post('/:id/assessments', authenticate, asyncHandler(createAssessmen
 courseRouter.get(
   '/:id/manage',
   authenticate,
-  authorize(Role.CourseAdmin),
+  authorize(...COURSE_AUTHORS),
   asyncHandler(getForEditing)
 );
 courseRouter.get('/:id', authenticate, asyncHandler(getOne));
 
-courseRouter.post('/', authenticate, authorize(Role.CourseAdmin), asyncHandler(create));
-courseRouter.patch('/:id', authenticate, authorize(Role.CourseAdmin), asyncHandler(update));
-courseRouter.delete('/:id', authenticate, authorize(Role.CourseAdmin), asyncHandler(remove));
+courseRouter.post('/', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(create));
+courseRouter.patch('/:id', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(update));
+courseRouter.delete('/:id', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(remove));
 courseRouter.patch(
   '/:id/status',
   authenticate,
-  authorize(Role.CourseAdmin),
+  authorize(...COURSE_AUTHORS),
   asyncHandler(updateStatus)
 );

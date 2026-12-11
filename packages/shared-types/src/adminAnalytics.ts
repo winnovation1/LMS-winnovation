@@ -6,10 +6,17 @@ export interface NationalStatsDto {
   totalStudents: number;
   venturesLaunched: number;
   employabilityLiftPercent: number | null;
+  totalTrainers: number;
+  totalMentors: number;
+  totalCourses: number;
+  publishedCourses: number;
+  totalBatches: number;
+  activeEnrollments: number;
 }
 
 export interface AdminUserRowDto {
   id: string;
+  name: string;
   email: string;
   role: Role;
   collegeName: string | null;
