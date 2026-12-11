@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  CheckCircle2,
   Clock,
   Flame,
-  TrendingUp,
   Code2,
   Palette,
   Layers,

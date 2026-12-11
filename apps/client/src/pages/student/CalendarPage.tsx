@@ -15,7 +15,6 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
-  Share2,
   Sparkles,
   Tag,
   Video,

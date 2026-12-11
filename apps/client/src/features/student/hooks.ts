@@ -35,11 +35,9 @@ import type {
   WeeklyProgress,
 } from './types';
 
-// Each hook below is a thin useQuery wrapper around static mock data — Phase
-// 3+ backend (Citadel, sessions, events) doesn't exist yet. Swapping to the
-// real API later means replacing each queryFn with an apiRequest() call; the
-// pages consuming these hooks don't need to change. `useStudentCourses` below
-// is the one hook already swapped over, by Phase 2.
+// Each hook below is a thin useQuery wrapper around the real API
+// (enrollments, catalog, progress, sprints, bookings, events, certificates);
+// the pages consuming these hooks never call apiRequest directly.
 
 export function useStudentStats() {
   return useQuery({
@@ -426,7 +424,7 @@ export function useLearningStreak() {
   });
 }
 // Citadel's real model only has 3 cycles (the 3-sprint investor-unlock rule)
-// — the mock's 4th placeholder sprint/phase label doesn't carry over.
+// — there is no 4th sprint/phase label.
 export const SPRINT_PHASE_LABELS = [
   'Ideation & Research',
   'Development & Prototyping',
@@ -836,22 +834,6 @@ export function useCreateBooking() {
       void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
-}
-function eventToEventItem(e: EventDto): EventItem {
-  const start = new Date(e.scheduledAt);
-  return {
-    id: e.id,
-    title: e.title,
-    type: e.type,
-    dayLabel: String(start.getDate()).padStart(2, '0'),
-    monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
-    timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-    location: e.venue ?? 'TBA',
-    status: start.getTime() > Date.now() ? 'upcoming' : 'completed',
-    description: e.description ?? 'No description available.',
-    whatToExpect: e.agenda,
-    participants: `${e.registeredCount} Participants`,
-  };
 }
 
 export function useRescheduleBooking() {
