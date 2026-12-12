@@ -45,11 +45,6 @@ export function DashboardPage() {
       <PageHeader
         title="Super Admin Dashboard"
         subtitle="Platform overview — users, batches, courses and colleges."
-        actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus size={16} /> Create Batch
-          </Button>
-        }
       />
 
       {batchesError && <LoadError message={errorText(batchesError, "Couldn't load batches.")} />}
