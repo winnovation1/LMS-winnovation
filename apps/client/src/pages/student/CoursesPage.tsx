@@ -63,7 +63,7 @@ export function CoursesPage() {
     return { enrolled, inProgress, completed, upcoming, dropped, overallPercent };
   }, [courses]);
 
-const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title:'Enrolled in course',course: c.name, timeAgo: c.updatedLabel, icon: BookOpen,color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70'}));
+const recentActivity = (courses ?? []).map((c, i) => ({ id: c.id + '-' + i, title: c.status === 'completed' ? 'Completed course' : c.status === 'in_progress' ? 'Continuing course' : c.status === 'dropped' ? 'Dropped course' : 'Enrolled in course', course: c.name, timeAgo: c.updatedLabel, icon: BookOpen, color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70' }));
 
   if (coursesLoading) {
     return <PageLoading />;
