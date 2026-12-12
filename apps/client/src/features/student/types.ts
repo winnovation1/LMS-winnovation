@@ -57,9 +57,10 @@ export interface UpcomingEvent {
 export interface MentorSummary {
   name: string;
   title: string;
-  rating: number;
-  reviewCount: number;
   initials: string;
+  /** The booking the mentor was taken from — messages are sent through it. null when the student has no booking yet. */
+  bookingId: string | null;
+  bookingTitle?: string;
 }
 
 export interface FeaturedEvent {
