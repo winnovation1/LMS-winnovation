@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  useFeaturedEvent,
+  useEvents,
   useStudentCourses,
   useStudentMentor,
   useStudentStats,
@@ -32,14 +32,14 @@ export function HomePage() {
   const { data: coursesData, isLoading: coursesLoading } = useStudentCourses();
   const { data: eventsData, isLoading: eventsLoading } = useStudentUpcomingEvents();
   const { data: mentorData, isLoading: mentorLoading } = useStudentMentor();
-  const { data: featuredData, isLoading: featuredLoading } = useFeaturedEvent();
   const { data: calendarData } = useCalendarEntries();
+  const { data: allEvents } = useEvents();
 
   const [registered, setRegistered] = useState(false);
   const [courseFilter, setCourseFilter] = useState<'all' | 'in_progress' | 'not_started'>('all');
   const [eventTab, setEventTab] = useState<'upcoming' | 'registered'>('upcoming');
 
-  if (statsLoading || coursesLoading || eventsLoading || mentorLoading || featuredLoading) {
+  if (statsLoading || coursesLoading || eventsLoading || mentorLoading ) {
     return (
       <div className="p-6">
         <div className="mb-6 h-8 w-72 animate-pulse rounded bg-slate-200" />
@@ -94,9 +94,15 @@ export function HomePage() {
       timeLocation: e.timeLabel + ' - ' + e.location,
       icon: Video,
     }));
-  const featuredEvent = (calendarData ?? [])
-    .filter((e) => e.date >= new Date().toISOString().slice(0, 10))
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const featuredEventIds = new Set(
+    (allEvents ?? []).filter((e) => e.featured).map((e) => e.id),
+  );
+  const featuredToday = new Date().toISOString().slice(0, 10);
+  const featuredCandidates = (calendarData ?? [])
+    .filter((e) => e.category === 'event' && e.date >= featuredToday)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const featuredEvent =
+    featuredCandidates.find((e) => featuredEventIds.has(e.id)) ?? featuredCandidates[0];
   return (
     <div className="w-full max-w-[1520px] mx-auto flex flex-col xl:flex-row gap-7">
       {/* ================= LEFT / CENTER MAIN CONTENT ================= */}

@@ -518,6 +518,7 @@ function eventToEventItem(e: EventDto): EventItem {
     description: e.description ?? 'No description available.',
     whatToExpect: e.agenda,
     participants: `${e.registeredCount} Participants`,
+    featured: e.featured ?? false,
   };
 }
 
