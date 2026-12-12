@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { CalendarPlus, CheckCircle2, XCircle } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CalendarPlus, CheckCircle2, FileSpreadsheet, XCircle } from 'lucide-react';
 import type { AssessmentType, AttendanceStatus, CourseSessionDto } from '@forge-loom/shared-types';
 import {
   useCourseAssessments,
@@ -20,6 +20,7 @@ import { Input } from '../../components/ui/Input';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { Modal } from '../../components/ui/Modal';
 import { CertificateRoster } from '../../features/certificates/CertificateRoster';
+import { exportRowsToExcel, parseAttendanceStatusSheet } from '../../lib/attendanceImport';
 
 const ASSESSMENT_TYPES: { value: AssessmentType; label: string }[] = [
   { value: 'quiz', label: 'Quiz' },
@@ -63,6 +64,7 @@ export function CourseSessionsPage() {
 
   const [attendanceSession, setAttendanceSession] = useState<CourseSessionDto | null>(null);
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
+  const [importMessage, setImportMessage] = useState('');
 
   const [cancelSession, setCancelSession] =
     useState<CourseSessionDto | null>(null);
@@ -150,6 +152,46 @@ export function CourseSessionsPage() {
     return <PageLoading />;
   }
 
+  async function importAttendanceSheet(file: File | undefined) {
+    if (!file || !roster) return;
+    setImportMessage('');
+    try {
+      const result = await parseAttendanceStatusSheet(
+        await file.arrayBuffer(),
+        roster.map((entry) => ({ email: entry.email }))
+      );
+      const idByEmail = new Map(roster.map((entry) => [entry.email, entry.studentId]));
+      setMarks((previous) => {
+        const next = { ...previous };
+        for (const [email, status] of Object.entries(result.statuses)) {
+          const id = idByEmail.get(email);
+          if (id) next[id] = status;
+        }
+        return next;
+      });
+      setImportMessage(
+        `Filled ${result.matchedCount} of ${result.totalRows} rows from ${file.name}. Review, then save.` +
+          (result.unmatched.length
+            ? ` Not matched: ${result.unmatched.slice(0, 5).join(', ')}${result.unmatched.length > 5 ? '…' : ''}`
+            : '')
+      );
+    } catch {
+      setImportMessage("That file couldn't be read. Use an .xlsx, .xls or .csv with email and status columns.");
+    }
+  }
+
+  function exportAttendanceSheet() {
+    if (!attendanceSession || !roster) return;
+    void exportRowsToExcel(
+      roster.map((entry) => ({
+        email: entry.email,
+        status: marks[entry.studentId] ?? 'present',
+      })),
+      `Day ${attendanceSession.dayNumber}`,
+      `attendance-day-${attendanceSession.dayNumber}.xlsx`
+    );
+  }
+
   function openAttendance(session: CourseSessionDto) {
     if (session.status === 'cancelled') {
       return;
@@ -157,6 +199,7 @@ export function CourseSessionsPage() {
 
     setAttendanceSession(session);
     setMarks({});
+    setImportMessage('');
     setActionError(null);
   }
 
@@ -237,6 +280,12 @@ export function CourseSessionsPage() {
   return (
     <div>
       <div className="mb-6">
+        <Link
+          to="/trainer/sessions"
+          className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600"
+        >
+          <ArrowLeft size={13} /> All sessions
+        </Link>
         <h1 className="text-xl font-semibold text-slate-900">
           Session Calendar
         </h1>
@@ -463,6 +512,36 @@ export function CourseSessionsPage() {
                   {attendanceSummary.excused}
                 </p>
               </div>
+            </div>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-slate-200 p-2.5">
+              <span className="mr-auto flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <FileSpreadsheet size={14} /> Excel attendance
+              </span>
+              <label className="cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                Import Excel
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  disabled={attendanceLoading || !roster?.length}
+                  onChange={(e) => {
+                    void importAttendanceSheet(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!roster?.length}
+                onClick={exportAttendanceSheet}
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Export Excel
+              </button>
+              {importMessage && (
+                <p className="w-full text-xs text-slate-600">{importMessage}</p>
+              )}
             </div>
 
             <div className="mb-2 flex items-center justify-between">

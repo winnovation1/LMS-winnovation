@@ -10,7 +10,7 @@ import { NotificationBell } from '../components/NotificationBell';
 // Roles without a searchable page don't get a search bar rather than a dead one.
 const SEARCH_TARGETS: Partial<Record<Role, { path: string; placeholder: string }>> = {
   [Role.Hr]: { path: '/hr/talent-pool', placeholder: 'Search talent by name or skill...' },
-  [Role.CourseAdmin]: { path: '/course-admin', placeholder: 'Search your courses...' },
+  [Role.CourseAdmin]: { path: '/course-admin/courses', placeholder: 'Search your courses...' },
   [Role.Student]: { path: '/student/courses', placeholder: 'Search your courses...' },
 };
 

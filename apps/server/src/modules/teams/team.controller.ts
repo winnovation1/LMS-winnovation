@@ -32,6 +32,7 @@ export async function create(req: Request, res: Response): Promise<void> {
   }
   const input = createTeamSchema.parse(req.body);
   const team = await teamService.createTeam(user.collegeId, input);
+  await teamService.syncTeamMentor(team.id);
   res.status(201).json({ team: await toTeamDto(team) });
 }
 
@@ -64,5 +65,14 @@ export async function update(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
   const input = updateTeamSchema.parse(req.body);
   const team = await teamService.updateTeam(requireParam(req, 'id'), user, input);
+  await teamService.syncTeamMentor(team.id);
   res.json({ team: await toTeamDto(team) });
+}
+
+export async function options(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  if (!user.collegeId) {
+    throw new ApiError(403, 'This account is not associated with a college');
+  }
+  res.json(await teamService.getTeamOptions(user.collegeId));
 }

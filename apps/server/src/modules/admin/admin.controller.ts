@@ -1,6 +1,12 @@
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
-import { updateUserStatusSchema } from './admin.validation.js';
+import {
+  createPersonSchema,
+  peopleRoleQuerySchema,
+  updatePersonSchema,
+  updateUserStatusSchema,
+} from './admin.validation.js';
+import * as peopleService from './people.service.js';
 import * as adminService from './admin.service.js';
 import { getAnalytics as getAnalyticsData } from './analytics.service.js';
 import { toAdminUserRowDto } from './admin.mapper.js';
@@ -40,4 +46,28 @@ export async function updateUserStatus(req: Request, res: Response): Promise<voi
   const input = updateUserStatusSchema.parse(req.body);
   const user = await adminService.updateUserStatus(userId, input);
   res.json({ user: toAdminUserRowDto({ user, collegeName: null }) });
+}
+
+export async function listPeople(req: Request, res: Response): Promise<void> {
+  const { role } = peopleRoleQuerySchema.parse(req.query);
+  const people = await peopleService.listPeople(role as peopleService.ManagedPeopleRole);
+  res.json({ people });
+}
+
+export async function createPerson(req: Request, res: Response): Promise<void> {
+  const input = createPersonSchema.parse(req.body);
+  const result = await peopleService.createPerson(input);
+  res.status(201).json(result);
+}
+
+export async function updatePerson(req: Request, res: Response): Promise<void> {
+  const input = updatePersonSchema.parse(req.body);
+  const person = await peopleService.updatePerson(requireParam(req, 'id'), input);
+  res.json({ person });
+}
+
+export async function listCourses(req: Request, res: Response): Promise<void> {
+  if (!req.user) throw new ApiError(401, 'Not authenticated');
+  const courses = await peopleService.listAllCourses(req.user.userId);
+  res.json({ courses });
 }

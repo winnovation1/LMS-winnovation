@@ -33,10 +33,18 @@ const SYLLABUS_INCLUDE = { syllabus: { orderBy: { dayNumber: 'asc' as const } } 
 
 async function getOwnCourseAdminProfile(userId: string) {
   const profile = await prisma.courseAdminProfile.findUnique({ where: { userId } });
-  if (!profile) {
-    throw new ApiError(404, 'Course admin profile not found');
+  if (profile) {
+    return profile;
   }
-  return profile;
+  // Super Admin (forge_admin) authors courses through the same editor. Courses
+  // are owned by a CourseAdminProfile, so the admin gets one on first use.
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (user?.role === 'forge_admin') {
+    return prisma.courseAdminProfile.create({
+      data: { userId, name: 'Forge Super Admin', department: 'Forge Operations' },
+    });
+  }
+  throw new ApiError(404, 'Course admin profile not found');
 }
 
 async function getOwnedCourse(

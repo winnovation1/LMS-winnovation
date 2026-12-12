@@ -501,6 +501,128 @@ async function seedOnlineLearning(): Promise<void> {
   }
 }
 
+/**
+ * Batches: one batch per (published course, college) that has enrolled
+ * students, linked to the course trainer and the college mentor, with the
+ * enrolled students as members — plus shared class content and a graded /
+ * pending assignment so the batch, trainer and student panels have real data.
+ */
+async function seedBatches(): Promise<void> {
+  const courses = await prisma.course.findMany({
+    where: { status: 'published', trainerId: { not: null } },
+    include: { enrollments: { where: { status: { in: ['active', 'completed'] } } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  const students = await prisma.user.findMany({
+    where: { role: 'student' },
+    select: { id: true, collegeId: true },
+  });
+  const collegeOf = new Map(students.map((u) => [u.id, u.collegeId]));
+  const mentors = await prisma.user.findMany({ where: { role: 'mentor' }, include: { mentorProfile: true } });
+  const colleges = await prisma.college.findMany();
+
+  let batchNo = 0;
+  for (const course of courses) {
+    const byCollege = new Map<string, string[]>();
+    for (const e of course.enrollments) {
+      const collegeId = collegeOf.get(e.studentId);
+      if (!collegeId) continue;
+      byCollege.set(collegeId, [...new Set([...(byCollege.get(collegeId) ?? []), e.studentId])]);
+    }
+    for (const [collegeId, memberIds] of byCollege) {
+      batchNo += 1;
+      const college = colleges.find((c) => c.id === collegeId);
+      const mentor = mentors.find((m) => m.collegeId === collegeId);
+      const code = course.title.split(/\s+/).map((w) => w[0]).join('').replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase();
+      const batch = await prisma.cohort.create({
+        data: {
+          collegeId,
+          name: `${code}-${String(batchNo).padStart(2, '0')} · ${college?.name.split(' ')[0] ?? 'Batch'}`,
+          description: `${course.title} batch at ${college?.name ?? 'the college'}.`,
+          startDate: at(-30, 9),
+          endDate: at(45, 18),
+          phase: 'bootcamp',
+          courseId: course.id,
+          trainerId: course.trainerId,
+          mentorId: mentor?.id ?? null,
+          createdAt: at(-32, 11),
+          members: {
+            create: memberIds.map((studentId) => ({ studentId, createdAt: at(-30, 10) })),
+          },
+        },
+      });
+
+      await prisma.classResource.createMany({
+        data: [
+          {
+            courseId: course.id,
+            cohortId: null,
+            uploadedById: course.trainerId,
+            title: `${course.title} — course handbook`,
+            description: 'Syllabus, schedule and grading policy.',
+            type: 'pdf',
+            url: 'https://www.africau.edu/images/default/sample.pdf',
+            createdAt: at(-29, 12),
+          },
+          {
+            courseId: course.id,
+            cohortId: batch.id,
+            uploadedById: course.trainerId,
+            title: 'Starter code repository',
+            description: 'Clone this before the next class.',
+            type: 'link',
+            url: 'https://github.com/github/gitignore',
+            createdAt: at(-10, 18),
+          },
+        ],
+      });
+
+      const assignment = await prisma.assessment.create({
+        data: {
+          courseId: course.id,
+          cohortId: batch.id,
+          title: 'Mini project — submit your repository',
+          type: 'assignment',
+          instructions: 'Build the module exercise and share your GitHub repository link.',
+          maxScore: 50,
+          scheduledDate: at(-7, 9),
+          dueDate: at(3, 23, 59),
+          createdById: course.trainerId,
+          createdAt: at(-7, 9),
+        },
+      });
+      // First member graded, second submitted (pending grading), rest to do.
+      const [first, second] = memberIds;
+      if (first) {
+        await prisma.assessmentSubmission.create({
+          data: {
+            assessmentId: assignment.id,
+            studentId: first,
+            responseUrl: 'https://github.com/github/gitignore',
+            notes: 'Completed all tasks.',
+            status: 'graded',
+            score: 44,
+            feedback: 'Clean structure — add tests next time.',
+            submittedAt: at(-2, 20),
+            gradedAt: at(-1, 11),
+            gradedById: course.trainerId,
+          },
+        });
+      }
+      if (second) {
+        await prisma.assessmentSubmission.create({
+          data: {
+            assessmentId: assignment.id,
+            studentId: second,
+            responseUrl: 'https://github.com/github/docs',
+            submittedAt: at(-1, 21),
+          },
+        });
+      }
+    }
+  }
+}
+
 async function seedTrainerRequests(): Promise<void> {
   for (const r of D.TRAINER_REQUESTS) {
     const trainer = person(r.trainer);
@@ -1034,10 +1156,11 @@ async function main(): Promise<void> {
     await seedCollegesAndPeople();
     console.log('4/9 Courses, lessons, sessions and assessments');
     await seedCourses();
-    console.log('5/9 Enrollments, attendance, video progress and certificates');
+    console.log('5/9 Enrollments, attendance, video progress, certificates and batches');
     await seedOfflineLearning();
     await seedOnlineLearning();
     await seedTrainerRequests();
+    await seedBatches();
     console.log('6/9 Problem statements, teams, sprints and reviews');
     await seedProblemStatements();
     await seedTeams();

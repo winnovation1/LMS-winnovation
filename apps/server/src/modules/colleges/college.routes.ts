@@ -1,4 +1,3 @@
-
 import { Router } from 'express';
 import { Role } from '@forge-loom/shared-types';
 import { authenticate } from '../../middleware/authenticate.js';
@@ -17,7 +16,15 @@ import {
   myPrograms,
   myStatistics,
   myAttendanceReport,
+  myPlacements,
   partners,
+  mySummary,
+  myStudents,
+  myFacultyDetails,
+  myCourses,
+  myStudentAttendance,
+  myProgress,
+  myCertificates,
 } from './college.controller.js';
 
 export const collegeRouter = Router();
@@ -26,20 +33,10 @@ export const collegeRouter = Router();
 collegeRouter.get('/', asyncHandler(list));
 
 // Create college — Forge Admin only
-collegeRouter.post(
-  '/',
-  authenticate,
-  authorize(Role.ForgeAdmin),
-  asyncHandler(create)
-);
+collegeRouter.post('/', authenticate, authorize(Role.ForgeAdmin), asyncHandler(create));
 
 // Partner colleges — Sponsor only
-collegeRouter.get(
-  '/partners',
-  authenticate,
-  authorize(Role.Sponsor),
-  asyncHandler(partners)
-);
+collegeRouter.get('/partners', authenticate, authorize(Role.Sponsor), asyncHandler(partners));
 
 // College programs — College Admin only
 collegeRouter.get(
@@ -73,6 +70,14 @@ collegeRouter.get(
   asyncHandler(myAttendanceReport)
 );
 
+// College placement statistics — College Admin only
+collegeRouter.get(
+  '/mine/placements',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myPlacements)
+);
+
 // View trainer enrollment requests — College Admin only
 collegeRouter.get(
   '/mine/enrollment-requests',
@@ -88,3 +93,13 @@ collegeRouter.post(
   authorize(Role.CollegeAdmin),
   asyncHandler(decideEnrollmentRequest)
 );
+
+// College Admin panel reports — read-only, pinned to the admin's own college.
+const collegeAdminOnly = [authenticate, authorize(Role.CollegeAdmin)] as const;
+collegeRouter.get('/mine/summary', ...collegeAdminOnly, asyncHandler(mySummary));
+collegeRouter.get('/mine/students', ...collegeAdminOnly, asyncHandler(myStudents));
+collegeRouter.get('/mine/faculty-details', ...collegeAdminOnly, asyncHandler(myFacultyDetails));
+collegeRouter.get('/mine/courses', ...collegeAdminOnly, asyncHandler(myCourses));
+collegeRouter.get('/mine/attendance/students', ...collegeAdminOnly, asyncHandler(myStudentAttendance));
+collegeRouter.get('/mine/progress', ...collegeAdminOnly, asyncHandler(myProgress));
+collegeRouter.get('/mine/certificates', ...collegeAdminOnly, asyncHandler(myCertificates));

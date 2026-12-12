@@ -3,9 +3,25 @@ import { AlertCircle, Calendar, Check, Clock, MessageSquare, Reply, Send, X } fr
 import { useReplyToNotification } from '../features/notifications/hooks';
 import { apiErrorMessage } from '../lib/apiErrorMessage';
 import { Modal } from './ui/Modal';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+
+/** Where "Open" takes the user for notifications that point at a page. */
+const NOTIFICATION_LINKS: Record<string, Record<string, { label: string; path: string }>> = {
+  student: {
+    batch_assigned: { label: 'View my batch', path: '/student/batches' },
+    resource_shared: { label: 'Open my courses', path: '/student/courses' },
+    assessment_graded: { label: 'See my grade', path: '/student/assignments' },
+    enrollment_decided: { label: 'Open my courses', path: '/student/courses' },
+    certificate_issued: { label: 'View certificates', path: '/student/certifications' },
+  },
+  college_admin: { enrollment_request: { label: 'Review requests', path: '/college/requests' } },
+  trainer: { enrollment_decided: { label: 'Open dashboard', path: '/trainer' } },
+};
 
 interface NotificationDetail {
   id?: string;
+  type?: string;
   title: string;
   body?: string;
   timeLabel?: string;
@@ -35,6 +51,10 @@ function parseDirectMessageTitle(title: string): {
  */
 export function NotificationDetailModal({ notification, onClose }: NotificationDetailModalProps) {
   const replyMutation = useReplyToNotification();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const action =
+    notification?.type && user ? NOTIFICATION_LINKS[user.role]?.[notification.type] : undefined;
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyError, setReplyError] = useState<string | null>(null);
@@ -130,6 +150,19 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
               {notification.body?.trim() ? notification.body : 'No additional message details.'}
             </p>
           </div>
+
+          {action && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate(action.path);
+              }}
+              className="w-full rounded-xl bg-[#2161F5] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              {action.label}
+            </button>
+          )}
 
           {replySent && parsedMessage && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-800">

@@ -7,6 +7,7 @@ import { ensureSprintsForTeam } from '../sprints/sprint.service.js';
 import { calculateBuilderScoreBreakdown } from '../scoring/scoreCalculator.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import type { CreateTeamInput, UpdateTeamInput } from './team.validation.js';
+import { nameFromEmail } from '../users/displayName.js';
 
 export type TeamWithMembers = Team & { members: TeamMember[] };
 
@@ -451,4 +452,41 @@ export async function updateTeam(
   }
 
   return updated;
+}
+
+/** College people for the Manage Teams pickers (College Admin / Trainer). */
+export async function getTeamOptions(collegeId: string) {
+  const users = await prisma.user.findMany({
+    where: { collegeId, role: { in: ['student', 'mentor', 'trainer'] }, status: { not: 'suspended' } },
+    select: { id: true, email: true, role: true, studentProfile: { select: { name: true } } },
+    orderBy: { email: 'asc' },
+  });
+  const named = (u: (typeof users)[number]) => ({
+    id: u.id,
+    email: u.email,
+    name: u.studentProfile?.name || nameFromEmail(u.email),
+  });
+  return {
+    students: users.filter((u) => u.role === 'student').map(named),
+    mentors: users.filter((u) => u.role === 'mentor').map(named),
+    trainers: users.filter((u) => u.role === 'trainer').map(named),
+  };
+}
+
+/**
+ * Keeps Mentor Rankings consistent with team assignment: members of a team
+ * with a mentor get that mentor on their StudentProfile.
+ */
+export async function syncTeamMentor(teamId: string): Promise<void> {
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    include: { members: { select: { studentUserId: true } } },
+  });
+  if (!team?.mentorId || team.members.length === 0) return;
+  const mentorProfile = await prisma.mentorProfile.findUnique({ where: { userId: team.mentorId } });
+  if (!mentorProfile) return;
+  await prisma.studentProfile.updateMany({
+    where: { userId: { in: team.members.map((m) => m.studentUserId) } },
+    data: { mentorId: mentorProfile.id },
+  });
 }
