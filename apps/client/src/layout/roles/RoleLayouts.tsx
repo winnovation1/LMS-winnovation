@@ -72,7 +72,6 @@ export function AdminLayout() {
       portalName="Forge Operations"
       badgeText="Super Admin Governance"
       accentClass="bg-indigo-500/15"
-      quickAction={{ label: '+ Create Batch', to: '/admin/batches?new=1' }}
       headerBgClass="bg-slate-900/5 border-slate-300/70"
     />
   );
