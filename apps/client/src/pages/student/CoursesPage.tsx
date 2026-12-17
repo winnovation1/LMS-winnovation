@@ -66,7 +66,23 @@ export function CoursesPage() {
     return { enrolled, inProgress, completed, upcoming, dropped, pendingPayment, overallPercent };
   }, [courses]);
 
-const recentActivity =(courses ??[]).map((c, i) =>({ id: c.id +'-' + i, title: c.status === 'pending_payment' ? 'Payment pending' : 'Enrolled in course',course: c.name, timeAgo: c.updatedLabel, icon: BookOpen,color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70'}));
+  const recentActivity = (courses ?? []).map((course, index) => ({
+    id: `${course.id}-${index}`,
+    title:
+      course.status === 'pending_payment'
+        ? 'Payment pending'
+        : course.status === 'completed'
+          ? 'Completed course'
+          : course.status === 'in_progress'
+            ? 'Continuing course'
+            : course.status === 'dropped'
+              ? 'Dropped course'
+              : 'Enrolled in course',
+    course: course.name,
+    timeAgo: course.updatedLabel,
+    icon: BookOpen,
+    color: 'bg-blue-50 text-[#2161F5] border border-blue-100/70',
+  }));
 
   if (coursesLoading) {
     return <PageLoading />;

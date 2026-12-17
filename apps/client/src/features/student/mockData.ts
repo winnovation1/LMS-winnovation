@@ -1,6 +1,5 @@
 import type {
   ActivityItem,
-  CalendarEntry,
   CourseSummary,
   EventItem,
   FeaturedEvent,

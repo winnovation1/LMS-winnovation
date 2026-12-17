@@ -837,23 +837,6 @@ export function useCreateBooking() {
     },
   });
 }
-function eventToEventItem(e: EventDto): EventItem {
-  const start = new Date(e.scheduledAt);
-  return {
-    id: e.id,
-    title: e.title,
-    type: e.type,
-    dayLabel: String(start.getDate()).padStart(2, '0'),
-    monthLabel: start.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
-    timeLabel: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-    location: e.venue ?? 'TBA',
-    status: start.getTime() > Date.now() ? 'upcoming' : 'completed',
-    description: e.description ?? 'No description available.',
-    whatToExpect: e.agenda,
-    participants: `${e.registeredCount} Participants`,
-  };
-}
-
 export function useRescheduleBooking() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -344,8 +344,13 @@ export async function getMyCertificateDownload(
 }
 
 function sanitizeFilenamePart(value: string): string {
-  return value
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
+  const sanitized = Array.from(value)
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      return /[<>:"/\\|?*]/.test(character) || code < 32 ? ' ' : character;
+    })
+    .join('');
+  return sanitized
     .replace(/\s+/g, ' ')
     .trim();
 }

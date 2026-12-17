@@ -89,3 +89,15 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **Requested:** Connect the frontend and backend, then run the app.
 **Delivered:** Confirmed the client already targets `http://localhost:4000`; frontend remains available on port 5173. Generated the missing Prisma client. Backend startup then exposed an invalid PostgreSQL URL format in `apps/server/.env.local`; the temporary dev server was stopped. An unrelated trailing-whitespace change in `apps/server/.env.example` was left untouched.
 **Open questions / next steps:** Correct `DATABASE_URL` locally so it starts with `postgresql://` or `postgres://`, then retry backend startup and verify API health/CORS. Docker engine is unavailable; local S3/MinIO is not running.
+
+## 2026-12-12 — Application running locally
+
+**Requested:** Run the application quickly.
+**Delivered:** Started the full Vite/Express stack with `npm run dev`. Frontend is live at `http://localhost:5173`; backend health is live at `http://localhost:4000/health`. Corrected local `CLIENT_ORIGIN` to `http://localhost:5173` so auth refresh/CORS matches the Vite origin. No source code changes made.
+**Open questions / next steps:** Docker Desktop/Linux engine remains stopped, so local PostgreSQL/Redis/MinIO containers are not used; the app is configured to use hosted Neon/Redis services. Local S3/MinIO-dependent flows remain dependent on external/local service availability.
+
+## 2026-12-17 — Conflict resolution and end-to-end verification
+
+**Requested:** Complete and verify the app end-to-end.
+**Delivered:** Resolved the remaining student `CoursesPage` and `TrackerPage` merge conflicts, refreshed the generated Prisma client, and ran monorepo typecheck/build successfully. Resolved the existing lint errors and updated stale server unit mocks. Client unit tests pass 87/87 and server unit tests pass 262/262. Lint has only 5 existing React Hook/Fast Refresh warnings and no errors. Started the full Vite/Express stack; backend health is live at `http://localhost:4000/health` and frontend is live at `http://localhost:5173`. Browser-verified registration/login redirects, Student Home, Courses, and Progress Tracker. Created a temporary browser test account (`copilot-test@forgeloom.dev`) in the configured database for verification.
+**Open questions / next steps:** The seeded `student1@forgeloom.dev` login did not exist or was invalid in the currently configured database, while registration/login worked with a newly created account. Integration tests still require `DATABASE_URL` pointing explicitly at `forgeloom_test`; Docker/Postgres test infrastructure was not available in this session. Real Razorpay and S3/MinIO external flows remain environment-dependent.

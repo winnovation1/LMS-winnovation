@@ -14,6 +14,9 @@ const db = vi.hoisted(() => ({
     update: vi.fn(),
     updateMany: vi.fn(),
   },
+  trainerEnrollmentRequest: {
+    updateMany: vi.fn(),
+  },
 }));
 vi.mock('../../config/prisma.js', () => ({ prisma: db }));
 
