@@ -21,6 +21,7 @@ import {
   Search,
   GraduationCap,
   Award,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -32,7 +33,12 @@ export interface NavItem {
   icon: LucideIcon;
   end?: boolean;
 }
-
+export const TEST_PANEL_NAV: NavItem[] = [
+  { label: 'Dashboard', path: '/test-panel', icon: Home, end: true },
+  { label: 'Tests', path: '/test-panel/tests', icon: ClipboardList },
+  { label: 'Assignments', path: '/test-panel/assignments', icon: Users },
+  { label: 'Results', path: '/test-panel/results', icon: TrendingUp },
+];
 // Phase A shipped one nav item per role; Phase B fleshes out Student's full
 // section list as its real routes land. Phase C/D do the same for the rest.
 export const ROLE_NAV: Record<Role, NavItem[]> = {
@@ -52,6 +58,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Students', path: '/mentor/students', icon: Users, end: true },
     { label: 'Teams', path: '/mentor/teams', icon: Layers, end: true },
     { label: 'Sessions', path: '/mentor/sessions', icon: CalendarClock, end: true },
+    { label: 'Test Panel', path: '/test-panel', icon: ClipboardList },
   ],
   [Role.Trainer]: [{ label: 'Dashboard', path: ROLE_HOME_PATH[Role.Trainer], icon: Presentation }],
   [Role.Speaker]: [{ label: 'Sessions', path: ROLE_HOME_PATH[Role.Speaker], icon: Mic }],
@@ -75,5 +82,8 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.ForgeAdmin]: [
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.ForgeAdmin], icon: ShieldCheck },
   ],
-  [Role.CourseAdmin]: [{ label: 'My Courses', path: '/course-admin', icon: GraduationCap }],
+  [Role.CourseAdmin]: [
+  { label: 'My Courses', path: '/course-admin', icon: GraduationCap },
+  { label: 'Test Panel', path: '/test-panel', icon: ClipboardList },
+  ],
 };

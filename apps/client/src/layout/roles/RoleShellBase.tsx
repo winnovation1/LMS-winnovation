@@ -2,7 +2,7 @@ import { Suspense, useState, type ReactNode } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Topbar } from '../Topbar';
 import { Sidebar } from '../Sidebar';
-import { ROLE_NAV } from '../roleNav';
+import { ROLE_NAV,type NavItem } from '../roleNav';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorBoundary } from '../../components/ui/ErrorBoundary';
 import { PageLoading } from '../../components/ui/PageLoading';
@@ -18,6 +18,7 @@ export interface RoleShellConfig {
   };
   hideSidebar?: boolean;
   banner?: ReactNode;
+  navItems?: NavItem[];
 }
 
 export function RoleShellBase({
@@ -28,11 +29,12 @@ export function RoleShellBase({
   quickAction,
   hideSidebar = false,
   banner,
+  navItems: customNavItems,
 }: RoleShellConfig) {
   const { user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const navItems = user ? ROLE_NAV[user.role] : [];
+  const navItems = customNavItems ?? (user ? ROLE_NAV[user.role] : []);
 
   return (
     <div className="relative flex min-h-screen dashboard-canvas text-[#15213D] font-sans antialiased overflow-x-hidden">

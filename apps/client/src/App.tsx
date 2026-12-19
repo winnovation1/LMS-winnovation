@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { Role } from '@forge-loom/shared-types';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { RequireAuth } from './auth/RequireAuth';
-import { RequireRole } from './auth/RequireRole';
+import { RequireAnyRole, RequireRole } from './auth/RequireRole';
 import { ROLE_HOME_PATH } from './auth/roleHome';
 import { AppShell } from './layout/AppShell';
 import {
@@ -15,6 +15,7 @@ import {
   MentorLayout,
   StudentLayout,
   TrainerLayout,
+  TestPanelLayout,
 } from './layout/roles/RoleLayouts';
 import { PageLoading } from './components/ui/PageLoading';
 
@@ -121,7 +122,36 @@ const CourseListPage = lazy(() =>
 const CourseEditorPage = lazy(() =>
   import('./pages/course-admin/CourseEditorPage').then((m) => ({ default: m.CourseEditorPage }))
 );
+// Industry Readiness Test Panel
+const TestPanelDashboardPage = lazy(() =>
+  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+    default: m.TestPanelDashboardPage,
+  }))
+);
 
+const TestPanelTestsPage = lazy(() =>
+  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+    default: m.TestPanelTestsPage,
+  }))
+);
+
+const TestPanelAssignmentsPage = lazy(() =>
+  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+    default: m.TestPanelAssignmentsPage,
+  }))
+);
+
+const TestPanelResultsPage = lazy(() =>
+  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+    default: m.TestPanelResultsPage,
+  }))
+);
+
+const TestPanelCreateTestPage = lazy(() =>
+  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+    default: m.TestPanelCreateTestPage,
+  }))
+);
 function RootRedirect() {
   const { status, user } = useAuth();
 
@@ -240,7 +270,20 @@ export function App() {
                   </>
                 )}
               </Route>
-
+              {/* Standalone Industry Readiness Test Panel */}
+              <Route
+                element={
+                  <RequireAnyRole roles={[Role.Mentor, Role.CourseAdmin]}>
+                    <TestPanelLayout />
+                  </RequireAnyRole>
+                }
+              >
+                <Route path="test-panel" element={<TestPanelDashboardPage />} />
+                <Route path="test-panel/tests" element={<TestPanelTestsPage />} />
+                <Route path="test-panel/tests/new" element={<TestPanelCreateTestPage />} />
+                <Route path="test-panel/assignments" element={<TestPanelAssignmentsPage />} />
+                <Route path="test-panel/results" element={<TestPanelResultsPage />} />
+              </Route>
               {/* Phase 2 Ecosystem Roles — Coming Soon */}
               <Route element={<EcosystemComingSoonLayout />}>
                 {roleSection(Role.Speaker, <Route index element={<ComingSoonPage />} />)}

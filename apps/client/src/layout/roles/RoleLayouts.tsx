@@ -1,4 +1,5 @@
 import { RoleShellBase } from './RoleShellBase';
+import { TEST_PANEL_NAV } from '../roleNav';
 
 export function StudentLayout() {
   return (
@@ -82,6 +83,20 @@ export function EcosystemComingSoonLayout() {
       badgeText="Phase 2 Preview"
       accentClass="bg-amber-300/15"
       hideSidebar
+    />
+  );
+}
+export function TestPanelLayout() {
+  return (
+    <RoleShellBase
+      portalName="Industry Readiness Test Panel"
+      badgeText="Pre-Joining Assessment"
+      accentClass="bg-cyan-400/15"
+      navItems={TEST_PANEL_NAV}
+      quickAction={{
+        label: '+ Create Test',
+        to: '/test-panel/tests/new',
+      }}
     />
   );
 }

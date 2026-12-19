@@ -17,3 +17,22 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
 
   return <>{children}</>;
 }
+export function RequireAnyRole({
+  roles,
+  children,
+}: {
+  roles: readonly Role[];
+  children: ReactNode;
+}) {
+  const { user } = useAuth();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!roles.includes(user.role)) {
+    return <Navigate to={ROLE_HOME_PATH[user.role]} replace />;
+  }
+
+  return <>{children}</>;
+}
