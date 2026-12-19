@@ -13,6 +13,7 @@ import { MAX_UPLOAD_MB, useClassResources, useMyAssessments, useSubmitAssessment
 import { ResourceRow } from './ClassResourcesManager';
 import { errorText } from './errorText';
 import { formatDate } from './format';
+import { ClassQuizAttempt } from '../assessments/ClassQuizAttempt';
 
 function assignmentState(a: StudentAssessmentDto): { label: string; tone: 'green' | 'blue' | 'red' | 'amber' | 'slate' } {
   if (a.submission?.status === 'graded') return { label: `Graded ${a.submission.score}/${a.maxScore}`, tone: 'green' };
@@ -26,6 +27,7 @@ function assignmentState(a: StudentAssessmentDto): { label: string; tone: 'green
 export function StudentAssignmentsList({ courseId }: { courseId?: string }) {
   const { data = [], isLoading } = useMyAssessments();
   const [submitting, setSubmitting] = useState<StudentAssessmentDto | null>(null);
+  const [attemptingQuiz, setAttemptingQuiz] = useState<StudentAssessmentDto | null>(null);
   const items = courseId ? data.filter((a) => a.courseId === courseId) : data;
 
   if (isLoading) return <div className="flex justify-center py-8"><Spinner /></div>;
@@ -48,11 +50,23 @@ export function StudentAssignmentsList({ courseId }: { courseId?: string }) {
                     <Badge tone={st.tone}>{st.label}</Badge>
                   </div>
                   <p className="text-xs text-slate-500">
+                    {a.courseSessionTitle && `${a.courseSessionTitle} · `}
                     {!courseId && `${a.courseTitle} · `}
                     {a.dueDate ? `Due ${formatDate(a.dueDate)}` : `On ${formatDate(a.scheduledDate)}`} · Max score {a.maxScore}
                   </p>
                 </div>
-                {a.submission?.status !== 'graded' && new Date(a.scheduledDate) <= new Date() && (
+                {a.questions && !a.submission && (
+                  <Button
+                    className="!px-3 !py-1.5 text-xs"
+                    onClick={() => setAttemptingQuiz(a)}
+                  >
+                    Attempt quiz
+                  </Button>
+                )}
+                {!a.questions &&
+                  a.submission?.status !== 'graded' &&
+                  new Date(a.scheduledDate) <= new Date() &&
+                  (!a.dueDate || new Date(a.dueDate) >= new Date()) && (
                   <Button className="!px-3 !py-1.5 text-xs" variant={a.submission ? 'secondary' : 'primary'} onClick={() => setSubmitting(a)}>
                     {a.submission ? 'Update submission' : 'Submit'}
                   </Button>
@@ -64,7 +78,12 @@ export function StudentAssignmentsList({ courseId }: { courseId?: string }) {
                   Assignment file <ExternalLink size={11} />
                 </a>
               )}
-              {a.submission?.status === 'graded' && a.submission.feedback && (
+              {a.submission && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Submitted {new Date(a.submission.submittedAt).toLocaleString()}
+                </p>
+              )}
+              {a.submission?.feedback && (
                 <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                   <CheckCircle2 size={12} className="mr-1 inline" /> Feedback: {a.submission.feedback}
                 </p>
@@ -74,6 +93,7 @@ export function StudentAssignmentsList({ courseId }: { courseId?: string }) {
         })}
       </div>
       <SubmitModal assessment={submitting} onClose={() => setSubmitting(null)} />
+      <ClassQuizAttempt assessment={attemptingQuiz} onClose={() => setAttemptingQuiz(null)} />
     </>
   );
 }

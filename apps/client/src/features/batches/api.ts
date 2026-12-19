@@ -9,11 +9,14 @@ import type {
   CohortDto,
   CohortMemberImportRow,
   CohortMembershipResultDto,
+  CohortOptionsDto,
+  CohortStatus,
   CollegeDto,
   CreatePersonResultDto,
   ManagedAssessmentDto,
   PersonRowDto,
   StudentAssessmentDto,
+  StudentCourseClassroomDto,
   UploadedFileDto,
 } from '@forge-loom/shared-types';
 import { apiRequest } from '../../lib/apiClient';
@@ -37,11 +40,33 @@ export function useBatches(params: { collegeId?: string; courseId?: string } = {
   });
 }
 
+export function useMyClassroom() {
+  return useQuery({
+    queryKey: ['student', 'classroom'],
+    queryFn: () =>
+      apiRequest<{ courses: StudentCourseClassroomDto[] }>('/api/students/me/classroom').then(
+        (r) => r.courses
+      ),
+  });
+}
+
 export function useBatch(id: string | null | undefined) {
   return useQuery({
     queryKey: [...BATCHES_KEY, 'detail', id],
     queryFn: () => apiRequest<{ cohort: CohortDetailDto }>(`/api/cohorts/${id}`).then((r) => r.cohort),
     enabled: Boolean(id),
+  });
+}
+
+export function useBatchOptions(collegeId?: string, enabled = true) {
+  const query = collegeId ? `?collegeId=${encodeURIComponent(collegeId)}` : '';
+  return useQuery({
+    queryKey: ['batches', 'options', collegeId ?? null],
+    queryFn: () =>
+      apiRequest<{ options: CohortOptionsDto }>(`/api/cohorts/options${query}`).then(
+        (response) => response.options
+      ),
+    enabled,
   });
 }
 
@@ -54,6 +79,7 @@ export interface BatchFormValues {
   mentorId?: string | null;
   startDate: string;
   endDate: string;
+  status?: CohortStatus;
   studentIds?: string[];
 }
 
@@ -63,6 +89,13 @@ function useInvalidateBatches() {
     void queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
     void queryClient.invalidateQueries({ queryKey: ['admin'] });
     void queryClient.invalidateQueries({ queryKey: ['people'] });
+    void queryClient.invalidateQueries({ queryKey: ['college'] });
+    void queryClient.invalidateQueries({ queryKey: ['mentor'] });
+    void queryClient.invalidateQueries({ queryKey: ['student', 'classroom'] });
+    void queryClient.invalidateQueries({ queryKey: ['student', 'courses'] });
+    void queryClient.invalidateQueries({ queryKey: ['student', 'enrollments'] });
+    void queryClient.invalidateQueries({ queryKey: ['trainer'] });
+    void queryClient.invalidateQueries({ queryKey: ['notifications'] });
   };
 }
 
@@ -142,11 +175,12 @@ export function useRemoveBatchMember(batchId: string) {
 // Colleges, people and courses (Super Admin)
 // ---------------------------------------------------------------------------
 
-export function useColleges() {
+export function useColleges(enabled = true) {
   return useQuery({
     queryKey: ['colleges'],
     queryFn: () => apiRequest<{ colleges: CollegeDto[] }>('/api/colleges').then((r) => r.colleges),
     staleTime: 60_000,
+    enabled,
   });
 }
 
@@ -235,11 +269,12 @@ export function useSetUserStatus() {
   });
 }
 
-export function useAdminCourses() {
+export function useAdminCourses(enabled = true) {
   return useQuery({
     queryKey: ['admin', 'courses'],
     queryFn: () =>
       apiRequest<{ courses: AdminCourseRowDto[] }>('/api/admin/courses').then((r) => r.courses),
+    enabled,
   });
 }
 
@@ -303,14 +338,23 @@ export function useUploadFile() {
     mutationFn: async (input: {
       file: File;
       folder?: 'class-resources' | 'assessments' | 'submissions';
+      pdfOnly?: boolean;
     }) => {
       if (input.file.size > MAX_UPLOAD_MB * 1024 * 1024) {
         throw new Error(`Files must be ${MAX_UPLOAD_MB} MB or smaller`);
       }
+      if (input.pdfOnly && !input.file.name.toLowerCase().endsWith('.pdf')) {
+        throw new Error('Question paper must be a PDF file');
+      }
       const dataBase64 = await readAsDataUrl(input.file);
       return apiRequest<{ file: UploadedFileDto }>('/api/uploads', {
         method: 'POST',
-        body: { fileName: input.file.name, dataBase64, folder: input.folder ?? 'class-resources' },
+        body: {
+          fileName: input.file.name,
+          dataBase64,
+          folder: input.folder ?? 'class-resources',
+          pdfOnly: input.pdfOnly ?? false,
+        },
       }).then((r) => r.file);
     },
   });
@@ -361,6 +405,7 @@ export interface AssessmentFormValues {
   maxScore: number;
   attachmentUrl?: string | null;
   cohortId?: string | null;
+  courseSessionId?: string | null;
 }
 
 function useInvalidateAssessments() {
@@ -368,6 +413,8 @@ function useInvalidateAssessments() {
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['assessments'] });
     void queryClient.invalidateQueries({ queryKey: ['trainer'] });
+    void queryClient.invalidateQueries({ queryKey: ['class-activity'] });
+    void queryClient.invalidateQueries({ queryKey: ['college'] });
   };
 }
 
@@ -406,10 +453,22 @@ export function useDeleteAssessment() {
 export function useSubmitAssessment() {
   const invalidate = useInvalidateAssessments();
   return useMutation({
-    mutationFn: (input: { assessmentId: string; responseUrl?: string | null; notes?: string | null }) =>
+    mutationFn: (input: {
+      assessmentId: string;
+      responseUrl?: string | null;
+      notes?: string | null;
+      answers?: number[];
+    }) =>
       apiRequest<{ submission: AssessmentSubmissionDto }>(
         `/api/assessments/${input.assessmentId}/submissions`,
-        { method: 'POST', body: { responseUrl: input.responseUrl, notes: input.notes } }
+        {
+          method: 'POST',
+          body: {
+            responseUrl: input.responseUrl,
+            notes: input.notes,
+            answers: input.answers,
+          },
+        }
       ),
     onSuccess: invalidate,
   });

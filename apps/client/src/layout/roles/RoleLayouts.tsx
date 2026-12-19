@@ -26,7 +26,7 @@ export function TrainerLayout() {
   return (
     <RoleShellBase
       portalName="Trainer Classroom"
-      badgeText="Sessions & Attendance"
+      badgeText="Classes & Attendance"
       accentClass="bg-amber-400/15"
       quickAction={{ label: 'Take Attendance', to: '/trainer/sessions' }}
     />

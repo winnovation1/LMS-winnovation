@@ -76,6 +76,11 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
     ? parsedMessage.senderEmail.slice(0, 2).toUpperCase()
     : 'NT';
   const canReply = Boolean(parsedMessage && notification?.id);
+  const classJoinLink =
+    notification &&
+    (notification.type === 'class_scheduled' || notification.type === 'class_updated')
+      ? notification.body?.match(/^Join link:\s*(https?:\/\/\S+)/im)?.[1]
+      : undefined;
 
   async function handleSendReply(e: FormEvent) {
     e.preventDefault();
@@ -150,6 +155,17 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
               {notification.body?.trim() ? notification.body : 'No additional message details.'}
             </p>
           </div>
+
+          {classJoinLink && (
+            <a
+              href={classJoinLink}
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2161F5] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              Join class
+            </a>
+          )}
 
           {action && (
             <button

@@ -18,6 +18,7 @@ export function toCohortDto(view: CohortView, names: Map<string, NamedUser>): Co
     startDate: cohort.startDate.toISOString(),
     endDate: cohort.endDate.toISOString(),
     phase: cohort.phase,
+    status: cohort.status,
     course: cohort.course
       ? {
           id: cohort.course.id,

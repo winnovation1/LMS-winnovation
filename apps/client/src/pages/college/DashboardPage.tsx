@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Award, BookOpen, GraduationCap, Layers, UserCheck, UserRoundCog } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, ClipboardCheck, GraduationCap, Layers, UserCheck, UserRoundCog } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
@@ -27,7 +27,11 @@ export function DashboardPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const s = summary.data;
-  const activeBatches = (batches.data ?? []).filter((b) => batchStatus(b.startDate, b.endDate).label !== 'Ended');
+  const activeBatches = (batches.data ?? []).filter(
+    (b) =>
+      b.status === 'active' &&
+      batchStatus(b.startDate, b.endDate, new Date(), b.status).label !== 'Ended'
+  );
 
   function decideRequest(requestId: string, decision: 'approved' | 'rejected', label: string) {
     setActionMessage(null);
@@ -53,6 +57,11 @@ export function DashboardPage() {
           <Link to="/college/courses"><StatCard icon={BookOpen} iconClassName="bg-sky-50 text-sky-600" label="Courses" value={String(s?.courses ?? 0)} /></Link>
           <Link to="/college/faculty"><StatCard icon={UserRoundCog} iconClassName="bg-emerald-50 text-emerald-600" label="Faculty" value={String(s?.faculty ?? 0)} /></Link>
           <Link to="/college/requests"><StatCard icon={UserCheck} iconClassName="bg-amber-50 text-amber-600" label="Pending Requests" value={String(s?.pendingRequests ?? 0)} /></Link>
+          <Link to="/college/attendance"><StatCard icon={ClipboardCheck} iconClassName="bg-indigo-50 text-indigo-600" label="Scheduled classes" value={String(s?.scheduledClasses ?? 0)} /></Link>
+          <Link to="/college/attendance"><StatCard icon={ClipboardCheck} iconClassName="bg-cyan-50 text-cyan-600" label="Completed classes" value={String(s?.completedClasses ?? 0)} /></Link>
+          <Link to="/college/attendance"><StatCard icon={ClipboardCheck} iconClassName="bg-violet-50 text-violet-600" label="Class assignments" value={String(s?.classWorksPublished ?? 0)} /></Link>
+          <Link to="/college/attendance"><StatCard icon={ClipboardCheck} iconClassName="bg-sky-50 text-sky-600" label="Class submissions" value={String(s?.classWorkSubmissions ?? 0)} /></Link>
+          <Link to="/college/attendance"><StatCard icon={ClipboardCheck} iconClassName="bg-rose-50 text-rose-600" label="Class work to review" value={String(s?.classWorksToGrade ?? 0)} /></Link>
         </div>
       </QueryState>
 
@@ -63,7 +72,7 @@ export function DashboardPage() {
         </div>
         <QueryState isLoading={batches.isLoading} error={batches.error} onRetry={() => void batches.refetch()}>
           {activeBatches.length === 0 ? (
-            <p className="py-4 text-sm text-slate-500">No active batches. The Super Admin creates batches for your college.</p>
+            <p className="py-4 text-sm text-slate-500">No active batches. Course Admins create batches for courses at your college.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[620px] text-sm">

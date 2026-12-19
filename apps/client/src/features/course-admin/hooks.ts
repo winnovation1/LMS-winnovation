@@ -3,6 +3,7 @@ import type {
   CourseAdminCourseDto,
   CourseAdminProfileDto,
   CourseDto,
+  CourseClassActivitySummaryDto,
   CourseStatus,
   TrainerOptionDto,
 } from '@forge-loom/shared-types';
@@ -16,6 +17,17 @@ export function useMyCourses() {
     queryKey: MY_COURSES_KEY,
     queryFn: () =>
       apiRequest<{ courses: CourseAdminCourseDto[] }>('/api/courses/mine').then((r) => r.courses),
+  });
+}
+
+export function useCourseClassActivity(courseId?: string) {
+  const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+  return useQuery({
+    queryKey: ['class-activity', courseId ?? 'managed'],
+    queryFn: () =>
+      apiRequest<{ activity: CourseClassActivitySummaryDto }>(
+        `/api/courses/class-activity${query}`
+      ).then((r) => r.activity),
   });
 }
 

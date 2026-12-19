@@ -105,7 +105,7 @@ export function DashboardPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {recentBatches.map((b) => {
-                  const st = batchStatus(b.startDate, b.endDate);
+                  const st = batchStatus(b.startDate, b.endDate, new Date(), b.status);
                   return (
                     <tr key={b.id}>
                       <td className="px-3 py-2.5">

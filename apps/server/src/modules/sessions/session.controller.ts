@@ -1,14 +1,16 @@
-
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 
 import { ApiError } from '../../utils/ApiError.js';
 
 import {
+  createSessionSchema,
   markAttendanceSchema,
   updateSessionSchema,
 } from './session.validation.js';
 
 import * as sessionService from './session.service.js';
+import * as classActivityService from './classActivity.service.js';
 
 import {
   toAttendanceHistoryEntryDto,
@@ -51,6 +53,26 @@ export async function listSessions(
 
   res.json({
     sessions: sessions.map(toSessionDto),
+  });
+}
+
+// POST /api/courses/:id/sessions
+export async function createCourseSession(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const courseId = requireParam(req, 'id');
+  const input = createSessionSchema.parse(req.body);
+
+  const session = await sessionService.createCourseSession(
+    courseId,
+    user.userId,
+    input
+  );
+
+  res.status(201).json({
+    session: toSessionDto(session),
   });
 }
 
@@ -156,4 +178,15 @@ export async function getStudentAttendance(
   res.json({
     attendance: rows.map(toAttendanceHistoryEntryDto),
   });
+}
+
+export async function getMyClassroom(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  res.json({ courses: await classActivityService.listStudentClassroom(user.userId) });
+}
+
+export async function getCourseClassActivity(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const courseId = z.string().min(1).optional().parse(req.query.courseId);
+  res.json({ activity: await classActivityService.listCourseClassActivity(user, courseId) });
 }

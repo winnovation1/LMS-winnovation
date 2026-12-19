@@ -107,6 +107,11 @@ enum CohortPhase {
   citadel
 }
 
+enum CohortStatus {
+  active
+  archived
+}
+
 enum ProblemStatementSource {
   industry
   government
@@ -150,6 +155,8 @@ enum NotificationType {
   milestone_reviewed
   investor_access_granted
   session_cancelled
+  class_scheduled
+  class_updated
   certificate_issued
   hr_message
   batch_assigned
@@ -567,6 +574,10 @@ model CourseSession {
   course        Course              @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   dayNumber     Int
   scheduledDate DateTime
+  endsAt        DateTime?
+  title         String?
+  description   String?
+  meetingLink   String?
   mode          CourseSessionMode
   status        CourseSessionStatus @default(scheduled)
   cancelReason  String?
@@ -576,6 +587,7 @@ model CourseSession {
   updatedAt     DateTime            @updatedAt
 
   attendanceRecords AttendanceRecord[]
+  assessments       Assessment[]
 
   @@unique([courseId, dayNumber])
 }
@@ -668,6 +680,8 @@ model Assessment {
   id            String         @id @default(cuid())
   courseId      String
   course        Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseSessionId String?
+  courseSession   CourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   cohortId      String?
   cohort        Cohort?        @relation(fields: [cohortId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   title         String
@@ -682,9 +696,24 @@ model Assessment {
   updatedAt     DateTime       @updatedAt
 
   submissions AssessmentSubmission[]
+  questions   AssessmentQuestion[]
 
   @@index([courseId])
   @@index([cohortId])
+  @@unique([courseSessionId, type])
+}
+
+model AssessmentQuestion {
+  id            String     @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  position      Int
+  prompt        String
+  options       String[]
+  correctOption Int
+  createdAt     DateTime   @default(now())
+
+  @@unique([assessmentId, position])
 }
 
 model Certificate {
@@ -719,6 +748,7 @@ model Cohort {
   startDate   DateTime
   endDate     DateTime
   phase       CohortPhase @default(activation)
+  status      CohortStatus @default(active)
   // Batch assignments — one course, one primary trainer and one primary
   // mentor per batch (Super Admin proposal §4). All optional so existing
   // phase-only cohorts keep working.
@@ -784,6 +814,7 @@ model AssessmentSubmission {
   student      User             @relation("SubmissionStudent", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   responseUrl  String?
   notes        String?
+  answers      Json?
   status       SubmissionStatus @default(submitted)
   score        Int?
   feedback     String?

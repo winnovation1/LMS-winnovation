@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { apiErrorMessage } from '../../lib/apiErrorMessage';
 import { useStudioPaths } from '../../features/course-admin/studioPaths';
+import { CourseClassActivity } from '../../features/sessions/CourseClassActivity';
 
 /**
  * A course admin's view of the students on one of their courses: completion
@@ -44,6 +45,9 @@ export function CourseStudentsPage() {
             <Badge tone="blue">{course.deliveryMode === 'offline' ? 'In person' : 'Online'}</Badge>
           </div>
           <CertificateRoster courseId={courseId} />
+          <div className="mt-6">
+            <CourseClassActivity courseId={courseId} />
+          </div>
         </>
       )}
     </div>

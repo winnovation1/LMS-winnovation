@@ -1,0 +1,3063 @@
+TRAINER ATTENDANCE PROJECT FILES
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\trainer\data.ts
+==================================================
+import { useQuery } from '@tanstack/react-query';
+
+// Mock/placeholder — Trainer's backend doesn't exist yet (Phase D is UI-only,
+// built from the text wireframe spec since there's no visual reference for
+// this role). Same shape as Mentor per wireframes.md §3.
+
+export interface TrainerStats {
+  studentsAssigned: number;
+  coursesTeaching: number;
+  sessionsToday: number;
+  pendingGrading: number;
+}
+
+export interface TrainerStudent {
+  id: string;
+  name: string;
+  course: string;
+  score: number;
+  lastActivityLabel: string;
+}
+
+export interface TrainerCourse {
+  id: string;
+  name: string;
+  studentsEnrolled: number;
+  progressPercent: number;
+}
+
+export interface Submission {
+  id: string;
+  studentName: string;
+  assignmentTitle: string;
+  submittedLabel: string;
+  status: 'pending' | 'graded';
+  grade?: number;
+}
+
+export interface TrainerTeam {
+  id: string;
+  name: string;
+  problemStatementTitle: string;
+  sprintStatus: string;
+}
+
+const MOCK_STATS: TrainerStats = {
+  studentsAssigned: 32,
+  coursesTeaching: 3,
+  sessionsToday: 2,
+  pendingGrading: 9,
+};
+
+const MOCK_STUDENTS: TrainerStudent[] = [
+  {
+    id: 'st-1',
+    name: 'Kabir Malhotra',
+    course: 'Full Stack Web Development',
+    score: 88,
+    lastActivityLabel: '1h ago',
+  },
+  {
+    id: 'st-2',
+    name: 'Ishita Sharma',
+    course: 'Data Structures & Algorithms',
+    score: 76,
+    lastActivityLabel: '3h ago',
+  },
+  {
+    id: 'st-3',
+    name: 'Aditya Kumar',
+    course: 'Full Stack Web Development',
+    score: 91,
+    lastActivityLabel: '5h ago',
+  },
+  {
+    id: 'st-4',
+    name: 'Aryan Desai',
+    course: 'Database Management Systems',
+    score: 68,
+    lastActivityLabel: '1d ago',
+  },
+];
+
+const MOCK_COURSES: TrainerCourse[] = [
+  { id: 'crs-1', name: 'Full Stack Web Development', studentsEnrolled: 18, progressPercent: 70 },
+  { id: 'crs-2', name: 'Data Structures & Algorithms', studentsEnrolled: 14, progressPercent: 55 },
+  { id: 'crs-3', name: 'Database Management Systems', studentsEnrolled: 10, progressPercent: 30 },
+];
+
+const MOCK_SUBMISSIONS: Submission[] = [
+  {
+    id: 'sub-1',
+    studentName: 'Kabir Malhotra',
+    assignmentTitle: 'REST API Design',
+    submittedLabel: '2h ago',
+    status: 'pending',
+  },
+  {
+    id: 'sub-2',
+    studentName: 'Ishita Sharma',
+    assignmentTitle: 'Sorting Algorithms Quiz',
+    submittedLabel: '1d ago',
+    status: 'pending',
+  },
+  {
+    id: 'sub-3',
+    studentName: 'Aditya Kumar',
+    assignmentTitle: 'REST API Design',
+    submittedLabel: '3d ago',
+    status: 'graded',
+    grade: 92,
+  },
+];
+
+const MOCK_TEAMS: TrainerTeam[] = [
+  {
+    id: 'team-alpha',
+    name: 'Team Alpha',
+    problemStatementTitle: 'Sustainable Campus Solutions',
+    sprintStatus: 'Sprint 2 — In Progress',
+  },
+  {
+    id: 'team-beta',
+    name: 'Team Beta',
+    problemStatementTitle: 'Student Mental Health Support',
+    sprintStatus: 'Sprint 2 — In Progress',
+  },
+];
+
+export function useTrainerStats() {
+  return useQuery({ queryKey: ['trainer', 'stats'], queryFn: () => Promise.resolve(MOCK_STATS) });
+}
+export function useTrainerStudents() {
+  return useQuery({
+    queryKey: ['trainer', 'students'],
+    queryFn: () => Promise.resolve(MOCK_STUDENTS),
+  });
+}
+export function useTrainerCourses() {
+  return useQuery({
+    queryKey: ['trainer', 'courses'],
+    queryFn: () => Promise.resolve(MOCK_COURSES),
+  });
+}
+export function useTrainerSubmissions() {
+  return useQuery({
+    queryKey: ['trainer', 'submissions'],
+    queryFn: () => Promise.resolve(MOCK_SUBMISSIONS),
+  });
+}
+export function useTrainerTeams() {
+  return useQuery({ queryKey: ['trainer', 'teams'], queryFn: () => Promise.resolve(MOCK_TEAMS) });
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\trainer\hooks.ts
+==================================================
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  AssessmentDto,
+  AssessmentType,
+  CertificateDto,
+  CourseDto,
+  CourseSessionDto,
+  RosterEntryDto,
+  TeamDto,
+} from '@forge-loom/shared-types';
+import { apiRequest } from '../../lib/apiClient';
+
+export function useMyTeams() {
+  return useQuery({
+    queryKey: ['trainer', 'teams'],
+    queryFn: () => apiRequest<{ teams: TeamDto[] }>('/api/teams').then((r) => r.teams),
+  });
+}
+
+export function useTeachingCourses() {
+  return useQuery({
+    queryKey: ['trainer', 'teaching-courses'],
+    queryFn: () =>
+      apiRequest<{ courses: CourseDto[] }>('/api/courses/teaching').then((r) => r.courses),
+  });
+}
+
+export function useCourseSessions(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['trainer', 'sessions', courseId],
+    queryFn: () =>
+      apiRequest<{ sessions: CourseSessionDto[] }>(`/api/courses/${courseId}/sessions`).then(
+        (r) => r.sessions
+      ),
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useRoster(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['trainer', 'roster', courseId],
+    queryFn: () =>
+      apiRequest<{ roster: RosterEntryDto[] }>(`/api/courses/${courseId}/roster`).then(
+        (r) => r.roster
+      ),
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useUpdateSession(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      status,
+      cancelReason,
+    }: {
+      sessionId: string;
+      status: 'completed' | 'cancelled';
+      cancelReason?: string;
+    }) =>
+      apiRequest<{ session: CourseSessionDto }>(`/api/sessions/${sessionId}`, {
+        method: 'PATCH',
+        body: { status, cancelReason },
+      }).then((r) => r.session),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'sessions', courseId] });
+    },
+  });
+}
+
+export function useCourseAssessments(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['course', 'assessments', courseId],
+    queryFn: () =>
+      apiRequest<{ assessments: AssessmentDto[] }>(`/api/courses/${courseId}/assessments`).then(
+        (r) => r.assessments
+      ),
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useCreateAssessment(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { title: string; type: AssessmentType; scheduledDate: string }) =>
+      apiRequest<{ assessment: AssessmentDto }>(`/api/courses/${courseId}/assessments`, {
+        method: 'POST',
+        body: input,
+      }).then((r) => r.assessment),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['course', 'assessments', courseId] });
+    },
+  });
+}
+
+export function useIssueCertificate(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enrollmentId: string) =>
+      apiRequest<{ certificate: CertificateDto }>(`/api/enrollments/${enrollmentId}/certificate`, {
+        method: 'POST',
+        body: {},
+      }).then((r) => r.certificate),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'roster', courseId] });
+    },
+  });
+}
+
+export function useMarkAttendance(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      records,
+    }: {
+      sessionId: string;
+      records: { studentId: string; status: 'present' | 'absent' | 'excused' }[];
+    }) =>
+      apiRequest<{ session: CourseSessionDto }>(`/api/sessions/${sessionId}/attendance`, {
+        method: 'POST',
+        body: { records },
+      }).then((r) => r.session),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'sessions', courseId] });
+    },
+  });
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\prisma\schema.prisma
+==================================================
+// apps/server/prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// ENUMS (one per Mongoose `enum:` field, values verbatim)
+// ─────────────────────────────────────────────────────────────────────────
+
+enum Role {
+  student
+  mentor
+  trainer
+  speaker
+  hr
+  sponsor
+  college_admin
+  community_leader
+  media_partner
+  member
+  forge_admin
+  course_admin
+}
+
+enum UserStatus {
+  active
+  pending_verification
+  suspended
+}
+
+enum CommunityMemberRole {
+  lead
+  volunteer
+  public
+}
+
+enum CollegePartnerTier {
+  bronze
+  silver
+  gold
+}
+
+enum CourseDeliveryMode {
+  online
+  offline
+}
+
+enum CourseStatus {
+  draft
+  published
+  archived
+}
+
+enum CourseSessionMode {
+  offline
+  live_online
+  self_paced
+}
+
+enum CourseSessionStatus {
+  scheduled
+  completed
+  cancelled
+}
+
+enum EnrollmentStatus {
+  pending_payment
+  active
+  completed
+  refunded
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  excused
+}
+
+enum AssessmentType {
+  quiz
+  exam
+  assignment
+}
+
+enum CohortPhase {
+  activation
+  bootcamp
+  citadel
+}
+
+enum ProblemStatementSource {
+  industry
+  government
+  internal
+}
+
+enum ProblemStatementDifficulty {
+  easy
+  medium
+  hard
+}
+
+enum ProblemStatementStatus {
+  open
+  closed
+}
+
+enum SprintStatus {
+  not_started
+  in_progress
+  submitted
+  reviewed
+  complete
+}
+
+enum SprintTaskStatus {
+  pending
+  in_progress
+  completed
+}
+
+enum BookingStatus {
+  upcoming
+  completed
+  cancelled
+}
+
+enum NotificationType {
+  booking_created
+  booking_cancelled
+  milestone_reviewed
+  investor_access_granted
+  session_cancelled
+  certificate_issued
+}
+
+enum EventType {
+  hackathon
+  seminar
+  workshop
+  other
+}
+
+enum AccessRequestStatus {
+  pending
+  approved
+  denied
+}
+
+enum SpeakerTopicStatus {
+  proposed
+  booked
+}
+
+enum ScoreCategory {
+  events
+  project
+  mentor
+  team
+}
+
+enum PlacementStatus {
+  applied
+  interviewing
+  offered
+  placed
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// IDENTITY / PROFILES
+// ─────────────────────────────────────────────────────────────────────────
+
+model User {
+  id                   String     @id @default(cuid())
+  email                String     @unique
+  passwordHash         String
+  role                 Role
+  status               UserStatus @default(active)
+  collegeId            String?
+  college              College?   @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  mfaEnabled           Boolean    @default(false)
+  refreshTokenVersion  Int        @default(0)
+  lastLoginAt          DateTime?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  // 1-1 role profiles (Cascade: profile has no purpose without the account)
+  studentProfile          StudentProfile?
+  mentorProfile           MentorProfile?
+  trainerProfile          TrainerProfile?
+  speakerProfile          SpeakerProfile?
+  hrProfile               HrProfile?
+  sponsorProfile          SponsorProfile?
+  collegeProfile          CollegeProfile?
+  communityLeaderProfile  CommunityLeaderProfile?
+  mediaPartnerProfile     MediaPartnerProfile?
+  memberProfile           MemberProfile?
+  courseAdminProfile      CourseAdminProfile?
+
+  // Reverse relations used as "actor" across the app (Restrict — see §2)
+  markedAttendance        AttendanceRecord[]      @relation("AttendanceMarkedBy")
+  attendanceAsStudent     AttendanceRecord[]      @relation("AttendanceStudent")
+  enrollments             Enrollment[]
+  videoProgress           VideoProgress[]
+  certificates            Certificate[]
+  scoreEvents             ScoreEvent[]
+  bookingsRequested       Booking[]               @relation("BookingRequester")
+  bookingsAsMentor        Booking[]               @relation("BookingMentor")
+  notifications           Notification[]
+  communityPosts          CommunityPost[]
+  eventsHosted            Event[]                 @relation("EventHost")
+  eventRegistrations      EventRegistration[]
+  accessRequestsMade      AccessRequest[]
+  speakerTopics           SpeakerTopic[]
+  bookmarks               Bookmark[]
+  interestExpressions     InterestExpression[]
+  placements              Placement[]
+  teamMemberships         TeamMember[]
+  communityMemberOf       CommunityMember[]
+  communityVolunteerOf    CommunityVolunteer[]
+  postedProblemStatements ProblemStatement[]      @relation("ProblemStatementPostedBy")
+  milestoneFeedbackGiven  MilestoneFeedback[]
+
+  // Soft/nullable "assigned to" relations (SetNull — see §2)
+  coursesAsTrainer        Course[]                @relation("CourseTrainer")
+  sessionsAsTrainer       CourseSession[]         @relation("CourseSessionTrainer")
+  teamsAsMentor           Team[]                  @relation("TeamMentor")
+  teamsAsTrainer          Team[]                  @relation("TeamTrainer")
+
+  @@index([role])
+}
+
+model StudentProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId      String?
+  college        College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name           String
+  course         String?
+  mentorId       String?
+  mentor         MentorProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  builderScore   Int      @default(0)
+  skills         String[] @default([])
+  domain         String?
+  linkedIn       String?
+  // Gamification — cosmetic only, does not feed builderScore.
+  currentStreak  Int      @default(0)
+  xp             Int      @default(0)
+  streakHistory  Boolean[] @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  teamMemberships TeamMember[]
+
+  // Talent Pool scoping/filter — mirrors Mongo compound index {collegeId,domain,builderScore desc}
+  @@index([collegeId, domain, builderScore(sort: Desc)])
+}
+
+model MentorProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId  String?
+  college    College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  expertise  String[] @default([])
+  bio        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Derived — replaces Mongo's stored `assignedStudents[]` (see §0.3)
+  students   StudentProfile[]
+
+  @@index([collegeId])
+}
+
+model TrainerProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId  String?
+  college    College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  expertise  String[] @default([])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // NOTE: `assignedTeams[]` deliberately dropped — derive via
+  // `User.teamsAsTrainer` using this profile's `userId` (see §0.3).
+
+  @@index([collegeId])
+}
+
+model SpeakerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  topics        String[] @default([])
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  pastSessions  SpeakerPastSession[]
+}
+
+// Dormant join table (schema completeness — `pastSessions` is never read or
+// written anywhere in the current codebase, same status as `Placement`).
+model SpeakerPastSession {
+  speakerProfileId String
+  speakerProfile   SpeakerProfile @relation(fields: [speakerProfileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  bookingId        String
+  booking          Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([speakerProfileId, bookingId])
+}
+
+model HrProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  companyName    String
+  industry       String?
+  companyDetails String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  placements     Placement[]
+}
+
+model SponsorProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  orgName         String
+  sponsorshipTier String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model CollegeProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId         String
+  college           College  @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  collegeName       String
+  accreditationInfo String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CommunityLeaderProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  orgName    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  members    CommunityMember[]
+  volunteers CommunityVolunteer[]
+}
+
+// Normalizes CommunityLeaderProfile.members[] (embedded subdocs).
+// Upsert-by-userId semantics from communityMember.service.ts map directly
+// onto the compound PK below.
+model CommunityMember {
+  communityLeaderProfileId String
+  communityLeaderProfile   CommunityLeaderProfile @relation(fields: [communityLeaderProfileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  userId                   String
+  user                     User                   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  role                     CommunityMemberRole    @default(public)
+  createdAt                DateTime               @default(now())
+
+  @@id([communityLeaderProfileId, userId])
+}
+
+// Normalizes CommunityLeaderProfile.volunteerNetwork[] (many-to-many,
+// dormant — never read/written in the current codebase; modeled for
+// schema completeness, same status as Placement).
+model CommunityVolunteer {
+  communityLeaderProfileId String
+  communityLeaderProfile   CommunityLeaderProfile @relation(fields: [communityLeaderProfileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  userId                   String
+  user                     User                   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([communityLeaderProfileId, userId])
+}
+
+model MediaPartnerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  outlet      String
+  accessLevel String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model MemberProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  interests String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CourseAdminProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  name       String
+  department String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  coursesCreated Course[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// COURSES / ENROLLMENT / SESSIONS
+// ─────────────────────────────────────────────────────────────────────────
+
+model College {
+  id          String             @id @default(cuid())
+  name        String
+  location    String?
+  partnerTier CollegePartnerTier @default(bronze)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  users            User[]
+  studentProfiles  StudentProfile[]
+  mentorProfiles   MentorProfile[]
+  trainerProfiles  TrainerProfile[]
+  collegeProfiles  CollegeProfile[]
+  cohorts          Cohort[]
+  teams            Team[]
+  events           Event[]
+}
+
+model Course {
+  id           String             @id @default(cuid())
+  title        String
+  description  String?
+  createdBy    String
+  courseAdmin  CourseAdminProfile @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  deliveryMode CourseDeliveryMode
+  durationHours Int
+  durationDays  Int
+  price        Decimal            @db.Decimal(10, 2)
+  currency     String             @default("INR")
+  status       CourseStatus       @default(draft)
+  trainerId    String?
+  trainer      User?              @relation("CourseTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  syllabus     SyllabusDay[]
+  sessions     CourseSession[]
+  enrollments  Enrollment[]
+  assessments  Assessment[]
+  videoProgress VideoProgress[]
+  certificates Certificate[]
+
+  @@index([createdBy])
+  @@index([trainerId])
+  @@index([status, createdAt(sort: Desc)])
+}
+
+// Normalizes Course.syllabus[] (embedded subdocs).
+model SyllabusDay {
+  id              String  @id @default(cuid())
+  courseId        String
+  course          Course  @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  dayNumber       Int
+  title           String
+  description     String?
+  youtubeVideoId  String?
+
+  @@unique([courseId, dayNumber])
+}
+
+model CourseSession {
+  id            String               @id @default(cuid())
+  courseId      String
+  course        Course               @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  dayNumber     Int
+  scheduledDate DateTime
+  mode          CourseSessionMode
+  status        CourseSessionStatus  @default(scheduled)
+  cancelReason  String?
+  trainerId     String?
+  trainer       User?                @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  attendanceRecords AttendanceRecord[]
+
+  @@unique([courseId, dayNumber])
+}
+
+model Enrollment {
+  id              String            @id @default(cuid())
+  studentId       String
+  student         User              @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseId        String
+  course          Course            @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  status          EnrollmentStatus  @default(pending_payment)
+  razorpayOrderId String?
+  paymentRef      String?
+  paymentAmount   Decimal           @db.Decimal(10, 2)
+  enrolledAt      DateTime          @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  certificate     Certificate?
+
+  @@index([courseId])
+  @@index([studentId, createdAt(sort: Desc)])
+}
+
+model AttendanceRecord {
+  id        String            @id @default(cuid())
+  sessionId String
+  session   CourseSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  studentId String
+  student   User              @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  status    AttendanceStatus
+  markedAt  DateTime          @default(now())
+  markedBy  String
+  marker    User              @relation("AttendanceMarkedBy", fields: [markedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([sessionId, studentId])
+  @@index([studentId, markedAt(sort: Desc)])
+}
+
+model VideoProgress {
+  id                  String   @id @default(cuid())
+  studentId           String
+  student             User     @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseId            String
+  course              Course   @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  dayNumber           Int
+  lastPositionSeconds Int
+  durationSeconds     Int
+  percentWatched      Int
+  completed           Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([studentId, courseId, dayNumber])
+}
+
+model Assessment {
+  id            String         @id @default(cuid())
+  courseId      String
+  course        Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  title         String
+  type          AssessmentType
+  scheduledDate DateTime
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([courseId])
+}
+
+model Certificate {
+  id            String     @id @default(cuid())
+  studentId     String
+  student       User       @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseId      String
+  course        Course     @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  enrollmentId  String     @unique
+  enrollment    Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseTitle   String
+  issuingBody   String
+  token         String     @unique
+  pdfKey        String
+  issuedAt      DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([studentId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CITADEL
+// ─────────────────────────────────────────────────────────────────────────
+
+model Cohort {
+  id        String      @id @default(cuid())
+  collegeId String
+  college   College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  phase     CohortPhase @default(activation)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([collegeId])
+}
+
+model Team {
+  id                 String   @id @default(cuid())
+  name               String
+  collegeId          String
+  college            College  @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  mentorId           String?
+  mentor             User?    @relation("TeamMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  trainerId          String?
+  trainer            User?    @relation("TeamTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  // Real FK now — Mongo declared no `ref` here despite conceptually pointing
+  // at ProblemStatement (a pre-existing inconsistency this migration fixes).
+  problemStatementId String?
+  problemStatement   ProblemStatement? @relation(fields: [problemStatementId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  members            TeamMember[]
+  sprints            Sprint[]
+  milestoneSubmissions MilestoneSubmission[]
+  investorAccessGrant  InvestorAccessGrant?
+
+  @@index([collegeId])
+}
+
+// Normalizes Team.memberStudentIds[] (many-to-many, no derivable singular
+// FK on the other side — genuine join table, unlike assignedStudents/Teams).
+model TeamMember {
+  teamId        String
+  team          Team           @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentUserId String
+  student       User           @relation(fields: [studentUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  studentProfileId String?
+  studentProfile   StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt     DateTime       @default(now())
+
+  @@id([teamId, studentUserId])
+}
+
+model ProblemStatement {
+  id             String                     @id @default(cuid())
+  title          String
+  description    String
+  overview       String?
+  source         ProblemStatementSource
+  domain         String
+  tags           String[]                   @default([])
+  teamSize       Int
+  durationWeeks  Int
+  difficulty     ProblemStatementDifficulty
+  status         ProblemStatementStatus     @default(open)
+  featured       Boolean                    @default(false)
+  postedBy       String?
+  postedByUser   User?                      @relation("ProblemStatementPostedBy", fields: [postedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  deliverables        ProblemStatementDeliverable[]
+  teams               Team[]
+  bookmarks           Bookmark[]
+  interestExpressions InterestExpression[]
+
+  @@index([status])
+}
+
+// Normalizes ProblemStatement.deliverables[] (embedded subdocs). No natural
+// order column existed in Mongo — `order` is added and populated from array
+// index at migration time (see §0.5).
+model ProblemStatementDeliverable {
+  id                 String           @id @default(cuid())
+  problemStatementId String
+  problemStatement   ProblemStatement @relation(fields: [problemStatementId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  title              String
+  done               Boolean          @default(false)
+  order              Int
+}
+
+model Sprint {
+  id              String       @id @default(cuid())
+  teamId          String
+  team            Team         @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  cycleNumber     Int
+  status          SprintStatus @default(not_started)
+  startDate       DateTime
+  endDate         DateTime
+  progressPercent Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  tasks               SprintTask[]
+  milestoneSubmissions MilestoneSubmission[]
+
+  @@unique([teamId, cycleNumber])
+}
+
+// Normalizes Sprint.tasks[] (embedded subdocs). `order` added (see §0.5).
+model SprintTask {
+  id       String           @id @default(cuid())
+  sprintId String
+  sprint   Sprint           @relation(fields: [sprintId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  title    String
+  status   SprintTaskStatus @default(pending)
+  dueDate  DateTime
+  order    Int
+}
+
+model MilestoneSubmission {
+  id           String    @id @default(cuid())
+  sprintId     String
+  sprint       Sprint    @relation(fields: [sprintId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  teamId       String
+  team         Team      @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  artifactUrls String[]  @default([])
+  demoDate     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  mentorFeedback MilestoneFeedback[]
+
+  @@index([sprintId, createdAt(sort: Desc)])
+}
+
+// Normalizes MilestoneSubmission.mentorFeedback[] (embedded subdocs,
+// append-only — ordered naturally by createdAt, no extra `order` needed).
+model MilestoneFeedback {
+  id                    String              @id @default(cuid())
+  milestoneSubmissionId String
+  milestoneSubmission   MilestoneSubmission @relation(fields: [milestoneSubmissionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  mentorId              String
+  mentor                User                @relation(fields: [mentorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  comment               String
+  rating                Int?                @db.SmallInt // 1-5, enforced in the service layer via zod (see Assumption A below)
+  createdAt             DateTime            @default(now())
+}
+
+model InvestorAccessGrant {
+  id        String   @id @default(cuid())
+  teamId    String   @unique
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  grantedAt DateTime @default(now())
+  reason    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Append-only, no updatedAt (matches Mongo `{timestamps:false}` list).
+model Bookmark {
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  problemStatementId String
+  problemStatement   ProblemStatement @relation(fields: [problemStatementId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt          DateTime         @default(now())
+
+  @@id([userId, problemStatementId])
+}
+
+model InterestExpression {
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  problemStatementId String
+  problemStatement   ProblemStatement @relation(fields: [problemStatementId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt          DateTime         @default(now())
+
+  @@id([userId, problemStatementId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// SCORING
+// ─────────────────────────────────────────────────────────────────────────
+
+// Append-only, no updatedAt. No HTTP route — written by sprint.service.ts
+// and the BullMQ score-recompute worker only.
+model ScoreEvent {
+  id        String        @id @default(cuid())
+  studentId String
+  student   User          @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  category  ScoreCategory
+  points    Int
+  reason    String
+  sourceRef String?
+  createdAt DateTime      @default(now())
+
+  @@index([studentId, category])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// ENGAGEMENT
+// ─────────────────────────────────────────────────────────────────────────
+
+model Booking {
+  id              String        @id @default(cuid())
+  requesterId     String
+  requester       User          @relation("BookingRequester", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // Field name kept as `mentorId` for historical reasons though it now means
+  // "the other party" for any role pairing — renaming is out of scope for a
+  // persistence-layer-only migration.
+  mentorId        String
+  mentor          User          @relation("BookingMentor", fields: [mentorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  title           String
+  scheduledAt     DateTime
+  durationMinutes Int           @default(30)
+  mode            String        @default("Google Meet")
+  status          BookingStatus @default(upcoming)
+  agenda          String[]      @default([])
+  note            String?
+  meetingLink     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  speakerPastSessionOf SpeakerPastSession[]
+
+  @@index([requesterId, scheduledAt(sort: Desc)])
+  @@index([mentorId, scheduledAt(sort: Desc)])
+}
+
+// No updatedAt.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  type      NotificationType
+  title     String
+  body      String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// No updatedAt.
+model CommunityPost {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  type        EventType
+  hostedBy    String
+  host        User      @relation("EventHost", fields: [hostedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  collegeId   String?
+  college     College?  @relation(fields: [collegeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  venue       String?
+  scheduledAt DateTime
+  agenda      String[]  @default([])
+  featured    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  registrations   EventRegistration[]
+  accessRequests  AccessRequest[]
+
+  @@index([scheduledAt])
+}
+
+// No updatedAt.
+model EventRegistration {
+  eventId      String
+  event        Event    @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  registeredAt DateTime @default(now())
+
+  @@id([eventId, userId])
+}
+
+// Surrogate `id` kept (unlike Bookmark/InterestExpression/EventRegistration)
+// because accessRequest.service.ts looks these up via findById(requestId).
+// No updatedAt.
+model AccessRequest {
+  id          String               @id @default(cuid())
+  requesterId String
+  requester   User                 @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  eventId     String
+  event       Event                @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status      AccessRequestStatus  @default(pending)
+  requestedAt DateTime             @default(now())
+  decidedAt   DateTime?
+
+  @@unique([requesterId, eventId])
+}
+
+model SpeakerTopic {
+  id          String              @id @default(cuid())
+  speakerId   String
+  speaker     User                @relation(fields: [speakerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  title       String
+  description String?
+  status      SpeakerTopicStatus  @default(proposed)
+  scheduledAt DateTime?
+  venue       String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([speakerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// ADMIN / DORMANT
+// ─────────────────────────────────────────────────────────────────────────
+
+// Registered-but-fully-dormant — zero controllers/routes/services reference
+// this today. Table exists for schema completeness only; the data migration
+// script gets an empty no-op step for it (no source data exists).
+model Placement {
+  id        String          @id @default(cuid())
+  studentId String
+  student   User            @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  companyId String
+  company   HrProfile       @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status    PlacementStatus @default(applied)
+  role      String
+  date      DateTime
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([studentId])
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\__tests__\attendance.test.ts
+==================================================
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { Role } from '@forge-loom/shared-types';
+import { buildApp, connectDb, disconnectDb, createTestUser } from './helpers.js';
+import { prisma } from '../config/prisma.js';
+
+const app = buildApp();
+
+beforeAll(async () => {
+  await connectDb();
+});
+
+afterAll(async () => {
+  await disconnectDb();
+});
+
+describe('attendance marking', () => {
+  it('lets the assigned trainer mark present/absent, blocks a non-enrolled student, and lets the student read their own history back', async () => {
+    const {
+      user: trainerUser,
+      email: trainerEmail,
+      password: trainerPw,
+    } = await createTestUser(Role.Trainer);
+    const {
+      user: studentUser,
+      email: studentEmail,
+      password: studentPw,
+    } = await createTestUser(Role.Student);
+    const { user: outsiderUser } = await createTestUser(Role.Student);
+    const { user: adminUser } = await createTestUser(Role.CourseAdmin);
+
+    const adminProfile = await prisma.courseAdminProfile.create({
+      data: { userId: adminUser.id, name: 'Attendance Test Admin' },
+    });
+    const course = await prisma.course.create({
+      data: {
+        title: 'Offline Attendance Course',
+        createdBy: adminProfile.id,
+        deliveryMode: 'offline',
+        durationHours: 10,
+        durationDays: 1,
+        price: 0,
+        status: 'published',
+        trainerId: trainerUser.id,
+        syllabus: { create: [{ dayNumber: 1, title: 'Day 1', youtubeVideoId: null }] },
+      },
+    });
+    const session = await prisma.courseSession.create({
+      data: {
+        courseId: course.id,
+        dayNumber: 1,
+        scheduledDate: new Date(),
+        mode: 'offline',
+        status: 'scheduled',
+        trainerId: trainerUser.id,
+      },
+    });
+    await prisma.enrollment.create({
+      data: {
+        studentId: studentUser.id,
+        courseId: course.id,
+        status: 'active',
+        paymentAmount: 0,
+      },
+    });
+
+    const trainerLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: trainerEmail, password: trainerPw });
+    const trainerToken = trainerLogin.body.accessToken as string;
+
+    const markResult = await request(app)
+      .post(`/api/sessions/${session.id}/attendance`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        records: [{ studentId: studentUser.id, status: 'present' }],
+      });
+    expect(markResult.status).toBe(200);
+
+    const rejectedOutsider = await request(app)
+      .post(`/api/sessions/${session.id}/attendance`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        records: [{ studentId: outsiderUser.id, status: 'present' }],
+      });
+    expect(rejectedOutsider.status).toBe(400);
+
+    const stored = await prisma.attendanceRecord.findUnique({
+      where: { sessionId_studentId: { sessionId: session.id, studentId: studentUser.id } },
+    });
+    expect(stored?.status).toBe('present');
+
+    // Re-marking the same student updates the existing record rather than duplicating it.
+    await request(app)
+      .post(`/api/sessions/${session.id}/attendance`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        records: [{ studentId: studentUser.id, status: 'absent' }],
+      });
+    const recordCount = await prisma.attendanceRecord.count({
+      where: { sessionId: session.id, studentId: studentUser.id },
+    });
+    expect(recordCount).toBe(1);
+    const updated = await prisma.attendanceRecord.findUnique({
+      where: { sessionId_studentId: { sessionId: session.id, studentId: studentUser.id } },
+    });
+    expect(updated?.status).toBe('absent');
+
+    const studentLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: studentEmail, password: studentPw });
+    const historyRes = await request(app)
+      .get(`/api/students/${studentUser.id}/attendance?courseId=${course.id}`)
+      .set('Authorization', `Bearer ${studentLogin.body.accessToken}`);
+
+    expect(historyRes.status).toBe(200);
+    expect(historyRes.body.attendance).toHaveLength(1);
+    expect(historyRes.body.attendance[0].status).toBe('absent');
+  });
+
+  it('blocks a role other than trainer from marking attendance', async () => {
+    const { user: adminUser } = await createTestUser(Role.CourseAdmin);
+    const { email: studentEmail, password: studentPw } = await createTestUser(Role.Student);
+
+    const adminProfile = await prisma.courseAdminProfile.create({
+      data: { userId: adminUser.id, name: 'Another Admin' },
+    });
+    const course = await prisma.course.create({
+      data: {
+        title: 'Blocked Attendance Course',
+        createdBy: adminProfile.id,
+        deliveryMode: 'offline',
+        durationHours: 1,
+        durationDays: 1,
+        price: 0,
+        status: 'published',
+      },
+    });
+    const session = await prisma.courseSession.create({
+      data: {
+        courseId: course.id,
+        dayNumber: 1,
+        scheduledDate: new Date(),
+        mode: 'offline',
+        status: 'scheduled',
+      },
+    });
+
+    const studentLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: studentEmail, password: studentPw });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session.id}/attendance`)
+      .set('Authorization', `Bearer ${studentLogin.body.accessToken}`)
+      .send({ records: [] });
+
+    expect(res.status).toBe(403);
+  });
+});
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.controller.ts
+==================================================
+import type { Request, Response } from 'express';
+import { ApiError } from '../../utils/ApiError.js';
+import { markAttendanceSchema, updateSessionSchema } from './session.validation.js';
+import * as sessionService from './session.service.js';
+import { toAttendanceHistoryEntryDto, toSessionDto } from './session.mapper.js';
+
+function requireUser(req: Request) {
+  if (!req.user) {
+    throw new ApiError(401, 'Not authenticated');
+  }
+  return req.user;
+}
+
+function requireParam(req: Request, name: string): string {
+  const value = req.params[name];
+  if (!value) {
+    throw new ApiError(400, `Missing required parameter: ${name}`);
+  }
+  return value;
+}
+
+export async function listSessions(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const sessions = await sessionService.listCourseSessions(requireParam(req, 'id'), user);
+  res.json({ sessions: sessions.map(toSessionDto) });
+}
+
+export async function getRoster(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const roster = await sessionService.getRoster(requireParam(req, 'id'), user.userId);
+  res.json({ roster });
+}
+
+export async function updateSession(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = updateSessionSchema.parse(req.body);
+  const session = await sessionService.updateSession(requireParam(req, 'id'), user.userId, input);
+  res.json({ session: toSessionDto(session) });
+}
+
+export async function markAttendance(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = markAttendanceSchema.parse(req.body);
+  const session = await sessionService.markAttendance(requireParam(req, 'id'), user.userId, input);
+  res.json({ session: toSessionDto(session) });
+}
+
+export async function getStudentAttendance(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const courseId = req.query.courseId;
+  if (typeof courseId !== 'string') {
+    throw new ApiError(400, 'Missing required query parameter: courseId');
+  }
+  const rows = await sessionService.getStudentAttendance(requireParam(req, 'id'), courseId, user);
+  res.json({ attendance: rows.map(toAttendanceHistoryEntryDto) });
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.mapper.ts
+==================================================
+import type { AttendanceHistoryEntryDto, CourseSessionDto } from '@forge-loom/shared-types';
+import type { CourseSession } from '@prisma/client';
+import type { AttendanceHistoryRow } from './session.service.js';
+
+export function toSessionDto(session: CourseSession): CourseSessionDto {
+  return {
+    id: session.id,
+    courseId: session.courseId,
+    dayNumber: session.dayNumber,
+    scheduledDate: session.scheduledDate.toISOString(),
+    mode: session.mode,
+    status: session.status,
+    cancelReason: session.cancelReason,
+    trainerId: session.trainerId,
+  };
+}
+
+export function toAttendanceHistoryEntryDto(row: AttendanceHistoryRow): AttendanceHistoryEntryDto {
+  return {
+    session: toSessionDto(row.session),
+    status: row.status,
+    markedAt: row.markedAt ? row.markedAt.toISOString() : null,
+  };
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.routes.ts
+==================================================
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { getStudentAttendance, markAttendance, updateSession } from './session.controller.js';
+
+export const sessionRouter = Router();
+
+sessionRouter.patch('/:id', authenticate, authorize(Role.Trainer), asyncHandler(updateSession));
+sessionRouter.post(
+  '/:id/attendance',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(markAttendance)
+);
+
+// A separate router (mounted at /api/students) since this endpoint is keyed
+// by student id, not session/course id, per the roadmap's own path choice.
+export const studentAttendanceRouter = Router();
+
+studentAttendanceRouter.get('/:id/attendance', authenticate, asyncHandler(getStudentAttendance));
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.service.ts
+==================================================
+import type { AttendanceRecord, CourseSession } from '@prisma/client';
+import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { createNotification } from '../notifications/notification.service.js';
+import {
+  canViewCourse,
+  isCourseAdminOwner,
+  isCourseTrainer,
+  requireCourse,
+  type CourseWithSyllabus,
+} from '../courses/courseAccess.js';
+import type { MarkAttendanceInput, UpdateSessionInput } from './session.validation.js';
+
+// Sessions only materialize for offline courses — online courses are tracked
+// via Phase 4's per-video watch progress instead of attendance. Called once,
+// idempotently, the first time a course gets its first active enrollment;
+// since there's no cohort/batch concept yet (that's Phase 6), this treats the
+// whole course as a single implicit cohort starting "today."
+export async function ensureSessionsForCourse(course: CourseWithSyllabus): Promise<void> {
+  if (course.deliveryMode !== 'offline') {
+    return;
+  }
+
+  const existing = await prisma.courseSession.count({ where: { courseId: course.id } });
+  if (existing > 0) {
+    return;
+  }
+
+  const baseDate = new Date();
+  const sessions = course.syllabus.map((day) => {
+    const scheduledDate = new Date(baseDate);
+    scheduledDate.setDate(scheduledDate.getDate() + (day.dayNumber - 1));
+    return {
+      courseId: course.id,
+      dayNumber: day.dayNumber,
+      scheduledDate,
+      mode: 'offline' as const,
+      status: 'scheduled' as const,
+      cancelReason: null,
+      trainerId: course.trainerId,
+    };
+  });
+
+  if (sessions.length > 0) {
+    await prisma.courseSession.createMany({ data: sessions });
+  }
+}
+
+interface Viewer {
+  userId: string;
+  role: string;
+}
+
+export async function listCourseSessions(
+  courseId: string,
+  viewer: Viewer
+): Promise<CourseSession[]> {
+  const course = await requireCourse(courseId);
+
+  if (!(await canViewCourse(course, viewer))) {
+    throw new ApiError(404, 'Course not found');
+  }
+
+  return prisma.courseSession.findMany({ where: { courseId }, orderBy: { dayNumber: 'asc' } });
+}
+
+export interface RosterEntry {
+  studentId: string;
+  email: string;
+  enrollmentId: string;
+  enrollmentStatus: string;
+}
+
+export async function getRoster(courseId: string, trainerUserId: string): Promise<RosterEntry[]> {
+  const course = await requireCourse(courseId);
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this course');
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: { courseId, status: { in: ['active', 'completed'] } },
+  });
+  const students = await prisma.user.findMany({
+    where: { id: { in: enrollments.map((e) => e.studentId) } },
+  });
+  const emailByStudentId = new Map(students.map((s) => [s.id, s.email]));
+
+  return enrollments.map((enrollment) => ({
+    studentId: enrollment.studentId,
+    email: emailByStudentId.get(enrollment.studentId) ?? '',
+    enrollmentId: enrollment.id,
+    enrollmentStatus: enrollment.status,
+  }));
+}
+
+async function getOwnedSession(sessionId: string, trainerUserId: string) {
+  const session = await prisma.courseSession.findUnique({ where: { id: sessionId } });
+  if (!session) {
+    throw new ApiError(404, 'Session not found');
+  }
+  const course = await requireCourse(session.courseId);
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this session');
+  }
+  return { session, course };
+}
+
+const ALLOWED_SESSION_TRANSITIONS: Record<string, string[]> = {
+  scheduled: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+export async function updateSession(
+  sessionId: string,
+  trainerUserId: string,
+  input: UpdateSessionInput
+): Promise<CourseSession> {
+  const { session } = await getOwnedSession(sessionId, trainerUserId);
+
+  const allowed = ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+  if (!allowed.includes(input.status)) {
+    throw new ApiError(400, `Cannot move a session from "${session.status}" to "${input.status}"`);
+  }
+
+  const cancelReason = input.status === 'cancelled' ? (input.cancelReason ?? null) : null;
+  const updated = await prisma.courseSession.update({
+    where: { id: sessionId },
+    data: { status: input.status, cancelReason },
+  });
+
+  if (input.status === 'cancelled') {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: session.courseId, status: { in: ['active', 'completed'] } },
+    });
+    await Promise.all(
+      enrollments.map((enrollment) =>
+        createNotification(
+          enrollment.studentId,
+          'session_cancelled',
+          `Day ${session.dayNumber} session cancelled`,
+          cancelReason ?? undefined
+        )
+      )
+    );
+  }
+
+  return updated;
+}
+
+// Submitting attendance also marks the session completed — in practice a
+// Trainer takes attendance exactly when a class happens, so this is one
+// action rather than two separate steps.
+export async function markAttendance(
+  sessionId: string,
+  trainerUserId: string,
+  input: MarkAttendanceInput
+): Promise<CourseSession> {
+  const { session, course } = await getOwnedSession(sessionId, trainerUserId);
+  if (session.status === 'cancelled') {
+    throw new ApiError(400, 'Cannot mark attendance for a cancelled session');
+  }
+
+  const enrolledStudentIds = new Set(
+    (
+      await prisma.enrollment.findMany({
+        where: { courseId: course.id, status: { in: ['active', 'completed'] } },
+      })
+    ).map((e) => e.studentId)
+  );
+
+  const invalid = input.records.filter((r) => !enrolledStudentIds.has(r.studentId));
+  if (invalid.length > 0) {
+    throw new ApiError(
+      400,
+      `Not enrolled in this course: ${invalid.map((r) => r.studentId).join(', ')}`
+    );
+  }
+
+  const markedAt = new Date();
+  await Promise.all(
+    input.records.map((record) =>
+      prisma.attendanceRecord.upsert({
+        where: { sessionId_studentId: { sessionId: session.id, studentId: record.studentId } },
+        update: { status: record.status, markedAt, markedBy: trainerUserId },
+        create: {
+          sessionId: session.id,
+          studentId: record.studentId,
+          status: record.status,
+          markedAt,
+          markedBy: trainerUserId,
+        },
+      })
+    )
+  );
+
+  return prisma.courseSession.update({
+    where: { id: sessionId },
+    data: { status: 'completed', cancelReason: null },
+  });
+}
+
+export interface AttendanceHistoryRow {
+  session: CourseSession;
+  status: AttendanceRecord['status'] | null;
+  markedAt: Date | null;
+}
+
+export async function getStudentAttendance(
+  studentId: string,
+  courseId: string,
+  viewer: Viewer
+): Promise<AttendanceHistoryRow[]> {
+  const course = await requireCourse(courseId);
+
+  const allowed =
+    viewer.userId === studentId ||
+    isCourseTrainer(course, viewer.userId) ||
+    (await isCourseAdminOwner(course, viewer.userId));
+
+  if (!allowed) {
+    throw new ApiError(403, 'You do not have access to this attendance history');
+  }
+
+  const sessions = await prisma.courseSession.findMany({
+    where: { courseId },
+    orderBy: { dayNumber: 'asc' },
+  });
+  const records = await prisma.attendanceRecord.findMany({
+    where: { studentId, sessionId: { in: sessions.map((s) => s.id) } },
+  });
+  const recordBySession = new Map(records.map((r) => [r.sessionId, r]));
+
+  return sessions.map((session) => {
+    const record = recordBySession.get(session.id);
+    return {
+      session,
+      status: record?.status ?? null,
+      markedAt: record?.markedAt ?? null,
+    };
+  });
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.validation.ts
+==================================================
+import { z } from 'zod';
+
+export const markAttendanceSchema = z.object({
+  records: z
+    .array(
+      z.object({
+        studentId: z.string().min(1),
+        status: z.enum(['present', 'absent', 'excused']),
+      })
+    )
+    .min(1),
+});
+
+export const updateSessionSchema = z
+  .object({
+    status: z.enum(['completed', 'cancelled']),
+    cancelReason: z.string().min(1).optional(),
+  })
+  .refine((val) => val.status !== 'cancelled' || Boolean(val.cancelReason), {
+    message: 'cancelReason is required when cancelling a session',
+    path: ['cancelReason'],
+  });
+
+export type MarkAttendanceInput = z.infer<typeof markAttendanceSchema>;
+export type UpdateSessionInput = z.infer<typeof updateSessionSchema>;
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\accessRequest.d.ts
+==================================================
+export type AccessRequestStatus = 'pending' | 'approved' | 'denied';
+export interface AccessRequestDto {
+    id: string;
+    eventId: string;
+    eventTitle: string;
+    status: AccessRequestStatus;
+    requestedAt: string;
+    decidedAt: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\adminAnalytics.d.ts
+==================================================
+import type { Role } from './role.js';
+import type { UserStatus } from './user.js';
+export interface NationalStatsDto {
+    totalColleges: number;
+    totalStudents: number;
+    venturesLaunched: number;
+    employabilityLiftPercent: number | null;
+}
+export interface AdminUserRowDto {
+    id: string;
+    email: string;
+    role: Role;
+    collegeName: string | null;
+    status: UserStatus;
+}
+export interface ScoreDistributionBucketDto {
+    label: string;
+    count: number;
+}
+export interface AttendanceTrendPointDto {
+    dateLabel: string;
+    ratePercent: number;
+}
+export interface CitadelFunnelDto {
+    interested: number;
+    teamsFormed: number;
+    sprintsCompleted: number;
+    investorGranted: number;
+}
+export interface AnalyticsDto {
+    courseCompletionRatePercent: number;
+    scoreDistribution: ScoreDistributionBucketDto[];
+    attendanceTrend: AttendanceTrendPointDto[];
+    citadelFunnel: CitadelFunnelDto;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\assessment.d.ts
+==================================================
+export type AssessmentType = 'quiz' | 'exam' | 'assignment';
+export interface AssessmentDto {
+    id: string;
+    courseId: string;
+    title: string;
+    type: AssessmentType;
+    scheduledDate: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\booking.d.ts
+==================================================
+export type BookingStatus = 'upcoming' | 'completed' | 'cancelled';
+export interface BookingDto {
+    id: string;
+    requesterId: string;
+    requesterEmail: string;
+    mentorId: string;
+    mentorEmail: string;
+    title: string;
+    scheduledAt: string;
+    durationMinutes: number;
+    mode: string;
+    status: BookingStatus;
+    agenda: string[];
+    note?: string;
+    meetingLink?: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\certificate.d.ts
+==================================================
+export interface CertificateDto {
+    id: string;
+    courseTitle: string;
+    issuingBody: string;
+    token: string;
+    issuedAt: string;
+    verifyUrl: string;
+    downloadUrl: string;
+}
+export interface CertificateVerificationDto {
+    valid: boolean;
+    studentName?: string;
+    courseTitle?: string;
+    issuingBody?: string;
+    issuedAt?: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\cohort.d.ts
+==================================================
+export type CohortPhase = 'activation' | 'bootcamp' | 'citadel';
+export interface CohortDto {
+    id: string;
+    collegeId: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    phase: CohortPhase;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\college.d.ts
+==================================================
+import type { CohortPhase } from './cohort.js';
+export type CollegePartnerTier = 'bronze' | 'silver' | 'gold';
+export interface CollegeDto {
+    id: string;
+    name: string;
+    location?: string;
+    partnerTier: CollegePartnerTier;
+    createdAt: string;
+}
+export interface CollegeProgramDto {
+    courseId: string;
+    title: string;
+    status: 'draft' | 'published' | 'archived';
+    studentsEnrolled: number;
+}
+export interface CollegeFacultyMemberDto {
+    userId: string;
+    email: string;
+    role: 'mentor' | 'trainer';
+    workload: number;
+}
+export interface PartnerCollegeDto {
+    id: string;
+    name: string;
+    studentCount: number;
+    activePhase: CohortPhase | null;
+    contactEmail: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\communityPost.d.ts
+==================================================
+export interface CommunityPostDto {
+    id: string;
+    authorEmail: string;
+    content: string;
+    createdAt: string;
+}
+export type CommunityMemberRole = 'lead' | 'volunteer' | 'public';
+export interface CommunityMemberDto {
+    userId: string;
+    email: string;
+    role: CommunityMemberRole;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\course.d.ts
+==================================================
+export type CourseDeliveryMode = 'online' | 'offline';
+export type CourseStatus = 'draft' | 'published' | 'archived';
+export interface SyllabusDayDto {
+    dayNumber: number;
+    title: string;
+    description?: string;
+    youtubeVideoId?: string;
+}
+export interface CourseDto {
+    id: string;
+    title: string;
+    description?: string;
+    deliveryMode: CourseDeliveryMode;
+    durationHours: number;
+    durationDays: number;
+    price: number;
+    currency: string;
+    status: CourseStatus;
+    syllabus: SyllabusDayDto[];
+    trainerId: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+export interface CourseListPageDto {
+    courses: CourseDto[];
+    nextCursor: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\courseProgress.d.ts
+==================================================
+import type { AssessmentType } from './assessment.js';
+export interface CourseProgressDto {
+    courseId: string;
+    overallPercent: number;
+    modulesCompleted: number;
+    modulesTotal: number;
+    nextSession: {
+        dayNumber: number;
+        scheduledDate: string;
+    } | null;
+    nextAssessment: {
+        title: string;
+        type: AssessmentType;
+        scheduledDate: string;
+    } | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\enrollment.d.ts
+==================================================
+import type { CourseDeliveryMode } from './course.js';
+export type EnrollmentStatus = 'pending_payment' | 'active' | 'completed' | 'refunded';
+export interface EnrollmentCourseSummaryDto {
+    id: string;
+    title: string;
+    deliveryMode: CourseDeliveryMode;
+    durationHours: number;
+    durationDays: number;
+    price: number;
+    currency: string;
+}
+export interface EnrollmentDto {
+    id: string;
+    courseId: string;
+    course: EnrollmentCourseSummaryDto;
+    status: EnrollmentStatus;
+    paymentRef: string | null;
+    paymentAmount: number;
+    enrolledAt: string;
+    completedAt: string | null;
+}
+export interface RazorpayCheckoutDto {
+    orderId: string;
+    amount: number;
+    currency: string;
+    keyId: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\event.d.ts
+==================================================
+export type EventType = 'hackathon' | 'seminar' | 'workshop' | 'other';
+export interface EventDto {
+    id: string;
+    title: string;
+    description?: string;
+    type: EventType;
+    hostedByEmail: string;
+    collegeName?: string;
+    venue?: string;
+    scheduledAt: string;
+    agenda: string[];
+    featured: boolean;
+    registeredCount: number;
+    isRegistered: boolean;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\hrProfile.d.ts
+==================================================
+export interface HrCompanyProfileDto {
+    companyName: string;
+    industry?: string;
+    description?: string;
+}
+export interface HrDirectoryEntryDto {
+    companyName: string;
+    contactEmail: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\index.d.ts
+==================================================
+export * from './role.js';
+export * from './user.js';
+export * from './course.js';
+export * from './enrollment.js';
+export * from './session.js';
+export * from './videoProgress.js';
+export * from './assessment.js';
+export * from './courseProgress.js';
+export * from './college.js';
+export * from './cohort.js';
+export * from './team.js';
+export * from './problemStatement.js';
+export * from './sprint.js';
+export * from './certificate.js';
+export * from './booking.js';
+export * from './notification.js';
+export * from './event.js';
+export * from './accessRequest.js';
+export * from './communityPost.js';
+export * from './speakerTopic.js';
+export * from './talentPool.js';
+export * from './hrProfile.js';
+export * from './adminAnalytics.js';
+export * from './placement.js';
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\notification.d.ts
+==================================================
+export type NotificationType = 'booking_created' | 'booking_cancelled' | 'milestone_reviewed' | 'investor_access_granted' | 'session_cancelled' | 'certificate_issued';
+export interface NotificationDto {
+    id: string;
+    type: NotificationType;
+    title: string;
+    body?: string;
+    read: boolean;
+    createdAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\placement.d.ts
+==================================================
+export type PlacementStatus = 'applied' | 'interviewing' | 'offered' | 'placed';
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\problemStatement.d.ts
+==================================================
+export type ProblemStatementSource = 'industry' | 'government' | 'internal';
+export type ProblemStatementDifficulty = 'easy' | 'medium' | 'hard';
+export type ProblemStatementStatus = 'open' | 'closed';
+export interface ProblemStatementDeliverableDto {
+    title: string;
+    done: boolean;
+}
+export interface ProblemStatementDto {
+    id: string;
+    title: string;
+    description: string;
+    overview?: string;
+    source: ProblemStatementSource;
+    domain: string;
+    tags: string[];
+    teamSize: number;
+    durationWeeks: number;
+    difficulty: ProblemStatementDifficulty;
+    status: ProblemStatementStatus;
+    featured: boolean;
+    deliverables: ProblemStatementDeliverableDto[];
+    bookmarked: boolean;
+    isMine: boolean;
+    interested: boolean;
+    updatedAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\role.d.ts
+==================================================
+export declare enum Role {
+    Student = "student",
+    Mentor = "mentor",
+    Trainer = "trainer",
+    Speaker = "speaker",
+    Hr = "hr",
+    Sponsor = "sponsor",
+    CollegeAdmin = "college_admin",
+    CommunityLeader = "community_leader",
+    MediaPartner = "media_partner",
+    Member = "member",
+    ForgeAdmin = "forge_admin",
+    CourseAdmin = "course_admin"
+}
+export declare const ROLES: Role[];
+/** Roles whose data is always scoped to a single college (see architecture doc §4.3). */
+export declare const COLLEGE_SCOPED_ROLES: Role[];
+/**
+ * Forge Admin and Course Admin are trusted/internal roles — never exposed on
+ * the public register endpoint. Course creation is a trusted operation
+ * (milestone-1.md Phase 1), so course_admin is provisioned the same way as
+ * forge_admin: seeded/created manually, not self-registered.
+ */
+export declare const SELF_REGISTERABLE_ROLES: Role[];
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\session.d.ts
+==================================================
+export type CourseSessionMode = 'offline' | 'live_online' | 'self_paced';
+export type CourseSessionStatus = 'scheduled' | 'completed' | 'cancelled';
+export type AttendanceStatus = 'present' | 'absent' | 'excused';
+export interface CourseSessionDto {
+    id: string;
+    courseId: string;
+    dayNumber: number;
+    scheduledDate: string;
+    mode: CourseSessionMode;
+    status: CourseSessionStatus;
+    cancelReason: string | null;
+    trainerId: string | null;
+}
+export interface RosterEntryDto {
+    studentId: string;
+    email: string;
+    enrollmentId: string;
+    enrollmentStatus: 'pending_payment' | 'active' | 'completed' | 'refunded';
+}
+export interface AttendanceHistoryEntryDto {
+    session: CourseSessionDto;
+    status: AttendanceStatus | null;
+    markedAt: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\speakerTopic.d.ts
+==================================================
+export type SpeakerTopicStatus = 'proposed' | 'booked';
+export interface SpeakerTopicDto {
+    id: string;
+    title: string;
+    description?: string;
+    status: SpeakerTopicStatus;
+    scheduledAt: string | null;
+    venue: string | null;
+    createdAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\sprint.d.ts
+==================================================
+export type SprintTaskStatus = 'pending' | 'in_progress' | 'completed';
+export type SprintStatus = 'not_started' | 'in_progress' | 'submitted' | 'reviewed' | 'complete';
+export interface SprintTaskDto {
+    title: string;
+    status: SprintTaskStatus;
+    dueDate: string;
+}
+export interface MilestoneFeedbackDto {
+    mentorId: string;
+    comment: string;
+    rating?: number;
+    createdAt: string;
+}
+export interface MilestoneSubmissionDto {
+    id: string;
+    sprintId: string;
+    artifactUrls: string[];
+    demoDate: string | null;
+    mentorFeedback: MilestoneFeedbackDto[];
+    createdAt: string;
+}
+export interface SprintDto {
+    id: string;
+    teamId: string;
+    cycleNumber: number;
+    status: SprintStatus;
+    startDate: string;
+    endDate: string;
+    tasks: SprintTaskDto[];
+    progressPercent: number;
+}
+export interface TeamSprintsDto {
+    team: {
+        id: string;
+        name: string;
+        problemStatementTitle: string | null;
+        trainerEmail: string | null;
+        mentorEmail: string | null;
+        memberCount: number;
+    };
+    sprints: SprintDto[];
+    submissionsBySprintId: Record<string, MilestoneSubmissionDto[]>;
+    investorAccessGranted: boolean;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\talentPool.d.ts
+==================================================
+export interface TalentProfileDto {
+    studentId: string;
+    name: string;
+    domain?: string;
+    skills: string[];
+    score: number;
+    collegeName?: string;
+    course?: string;
+    linkedIn?: string;
+}
+export interface TalentSearchPageDto {
+    results: TalentProfileDto[];
+    nextCursor: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\team.d.ts
+==================================================
+export interface TeamMemberDto {
+    studentId: string;
+    name: string;
+}
+export interface TeamDto {
+    id: string;
+    name: string;
+    collegeId: string;
+    members: TeamMemberDto[];
+    mentorId: string | null;
+    trainerId: string | null;
+    problemStatementId: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\user.d.ts
+==================================================
+import type { Role } from './role.js';
+export type UserStatus = 'active' | 'pending_verification' | 'suspended';
+/** The safe, client-facing projection of a User document — never includes passwordHash. */
+export interface PublicUser {
+    id: string;
+    email: string;
+    role: Role;
+    status: UserStatus;
+    collegeId?: string;
+    createdAt: string;
+    lastLoginAt?: string;
+}
+export interface AuthTokens {
+    accessToken: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\dist\videoProgress.d.ts
+==================================================
+export interface VideoProgressDto {
+    courseId: string;
+    dayNumber: number;
+    lastPositionSeconds: number;
+    durationSeconds: number;
+    percentWatched: number;
+    completed: boolean;
+    updatedAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\accessRequest.ts
+==================================================
+export type AccessRequestStatus = 'pending' | 'approved' | 'denied';
+
+export interface AccessRequestDto {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  status: AccessRequestStatus;
+  requestedAt: string;
+  decidedAt: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\adminAnalytics.ts
+==================================================
+import type { Role } from './role.js';
+import type { UserStatus } from './user.js';
+
+export interface NationalStatsDto {
+  totalColleges: number;
+  totalStudents: number;
+  venturesLaunched: number;
+  employabilityLiftPercent: number | null;
+}
+
+export interface AdminUserRowDto {
+  id: string;
+  email: string;
+  role: Role;
+  collegeName: string | null;
+  status: UserStatus;
+}
+
+export interface ScoreDistributionBucketDto {
+  label: string;
+  count: number;
+}
+
+export interface AttendanceTrendPointDto {
+  dateLabel: string;
+  ratePercent: number;
+}
+
+export interface CitadelFunnelDto {
+  interested: number;
+  teamsFormed: number;
+  sprintsCompleted: number;
+  investorGranted: number;
+}
+
+export interface AnalyticsDto {
+  courseCompletionRatePercent: number;
+  scoreDistribution: ScoreDistributionBucketDto[];
+  attendanceTrend: AttendanceTrendPointDto[];
+  citadelFunnel: CitadelFunnelDto;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\assessment.ts
+==================================================
+export type AssessmentType = 'quiz' | 'exam' | 'assignment';
+
+export interface AssessmentDto {
+  id: string;
+  courseId: string;
+  title: string;
+  type: AssessmentType;
+  scheduledDate: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\booking.ts
+==================================================
+export type BookingStatus = 'upcoming' | 'completed' | 'cancelled';
+
+export interface BookingDto {
+  id: string;
+  requesterId: string;
+  requesterEmail: string;
+  mentorId: string;
+  mentorEmail: string;
+  title: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  mode: string;
+  status: BookingStatus;
+  agenda: string[];
+  note?: string;
+  meetingLink?: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\certificate.ts
+==================================================
+export interface CertificateDto {
+  id: string;
+  courseTitle: string;
+  issuingBody: string;
+  token: string;
+  issuedAt: string;
+  verifyUrl: string;
+  downloadUrl: string;
+}
+
+// Deliberately minimal — a public, unauthenticated, rate-limited endpoint
+// must never leak more than confirmation data (architecture doc §8.3).
+export interface CertificateVerificationDto {
+  valid: boolean;
+  studentName?: string;
+  courseTitle?: string;
+  issuingBody?: string;
+  issuedAt?: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\cohort.ts
+==================================================
+export type CohortPhase = 'activation' | 'bootcamp' | 'citadel';
+
+export interface CohortDto {
+  id: string;
+  collegeId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  phase: CohortPhase;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\college.ts
+==================================================
+import type { CohortPhase } from './cohort.js';
+
+// No enum values were specified in the architecture doc for partnerTier —
+// this three-tier scheme is a disclosed invention, not a spec'd contract.
+export type CollegePartnerTier = 'bronze' | 'silver' | 'gold';
+
+export interface CollegeDto {
+  id: string;
+  name: string;
+  location?: string;
+  partnerTier: CollegePartnerTier;
+  createdAt: string;
+}
+
+export interface CollegeProgramDto {
+  courseId: string;
+  title: string;
+  status: 'draft' | 'published' | 'archived';
+  studentsEnrolled: number;
+}
+
+export interface CollegeFacultyMemberDto {
+  userId: string;
+  email: string;
+  role: 'mentor' | 'trainer';
+  workload: number;
+}
+
+export interface PartnerCollegeDto {
+  id: string;
+  name: string;
+  studentCount: number;
+  activePhase: CohortPhase | null;
+  contactEmail: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\communityPost.ts
+==================================================
+export interface CommunityPostDto {
+  id: string;
+  authorEmail: string;
+  content: string;
+  createdAt: string;
+}
+
+export type CommunityMemberRole = 'lead' | 'volunteer' | 'public';
+
+export interface CommunityMemberDto {
+  userId: string;
+  email: string;
+  role: CommunityMemberRole;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\course.ts
+==================================================
+export type CourseDeliveryMode = 'online' | 'offline';
+export type CourseStatus = 'draft' | 'published' | 'archived';
+
+export interface SyllabusDayDto {
+  dayNumber: number;
+  title: string;
+  description?: string;
+  // Online-only: the syllabus day's video (Phase 4). Unlisted YouTube videos
+  // only — Private videos fail to embed for students.
+  youtubeVideoId?: string;
+}
+
+export interface CourseDto {
+  id: string;
+  title: string;
+  description?: string;
+  deliveryMode: CourseDeliveryMode;
+  durationHours: number;
+  durationDays: number;
+  price: number;
+  currency: string;
+  status: CourseStatus;
+  syllabus: SyllabusDayDto[];
+  // The Trainer assigned to teach this course (Phase 3) — null until a
+  // course_admin assigns one. No dedicated faculty/roster system exists yet
+  // (that's Phase 6); this is the minimal bridge until then.
+  trainerId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseListPageDto {
+  courses: CourseDto[];
+  nextCursor: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\courseProgress.ts
+==================================================
+import type { AssessmentType } from './assessment.js';
+
+export interface CourseProgressDto {
+  courseId: string;
+  overallPercent: number;
+  modulesCompleted: number;
+  modulesTotal: number;
+  nextSession: { dayNumber: number; scheduledDate: string } | null;
+  nextAssessment: { title: string; type: AssessmentType; scheduledDate: string } | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\enrollment.ts
+==================================================
+import type { CourseDeliveryMode } from './course.js';
+
+export type EnrollmentStatus = 'pending_payment' | 'active' | 'completed' | 'refunded';
+
+// A slim course projection embedded in an enrollment — enough for a
+// dashboard/checkout card, not the full CourseDto (no syllabus, no admin-only
+// fields). If a course detail page needs more later, fetch it separately.
+export interface EnrollmentCourseSummaryDto {
+  id: string;
+  title: string;
+  deliveryMode: CourseDeliveryMode;
+  durationHours: number;
+  durationDays: number;
+  price: number;
+  currency: string;
+}
+
+export interface EnrollmentDto {
+  id: string;
+  courseId: string;
+  course: EnrollmentCourseSummaryDto;
+  status: EnrollmentStatus;
+  paymentRef: string | null;
+  paymentAmount: number;
+  enrolledAt: string;
+  completedAt: string | null;
+}
+
+// key_id is intentionally public — Razorpay's own Checkout.js is designed to
+// receive it client-side. key_secret never leaves the server.
+export interface RazorpayCheckoutDto {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\event.ts
+==================================================
+export type EventType = 'hackathon' | 'seminar' | 'workshop' | 'other';
+
+export interface EventDto {
+  id: string;
+  title: string;
+  description?: string;
+  type: EventType;
+  hostedByEmail: string;
+  collegeName?: string;
+  venue?: string;
+  scheduledAt: string;
+  agenda: string[];
+  featured: boolean;
+  registeredCount: number;
+  // Viewer-scoped
+  isRegistered: boolean;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\hrProfile.ts
+==================================================
+export interface HrCompanyProfileDto {
+  companyName: string;
+  industry?: string;
+  description?: string;
+}
+
+export interface HrDirectoryEntryDto {
+  companyName: string;
+  contactEmail: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\index.ts
+==================================================
+export * from './role.js';
+export * from './user.js';
+export * from './course.js';
+export * from './enrollment.js';
+export * from './session.js';
+export * from './videoProgress.js';
+export * from './assessment.js';
+export * from './courseProgress.js';
+export * from './college.js';
+export * from './cohort.js';
+export * from './team.js';
+export * from './problemStatement.js';
+export * from './sprint.js';
+export * from './certificate.js';
+export * from './booking.js';
+export * from './notification.js';
+export * from './event.js';
+export * from './accessRequest.js';
+export * from './communityPost.js';
+export * from './speakerTopic.js';
+export * from './talentPool.js';
+export * from './hrProfile.js';
+export * from './adminAnalytics.js';
+export * from './placement.js';
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\notification.ts
+==================================================
+export type NotificationType =
+  | 'booking_created'
+  | 'booking_cancelled'
+  | 'milestone_reviewed'
+  | 'investor_access_granted'
+  | 'session_cancelled'
+  | 'certificate_issued';
+
+export interface NotificationDto {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\placement.ts
+==================================================
+// Schema stub only, per milestone-1.md Phase 10's own explicit scope limit —
+// the full HR-facing placement workflow (endpoints, UI) is a future scope
+// decision, not built in this pass.
+export type PlacementStatus = 'applied' | 'interviewing' | 'offered' | 'placed';
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\problemStatement.ts
+==================================================
+export type ProblemStatementSource = 'industry' | 'government' | 'internal';
+export type ProblemStatementDifficulty = 'easy' | 'medium' | 'hard';
+export type ProblemStatementStatus = 'open' | 'closed';
+
+export interface ProblemStatementDeliverableDto {
+  title: string;
+  done: boolean;
+}
+
+export interface ProblemStatementDto {
+  id: string;
+  title: string;
+  description: string;
+  overview?: string;
+  source: ProblemStatementSource;
+  domain: string;
+  tags: string[];
+  teamSize: number;
+  durationWeeks: number;
+  difficulty: ProblemStatementDifficulty;
+  status: ProblemStatementStatus;
+  featured: boolean;
+  deliverables: ProblemStatementDeliverableDto[];
+  // Viewer-scoped, computed per request rather than stored on the document.
+  bookmarked: boolean;
+  isMine: boolean;
+  interested: boolean;
+  updatedAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\role.ts
+==================================================
+export enum Role {
+  Student = 'student',
+  Mentor = 'mentor',
+  Trainer = 'trainer',
+  Speaker = 'speaker',
+  Hr = 'hr',
+  Sponsor = 'sponsor',
+  CollegeAdmin = 'college_admin',
+  CommunityLeader = 'community_leader',
+  MediaPartner = 'media_partner',
+  Member = 'member',
+  ForgeAdmin = 'forge_admin',
+  CourseAdmin = 'course_admin',
+}
+
+export const ROLES: Role[] = Object.values(Role);
+
+/** Roles whose data is always scoped to a single college (see architecture doc §4.3). */
+export const COLLEGE_SCOPED_ROLES: Role[] = [
+  Role.Student,
+  Role.Mentor,
+  Role.Trainer,
+  Role.CollegeAdmin,
+];
+
+/**
+ * Forge Admin and Course Admin are trusted/internal roles — never exposed on
+ * the public register endpoint. Course creation is a trusted operation
+ * (milestone-1.md Phase 1), so course_admin is provisioned the same way as
+ * forge_admin: seeded/created manually, not self-registered.
+ */
+export const SELF_REGISTERABLE_ROLES: Role[] = ROLES.filter(
+  (role) => role !== Role.ForgeAdmin && role !== Role.CourseAdmin
+);
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\session.ts
+==================================================
+// courseSessions only materialize for offline courses in this phase — online
+// courses rely on Phase 4's per-video watch progress instead of attendance.
+// 'live_online' is kept in the type for Phase 5's unified calendar, but
+// nothing creates a session in that mode yet.
+export type CourseSessionMode = 'offline' | 'live_online' | 'self_paced';
+export type CourseSessionStatus = 'scheduled' | 'completed' | 'cancelled';
+export type AttendanceStatus = 'present' | 'absent' | 'excused';
+
+export interface CourseSessionDto {
+  id: string;
+  courseId: string;
+  dayNumber: number;
+  scheduledDate: string;
+  mode: CourseSessionMode;
+  status: CourseSessionStatus;
+  cancelReason: string | null;
+  trainerId: string | null;
+}
+
+export interface RosterEntryDto {
+  studentId: string;
+  email: string;
+  enrollmentId: string;
+  enrollmentStatus: 'pending_payment' | 'active' | 'completed' | 'refunded';
+}
+
+export interface AttendanceHistoryEntryDto {
+  session: CourseSessionDto;
+  status: AttendanceStatus | null; // null when the session hasn't had attendance marked (or was cancelled)
+  markedAt: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\speakerTopic.ts
+==================================================
+export type SpeakerTopicStatus = 'proposed' | 'booked';
+
+export interface SpeakerTopicDto {
+  id: string;
+  title: string;
+  description?: string;
+  status: SpeakerTopicStatus;
+  scheduledAt: string | null;
+  venue: string | null;
+  createdAt: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\sprint.ts
+==================================================
+export type SprintTaskStatus = 'pending' | 'in_progress' | 'completed';
+export type SprintStatus = 'not_started' | 'in_progress' | 'submitted' | 'reviewed' | 'complete';
+
+export interface SprintTaskDto {
+  title: string;
+  status: SprintTaskStatus;
+  dueDate: string;
+}
+
+export interface MilestoneFeedbackDto {
+  mentorId: string;
+  comment: string;
+  rating?: number;
+  createdAt: string;
+}
+
+export interface MilestoneSubmissionDto {
+  id: string;
+  sprintId: string;
+  artifactUrls: string[];
+  demoDate: string | null;
+  mentorFeedback: MilestoneFeedbackDto[];
+  createdAt: string;
+}
+
+export interface SprintDto {
+  id: string;
+  teamId: string;
+  cycleNumber: number;
+  status: SprintStatus;
+  startDate: string;
+  endDate: string;
+  tasks: SprintTaskDto[];
+  progressPercent: number;
+}
+
+export interface TeamSprintsDto {
+  team: {
+    id: string;
+    name: string;
+    problemStatementTitle: string | null;
+    trainerEmail: string | null;
+    mentorEmail: string | null;
+    memberCount: number;
+  };
+  sprints: SprintDto[];
+  submissionsBySprintId: Record<string, MilestoneSubmissionDto[]>;
+  investorAccessGranted: boolean;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\talentPool.ts
+==================================================
+// Deliberately close to StudentProfile's real fields — no bio/projects/
+// execution-history data exists yet (that would need a portfolio collection
+// this roadmap never introduces), so the "Full Builder Profile" drill-in the
+// wireframe describes is scoped down to what's actually stored today.
+export interface TalentProfileDto {
+  studentId: string;
+  name: string;
+  domain?: string;
+  skills: string[];
+  score: number;
+  collegeName?: string;
+  course?: string;
+  linkedIn?: string;
+}
+
+export interface TalentSearchPageDto {
+  results: TalentProfileDto[];
+  nextCursor: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\team.ts
+==================================================
+export interface TeamMemberDto {
+  studentId: string;
+  name: string;
+}
+
+export interface TeamDto {
+  id: string;
+  name: string;
+  collegeId: string;
+  members: TeamMemberDto[];
+  mentorId: string | null;
+  trainerId: string | null;
+  // Populated starting Phase 7 (Citadel) — always null until then.
+  problemStatementId: string | null;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\user.ts
+==================================================
+import type { Role } from './role.js';
+
+export type UserStatus = 'active' | 'pending_verification' | 'suspended';
+
+/** The safe, client-facing projection of a User document — never includes passwordHash. */
+export interface PublicUser {
+  id: string;
+  email: string;
+  role: Role;
+  status: UserStatus;
+  collegeId?: string;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+}
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\packages\shared-types\src\videoProgress.ts
+==================================================
+export interface VideoProgressDto {
+  courseId: string;
+  dayNumber: number;
+  lastPositionSeconds: number;
+  durationSeconds: number;
+  percentWatched: number;
+  completed: boolean;
+  updatedAt: string;
+}
+

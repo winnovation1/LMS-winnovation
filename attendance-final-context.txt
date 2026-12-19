@@ -1,0 +1,1066 @@
+
+
+========== FILE: apps/client/src/pages/trainer/DashboardPage.tsx ==========
+
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  BookOpenCheck,
+  CalendarClock,
+  ClipboardCheck,
+  Layers,
+  Laptop,
+  MapPin,
+  Users,
+} from 'lucide-react';
+import {
+  useTrainerStats,
+  useTrainerStudents,
+  useTrainerSubmissions,
+} from '../../features/trainer/data';
+import { useMyTeams, useTeachingCourses } from '../../features/trainer/hooks';
+import { Card } from '../../components/ui/Card';
+import { StatCard } from '../../components/ui/StatCard';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { PageLoading } from '../../components/ui/PageLoading';
+
+export function DashboardPage() {
+  const { data: stats, isLoading: statsLoading } = useTrainerStats();
+  const { data: students, isLoading: studentsLoading } = useTrainerStudents();
+  const { data: courses, isLoading: coursesLoading } = useTeachingCourses();
+  const { data: submissions, isLoading: submissionsLoading } = useTrainerSubmissions();
+  const { data: teams, isLoading: teamsLoading } = useMyTeams();
+
+  const [grades, setGrades] = useState<Record<string, string>>({});
+  const [graded, setGraded] = useState<Record<string, boolean>>({});
+
+  if (statsLoading || studentsLoading || coursesLoading || submissionsLoading || teamsLoading) {
+    return <PageLoading />;
+  }
+
+  return (
+    <div>
+      <h1 className="mb-1 text-xl font-semibold text-slate-900">Trainer Dashboard</h1>
+      <p className="mb-6 text-sm text-slate-500">
+        Your students, courses, and assignments in one place.
+      </p>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard
+          image="/images/dashboard/students.svg"
+          label="Students Assigned"
+          value={String(stats?.studentsAssigned ?? 0)}
+        />
+        <StatCard
+          image="/images/dashboard/courses.svg"
+          label="Courses Teaching"
+          value={String(stats?.coursesTeaching ?? 0)}
+        />
+        <StatCard
+          image="/images/dashboard/clock.svg"
+          label="Sessions Today"
+          value={String(stats?.sessionsToday ?? 0)}
+        />
+        <StatCard
+          image="/images/dashboard/tasks.svg"
+          label="Pending Grading"
+          value={String(stats?.pendingGrading ?? 0)}
+        />
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-4 font-semibold text-slate-900">Assigned Students</h2>
+          <div className="flex flex-col divide-y divide-slate-100">
+            {students?.map((student) => (
+              <div
+                key={student.id}
+                className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-800">{student.name}</p>
+                  <p className="text-xs text-slate-500">{student.course}</p>
+                </div>
+                <div className="text-right text-xs text-slate-500">
+                  <p>Score: {student.score}</p>
+                  <p className="text-slate-400">{student.lastActivityLabel}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="mb-4 font-semibold text-slate-900">Courses You Teach</h2>
+          <div className="flex flex-col gap-3">
+            {courses?.length === 0 && (
+              <p className="text-sm text-slate-400">
+                No courses assigned to you yet — a Course Admin needs to assign you as the trainer.
+              </p>
+            )}
+
+            {courses?.map((course) => (
+              <div
+                key={course.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:bg-slate-50"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">
+                    {course.title}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                    {course.deliveryMode === 'online' ? (
+                      <Laptop size={12} />
+                    ) : (
+                      <MapPin size={12} />
+                    )}
+                    {course.deliveryMode === 'online' ? 'Online' : 'Offline'}
+                  </p>
+                  <div className="mt-2">
+                    <Badge tone={course.status === 'published' ? 'green' : 'slate'}>
+                      {course.status}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to={`/trainer/courses/${course.id}`}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    View Course
+                  </Link>
+
+                  <Link
+                    to={`/trainer/courses/${course.id}`}
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                  >
+                    <ClipboardCheck size={15} />
+                    Take Attendance
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <h2 className="mb-4 font-semibold text-slate-900">Assignment Submissions</h2>
+          <div className="flex flex-col divide-y divide-slate-100">
+            {submissions?.map((submission) => {
+              const isGraded = submission.status === 'graded' || graded[submission.id];
+              return (
+                <div
+                  key={submission.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-800">
+                      {submission.assignmentTitle}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {submission.studentName} · Submitted {submission.submittedLabel}
+                    </p>
+                  </div>
+                  {isGraded ? (
+                    <Badge tone="green">Graded {submission.grade ?? grades[submission.id]}%</Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        placeholder="Grade"
+                        className="w-20"
+                        value={grades[submission.id] ?? ''}
+                        onChange={(e) =>
+                          setGrades((prev) => ({ ...prev, [submission.id]: e.target.value }))
+                        }
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={!grades[submission.id]}
+                        onClick={() => setGraded((prev) => ({ ...prev, [submission.id]: true }))}
+                      >
+                        Submit Grade
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
+            <Layers size={16} /> Teams Connection
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {teams?.length === 0 && (
+              <p className="text-sm text-slate-400 sm:col-span-2">
+                No teams assigned to you yet — a College Admin manages team assignments.
+              </p>
+            )}
+            {teams?.map((team) => (
+              <div key={team.id} className="rounded-xl border border-slate-200 p-3">
+                <p className="text-sm font-medium text-slate-900">{team.name}</p>
+                <p className="text-xs text-slate-500">
+                  {team.members.length} member{team.members.length === 1 ? '' : 's'}
+                </p>
+                <Badge tone={team.mentorId ? 'blue' : 'slate'}>
+                  {team.mentorId ? 'Mentor assigned' : 'No mentor yet'}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+
+
+========== FILE: apps/client/src/pages/trainer/CourseSessionsPage.tsx ==========
+
+import { useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { CalendarPlus, CheckCircle2, GraduationCap, XCircle } from 'lucide-react';
+import type { AssessmentType, AttendanceStatus, CourseSessionDto } from '@forge-loom/shared-types';
+import {
+  useCourseAssessments,
+  useCourseSessions,
+  useCreateAssessment,
+  useIssueCertificate,
+  useMarkAttendance,
+  useRoster,
+  useUpdateSession,
+} from '../../features/trainer/hooks';
+import { Card } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { PageLoading } from '../../components/ui/PageLoading';
+import { Modal } from '../../components/ui/Modal';
+
+const ASSESSMENT_TYPES: { value: AssessmentType; label: string }[] = [
+  { value: 'quiz', label: 'Quiz' },
+  { value: 'exam', label: 'Exam' },
+  { value: 'assignment', label: 'Assignment' },
+];
+
+const STATUS_BADGE: Record<
+  CourseSessionDto['status'],
+  { tone: 'blue' | 'green' | 'red'; label: string }
+> = {
+  scheduled: { tone: 'blue', label: 'Scheduled' },
+  completed: { tone: 'green', label: 'Completed' },
+  cancelled: { tone: 'red', label: 'Cancelled' },
+};
+
+const ATTENDANCE_OPTIONS: { value: AttendanceStatus; label: string }[] = [
+  { value: 'present', label: 'Present' },
+  { value: 'absent', label: 'Absent' },
+  { value: 'excused', label: 'Excused' },
+];
+
+export function CourseSessionsPage() {
+  const { id: courseId } = useParams<{ id: string }>();
+  const { data: sessions, isLoading: sessionsLoading } = useCourseSessions(courseId);
+  const { data: roster, isLoading: rosterLoading } = useRoster(courseId);
+  const { data: assessments } = useCourseAssessments(courseId);
+  const updateSession = useUpdateSession(courseId);
+  const markAttendance = useMarkAttendance(courseId);
+  const createAssessment = useCreateAssessment(courseId);
+  const issueCertificate = useIssueCertificate(courseId);
+
+  const [certificateError, setCertificateError] = useState<string | null>(null);
+  const [issuingFor, setIssuingFor] = useState<string | null>(null);
+  const [attendanceSession, setAttendanceSession] = useState<CourseSessionDto | null>(null);
+  const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
+  const [cancelSession, setCancelSession] = useState<CourseSessionDto | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [assessmentTitle, setAssessmentTitle] = useState('');
+  const [assessmentType, setAssessmentType] = useState<AssessmentType>('quiz');
+  const [assessmentDate, setAssessmentDate] = useState('');
+
+  const sortedSessions = useMemo(
+    () => [...(sessions ?? [])].sort((a, b) => a.dayNumber - b.dayNumber),
+    [sessions]
+  );
+
+  if (sessionsLoading || rosterLoading) {
+    return <PageLoading />;
+  }
+
+  function openAttendance(session: CourseSessionDto) {
+    if (session.status === 'cancelled') return;
+
+    setAttendanceSession(session);
+    setMarks({});
+    setActionError(null);
+  }
+
+  async function submitAttendance() {
+    if (!attendanceSession || !roster) return;
+
+    setActionError(null);
+
+    try {
+      await markAttendance.mutateAsync({
+        sessionId: attendanceSession.id,
+        records: roster.map((entry) => ({
+          studentId: entry.studentId,
+          status: marks[entry.studentId] ?? 'present',
+        })),
+      });
+
+      setAttendanceSession(null);
+    } catch {
+      setActionError('Could not submit attendance. Please try again.');
+    }
+  }
+
+  function openCancel(session: CourseSessionDto) {
+    setCancelSession(session);
+    setCancelReason('');
+    setActionError(null);
+  }
+
+  async function confirmCancel() {
+    if (!cancelSession || !cancelReason.trim()) return;
+
+    setActionError(null);
+
+    try {
+      await updateSession.mutateAsync({
+        sessionId: cancelSession.id,
+        status: 'cancelled',
+        cancelReason: cancelReason.trim(),
+      });
+
+      setCancelSession(null);
+    } catch {
+      setActionError('Could not cancel this session. Please try again.');
+    }
+  }
+
+  async function handleIssueCertificate(enrollmentId: string) {
+    setCertificateError(null);
+    setIssuingFor(enrollmentId);
+
+    try {
+      await issueCertificate.mutateAsync(enrollmentId);
+    } catch {
+      setCertificateError('Could not issue this certificate. Please try again.');
+    } finally {
+      setIssuingFor(null);
+    }
+  }
+
+  async function handleAddAssessment() {
+    if (!assessmentTitle.trim() || !assessmentDate) return;
+
+    try {
+      await createAssessment.mutateAsync({
+        title: assessmentTitle.trim(),
+        type: assessmentType,
+        scheduledDate: new Date(assessmentDate).toISOString(),
+      });
+
+      setAssessmentTitle('');
+      setAssessmentDate('');
+    } catch {
+      setActionError('Could not add the assessment. Please try again.');
+    }
+  }
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold text-slate-900">Session Calendar</h1>
+        <p className="text-sm text-slate-500">
+          Take attendance day by day, or cancel a session with a reason.
+        </p>
+      </div>
+
+      <Card className="mb-6">
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-slate-900">
+          <CalendarPlus size={16} /> Assessments
+        </h2>
+
+        <div className="mb-4 flex flex-col divide-y divide-slate-100">
+          {assessments?.length === 0 && (
+            <p className="py-2 text-sm text-slate-400">No assessments scheduled yet.</p>
+          )}
+
+          {assessments?.map((assessment) => (
+            <div
+              key={assessment.id}
+              className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+            >
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-medium text-slate-800">{assessment.title}</p>
+                <Badge tone="amber">{assessment.type}</Badge>
+              </div>
+
+              <span className="text-xs text-slate-500">
+                {new Date(assessment.scheduledDate).toLocaleDateString()}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            placeholder="Title"
+            className="flex-1"
+            value={assessmentTitle}
+            onChange={(e) => setAssessmentTitle(e.target.value)}
+          />
+
+          <select
+            value={assessmentType}
+            onChange={(e) => setAssessmentType(e.target.value as AssessmentType)}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            {ASSESSMENT_TYPES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <Input
+            type="date"
+            value={assessmentDate}
+            onChange={(e) => setAssessmentDate(e.target.value)}
+          />
+
+          <Button
+            onClick={handleAddAssessment}
+            disabled={createAssessment.isPending || !assessmentTitle.trim() || !assessmentDate}
+          >
+            Add
+          </Button>
+        </div>
+      </Card>
+
+      <Card className="mb-6">
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-slate-900">
+          <GraduationCap size={16} /> Students
+        </h2>
+
+        {certificateError && (
+          <p className="mb-2 text-xs text-red-600">{certificateError}</p>
+        )}
+
+        <div className="flex flex-col divide-y divide-slate-100">
+          {roster?.length === 0 && (
+            <p className="py-2 text-sm text-slate-400">No enrolled students yet.</p>
+          )}
+
+          {roster?.map((entry) => (
+            <div
+              key={entry.studentId}
+              className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+            >
+              <span className="text-sm text-slate-700">{entry.email}</span>
+
+              {entry.enrollmentStatus === 'completed' ? (
+                <Badge tone="green">Certificate Issued</Badge>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => handleIssueCertificate(entry.enrollmentId)}
+                  disabled={issueCertificate.isPending && issuingFor === entry.enrollmentId}
+                >
+                  {issueCertificate.isPending && issuingFor === entry.enrollmentId
+                    ? 'Issuing…'
+                    : 'Issue Certificate'}
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {sortedSessions.length === 0 && (
+        <Card>
+          <p className="py-8 text-center text-sm text-slate-400">
+            No sessions yet — this course either has no enrolled students, or is delivered online
+            (attendance doesn&apos;t apply to online courses).
+          </p>
+        </Card>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {sortedSessions.map((session) => {
+          const badge = STATUS_BADGE[session.status];
+
+          return (
+            <Card
+              key={session.id}
+              className="flex flex-wrap items-center justify-between gap-3"
+            >
+              <button
+                type="button"
+                disabled={session.status === 'cancelled'}
+                onClick={() => openAttendance(session)}
+                className="flex-1 cursor-pointer text-left disabled:cursor-not-allowed"
+              >
+                <p className="text-sm font-semibold text-slate-900 hover:text-blue-600">
+                  Day {session.dayNumber}
+                </p>
+
+                <p className="text-xs text-slate-500">
+                  {new Date(session.scheduledDate).toLocaleDateString()}
+                  {session.status === 'cancelled' && session.cancelReason
+                    ? ` · Cancelled: ${session.cancelReason}`
+                    : ''}
+                </p>
+
+                {session.status !== 'cancelled' && (
+                  <p className="mt-1 text-xs text-blue-600">
+                    {session.status === 'completed'
+                      ? 'Click to view attendance'
+                      : 'Click to mark attendance'}
+                  </p>
+                )}
+              </button>
+
+              <div className="flex items-center gap-2">
+                <Badge tone={badge.tone}>{badge.label}</Badge>
+
+                {session.status === 'scheduled' && (
+                  <Button variant="secondary" onClick={() => openCancel(session)}>
+                    Cancel
+                  </Button>
+                )}
+
+                {session.status !== 'cancelled' && (
+                  <Button onClick={() => openAttendance(session)}>
+                    {session.status === 'completed' ? 'View Attendance' : 'Take Attendance'}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Modal open={Boolean(attendanceSession)} onClose={() => setAttendanceSession(null)}>
+        {attendanceSession && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-slate-900">
+              Attendance — Day {attendanceSession.dayNumber}
+            </h2>
+
+            <p className="mb-4 text-sm text-slate-500">
+              {attendanceSession.status === 'completed'
+                ? 'This session is completed. Attendance records are not loaded by this form yet.'
+                : 'Mark each student, then submit. Submitting also marks this session completed.'}
+            </p>
+
+            <div className="mb-4 flex max-h-72 flex-col gap-2 overflow-y-auto">
+              {roster?.length === 0 && (
+                <p className="text-sm text-slate-400">No enrolled students yet.</p>
+              )}
+
+              {roster?.map((entry) => (
+                <div
+                  key={entry.studentId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2"
+                >
+                  <span className="text-sm text-slate-700">{entry.email}</span>
+
+                  <div className="flex gap-1">
+                    {ATTENDANCE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setMarks((prev) => ({
+                            ...prev,
+                            [entry.studentId]: opt.value,
+                          }))
+                        }
+                        className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                          (marks[entry.studentId] ?? 'present') === opt.value
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {actionError && (
+              <p className="mb-3 text-sm text-red-600">{actionError}</p>
+            )}
+
+            <div className="flex gap-3">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setAttendanceSession(null)}
+              >
+                Close
+              </Button>
+
+              {attendanceSession.status === 'scheduled' && (
+                <Button
+                  className="flex-1"
+                  onClick={submitAttendance}
+                  disabled={markAttendance.isPending || (roster?.length ?? 0) === 0}
+                >
+                  {markAttendance.isPending ? 'Submitting…' : 'Submit Attendance'}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(cancelSession)} onClose={() => setCancelSession(null)}>
+        {cancelSession && (
+          <>
+            <div className="mb-3 flex items-center gap-2 text-red-600">
+              <XCircle size={20} />
+              <h2 className="text-lg font-semibold text-slate-900">
+                Cancel Day {cancelSession.dayNumber}
+              </h2>
+            </div>
+
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Reason (required)
+            </label>
+
+            <textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              className="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              placeholder="e.g. Trainer unavailable, venue conflict…"
+            />
+
+            {actionError && (
+              <p className="mb-3 text-sm text-red-600">{actionError}</p>
+            )}
+
+            <div className="flex gap-3">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setCancelSession(null)}
+              >
+                Back
+              </Button>
+
+              <Button
+                className="flex-1"
+                onClick={confirmCancel}
+                disabled={updateSession.isPending || !cancelReason.trim()}
+              >
+                {updateSession.isPending ? 'Cancelling…' : 'Confirm Cancel'}
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      <div className="mt-6 flex items-center gap-2 text-xs text-slate-400">
+        <CheckCircle2 size={14} />
+        Cancelled sessions are shown in red and are always distinguishable from an absence — a
+        cancelled class never counts against a student.
+      </div>
+    </div>
+  );
+}
+
+
+
+========== FILE: apps/server/src/modules/courses/course.routes.ts ==========
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import {
+  create,
+  getOne,
+  list,
+  listMine,
+  listTeaching,
+  update,
+  updateStatus,
+} from './course.controller.js';
+import { getRoster, listSessions } from '../sessions/session.controller.js';
+import {
+  create as createAssessment,
+  list as listAssessments,
+} from '../assessments/assessment.controller.js';
+
+export const courseRouter = Router();
+
+// Any authenticated role can browse/read published courses (catalog use case,
+// Phase 2) — only mutation and the "mine"/"teaching" listings are role-scoped.
+courseRouter.get('/', authenticate, asyncHandler(list));
+courseRouter.get('/mine', authenticate, authorize(Role.CourseAdmin), asyncHandler(listMine));
+courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
+courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
+courseRouter.get('/:id/roster', authenticate, authorize(Role.Trainer), asyncHandler(getRoster));
+courseRouter.get('/:id/assessments', authenticate, asyncHandler(listAssessments));
+courseRouter.post('/:id/assessments', authenticate, asyncHandler(createAssessment));
+courseRouter.get('/:id', authenticate, asyncHandler(getOne));
+
+courseRouter.post('/', authenticate, authorize(Role.CourseAdmin), asyncHandler(create));
+courseRouter.patch('/:id', authenticate, authorize(Role.CourseAdmin), asyncHandler(update));
+courseRouter.patch(
+  '/:id/status',
+  authenticate,
+  authorize(Role.CourseAdmin),
+  asyncHandler(updateStatus)
+);
+
+
+
+========== FILE: apps/server/src/modules/sessions/session.routes.ts ==========
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { getStudentAttendance, markAttendance, updateSession } from './session.controller.js';
+
+export const sessionRouter = Router();
+
+sessionRouter.patch('/:id', authenticate, authorize(Role.Trainer), asyncHandler(updateSession));
+sessionRouter.post(
+  '/:id/attendance',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(markAttendance)
+);
+
+// A separate router (mounted at /api/students) since this endpoint is keyed
+// by student id, not session/course id, per the roadmap's own path choice.
+export const studentAttendanceRouter = Router();
+
+studentAttendanceRouter.get('/:id/attendance', authenticate, asyncHandler(getStudentAttendance));
+
+
+
+========== FILE: apps/server/src/modules/sessions/session.controller.ts ==========
+import type { Request, Response } from 'express';
+import { ApiError } from '../../utils/ApiError.js';
+import { markAttendanceSchema, updateSessionSchema } from './session.validation.js';
+import * as sessionService from './session.service.js';
+import { toAttendanceHistoryEntryDto, toSessionDto } from './session.mapper.js';
+
+function requireUser(req: Request) {
+  if (!req.user) {
+    throw new ApiError(401, 'Not authenticated');
+  }
+  return req.user;
+}
+
+function requireParam(req: Request, name: string): string {
+  const value = req.params[name];
+  if (!value) {
+    throw new ApiError(400, `Missing required parameter: ${name}`);
+  }
+  return value;
+}
+
+export async function listSessions(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const sessions = await sessionService.listCourseSessions(requireParam(req, 'id'), user);
+  res.json({ sessions: sessions.map(toSessionDto) });
+}
+
+export async function getRoster(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const roster = await sessionService.getRoster(requireParam(req, 'id'), user.userId);
+  res.json({ roster });
+}
+
+export async function updateSession(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = updateSessionSchema.parse(req.body);
+  const session = await sessionService.updateSession(requireParam(req, 'id'), user.userId, input);
+  res.json({ session: toSessionDto(session) });
+}
+
+export async function markAttendance(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = markAttendanceSchema.parse(req.body);
+  const session = await sessionService.markAttendance(requireParam(req, 'id'), user.userId, input);
+  res.json({ session: toSessionDto(session) });
+}
+
+export async function getStudentAttendance(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const courseId = req.query.courseId;
+  if (typeof courseId !== 'string') {
+    throw new ApiError(400, 'Missing required query parameter: courseId');
+  }
+  const rows = await sessionService.getStudentAttendance(requireParam(req, 'id'), courseId, user);
+  res.json({ attendance: rows.map(toAttendanceHistoryEntryDto) });
+}
+
+
+
+========== FILE: apps/server/src/modules/sessions/session.service.ts ==========
+import type { AttendanceRecord, CourseSession } from '@prisma/client';
+import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { createNotification } from '../notifications/notification.service.js';
+import {
+  canViewCourse,
+  isCourseAdminOwner,
+  isCourseTrainer,
+  requireCourse,
+  type CourseWithSyllabus,
+} from '../courses/courseAccess.js';
+import type { MarkAttendanceInput, UpdateSessionInput } from './session.validation.js';
+
+// Sessions only materialize for offline courses — online courses are tracked
+// via Phase 4's per-video watch progress instead of attendance. Called once,
+// idempotently, the first time a course gets its first active enrollment;
+// since there's no cohort/batch concept yet (that's Phase 6), this treats the
+// whole course as a single implicit cohort starting "today."
+export async function ensureSessionsForCourse(course: CourseWithSyllabus): Promise<void> {
+  if (course.deliveryMode !== 'offline') {
+    return;
+  }
+
+  const existing = await prisma.courseSession.count({ where: { courseId: course.id } });
+  if (existing > 0) {
+    return;
+  }
+
+  const baseDate = new Date();
+  const sessions = course.syllabus.map((day) => {
+    const scheduledDate = new Date(baseDate);
+    scheduledDate.setDate(scheduledDate.getDate() + (day.dayNumber - 1));
+    return {
+      courseId: course.id,
+      dayNumber: day.dayNumber,
+      scheduledDate,
+      mode: 'offline' as const,
+      status: 'scheduled' as const,
+      cancelReason: null,
+      trainerId: course.trainerId,
+    };
+  });
+
+  if (sessions.length > 0) {
+    await prisma.courseSession.createMany({ data: sessions });
+  }
+}
+
+interface Viewer {
+  userId: string;
+  role: string;
+}
+
+export async function listCourseSessions(
+  courseId: string,
+  viewer: Viewer
+): Promise<CourseSession[]> {
+  const course = await requireCourse(courseId);
+
+  if (!(await canViewCourse(course, viewer))) {
+    throw new ApiError(404, 'Course not found');
+  }
+
+  return prisma.courseSession.findMany({ where: { courseId }, orderBy: { dayNumber: 'asc' } });
+}
+
+export interface RosterEntry {
+  studentId: string;
+  email: string;
+  enrollmentId: string;
+  enrollmentStatus: string;
+}
+
+export async function getRoster(courseId: string, trainerUserId: string): Promise<RosterEntry[]> {
+  const course = await requireCourse(courseId);
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this course');
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: { courseId, status: { in: ['active', 'completed'] } },
+  });
+  const students = await prisma.user.findMany({
+    where: { id: { in: enrollments.map((e) => e.studentId) } },
+  });
+  const emailByStudentId = new Map(students.map((s) => [s.id, s.email]));
+
+  return enrollments.map((enrollment) => ({
+    studentId: enrollment.studentId,
+    email: emailByStudentId.get(enrollment.studentId) ?? '',
+    enrollmentId: enrollment.id,
+    enrollmentStatus: enrollment.status,
+  }));
+}
+
+async function getOwnedSession(sessionId: string, trainerUserId: string) {
+  const session = await prisma.courseSession.findUnique({ where: { id: sessionId } });
+  if (!session) {
+    throw new ApiError(404, 'Session not found');
+  }
+  const course = await requireCourse(session.courseId);
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this session');
+  }
+  return { session, course };
+}
+
+const ALLOWED_SESSION_TRANSITIONS: Record<string, string[]> = {
+  scheduled: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+export async function updateSession(
+  sessionId: string,
+  trainerUserId: string,
+  input: UpdateSessionInput
+): Promise<CourseSession> {
+  const { session } = await getOwnedSession(sessionId, trainerUserId);
+
+  const allowed = ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+  if (!allowed.includes(input.status)) {
+    throw new ApiError(400, `Cannot move a session from "${session.status}" to "${input.status}"`);
+  }
+
+  const cancelReason = input.status === 'cancelled' ? (input.cancelReason ?? null) : null;
+  const updated = await prisma.courseSession.update({
+    where: { id: sessionId },
+    data: { status: input.status, cancelReason },
+  });
+
+  if (input.status === 'cancelled') {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: session.courseId, status: { in: ['active', 'completed'] } },
+    });
+    await Promise.all(
+      enrollments.map((enrollment) =>
+        createNotification(
+          enrollment.studentId,
+          'session_cancelled',
+          `Day ${session.dayNumber} session cancelled`,
+          cancelReason ?? undefined
+        )
+      )
+    );
+  }
+
+  return updated;
+}
+
+// Submitting attendance also marks the session completed — in practice a
+// Trainer takes attendance exactly when a class happens, so this is one
+// action rather than two separate steps.
+export async function markAttendance(
+  sessionId: string,
+  trainerUserId: string,
+  input: MarkAttendanceInput
+): Promise<CourseSession> {
+  const { session, course } = await getOwnedSession(sessionId, trainerUserId);
+  if (session.status === 'cancelled') {
+    throw new ApiError(400, 'Cannot mark attendance for a cancelled session');
+  }
+
+  const enrolledStudentIds = new Set(
+    (
+      await prisma.enrollment.findMany({
+        where: { courseId: course.id, status: { in: ['active', 'completed'] } },
+      })
+    ).map((e) => e.studentId)
+  );
+
+  const invalid = input.records.filter((r) => !enrolledStudentIds.has(r.studentId));
+  if (invalid.length > 0) {
+    throw new ApiError(
+      400,
+      `Not enrolled in this course: ${invalid.map((r) => r.studentId).join(', ')}`
+    );
+  }
+
+  const markedAt = new Date();
+  await Promise.all(
+    input.records.map((record) =>
+      prisma.attendanceRecord.upsert({
+        where: { sessionId_studentId: { sessionId: session.id, studentId: record.studentId } },
+        update: { status: record.status, markedAt, markedBy: trainerUserId },
+        create: {
+          sessionId: session.id,
+          studentId: record.studentId,
+          status: record.status,
+          markedAt,
+          markedBy: trainerUserId,
+        },
+      })
+    )
+  );
+
+  return prisma.courseSession.update({
+    where: { id: sessionId },
+    data: { status: 'completed', cancelReason: null },
+  });
+}
+
+export interface AttendanceHistoryRow {
+  session: CourseSession;
+  status: AttendanceRecord['status'] | null;
+  markedAt: Date | null;
+}
+
+export async function getStudentAttendance(
+  studentId: string,
+  courseId: string,
+  viewer: Viewer
+): Promise<AttendanceHistoryRow[]> {
+  const course = await requireCourse(courseId);
+
+  const allowed =
+    viewer.userId === studentId ||
+    isCourseTrainer(course, viewer.userId) ||
+    (await isCourseAdminOwner(course, viewer.userId));
+
+  if (!allowed) {
+    throw new ApiError(403, 'You do not have access to this attendance history');
+  }
+
+  const sessions = await prisma.courseSession.findMany({
+    where: { courseId },
+    orderBy: { dayNumber: 'asc' },
+  });
+  const records = await prisma.attendanceRecord.findMany({
+    where: { studentId, sessionId: { in: sessions.map((s) => s.id) } },
+  });
+  const recordBySession = new Map(records.map((r) => [r.sessionId, r]));
+
+  return sessions.map((session) => {
+    const record = recordBySession.get(session.id);
+    return {
+      session,
+      status: record?.status ?? null,
+      markedAt: record?.markedAt ?? null,
+    };
+  });
+}
+

@@ -17,7 +17,7 @@ export function BatchesPage() {
         batches={batches}
         onOpen={(b) => setOpenId(b.id)}
         emptyTitle="No batches assigned to you yet"
-        emptyDescription="The Super Admin assigns mentors to batches."
+        emptyDescription="A Course Admin or Forge Admin can assign you to a batch."
       />
       {batchesError && (
         <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />

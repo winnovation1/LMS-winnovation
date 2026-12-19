@@ -15,6 +15,8 @@ const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   milestone_reviewed: MessageSquare,
   investor_access_granted: Trophy,
   session_cancelled: CalendarX2,
+  class_scheduled: Calendar,
+  class_updated: Calendar,
   certificate_issued: GraduationCap,
   hr_message: Briefcase,
   batch_assigned: Layers,

@@ -23,6 +23,7 @@ import {
   myFacultyDetails,
   myCourses,
   myStudentAttendance,
+  myClassActivity,
   myProgress,
   myCertificates,
 } from './college.controller.js';
@@ -101,5 +102,6 @@ collegeRouter.get('/mine/students', ...collegeAdminOnly, asyncHandler(myStudents
 collegeRouter.get('/mine/faculty-details', ...collegeAdminOnly, asyncHandler(myFacultyDetails));
 collegeRouter.get('/mine/courses', ...collegeAdminOnly, asyncHandler(myCourses));
 collegeRouter.get('/mine/attendance/students', ...collegeAdminOnly, asyncHandler(myStudentAttendance));
+collegeRouter.get('/mine/class-activity', ...collegeAdminOnly, asyncHandler(myClassActivity));
 collegeRouter.get('/mine/progress', ...collegeAdminOnly, asyncHandler(myProgress));
 collegeRouter.get('/mine/certificates', ...collegeAdminOnly, asyncHandler(myCertificates));

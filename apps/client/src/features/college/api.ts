@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   CollegeAttendanceStudentRowDto,
   CollegeCertificateRowDto,
+  CollegeClassActivityDto,
   CollegeCourseOverviewDto,
   CollegeDashboardSummaryDto,
   CollegeFacultyDetailDto,
@@ -29,6 +30,7 @@ export function useCollegeSummary() {
     queryKey: ['college', 'summary'],
     queryFn: () =>
       apiRequest<{ summary: CollegeDashboardSummaryDto }>('/api/colleges/mine/summary').then((r) => r.summary),
+    refetchInterval: 15_000,
   });
 }
 
@@ -66,6 +68,18 @@ export function useCollegeStudentAttendance(filter: ReportFilter) {
       apiRequest<{ rows: CollegeAttendanceStudentRowDto[] }>(
         `/api/colleges/mine/attendance/students${qs({ ...filter })}`
       ).then((r) => r.rows),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useCollegeClassActivity(filter: ReportFilter) {
+  return useQuery({
+    queryKey: ['college', 'class-activity', filter],
+    queryFn: () =>
+      apiRequest<{ courses: CollegeClassActivityDto[] }>(
+        `/api/colleges/mine/class-activity${qs({ ...filter })}`
+      ).then((r) => r.courses),
+    refetchInterval: 15_000,
   });
 }
 

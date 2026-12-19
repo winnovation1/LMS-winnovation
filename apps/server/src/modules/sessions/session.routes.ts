@@ -7,6 +7,7 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 import {
+  getMyClassroom,
   getSessionAttendance,
   getStudentAttendance,
   markAttendance,
@@ -39,6 +40,13 @@ sessionRouter.get(
 
 // Student attendance history.
 export const studentAttendanceRouter = Router();
+
+studentAttendanceRouter.get(
+  '/me/classroom',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(getMyClassroom)
+);
 
 studentAttendanceRouter.get(
   '/:id/attendance',

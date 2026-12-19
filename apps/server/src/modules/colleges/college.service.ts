@@ -248,15 +248,18 @@ export interface CollegeCourseAttendanceDto {
 }
 
 export async function getCollegeAttendanceReport(
-  collegeId: string
+  collegeId: string,
+  filter: { courseId?: string; batchId?: string } = {}
 ): Promise<CollegeCourseAttendanceDto[]> {
-  // Get students belonging to this college
-  const students = await prisma.studentProfile.findMany({
-    where: { collegeId },
-    select: { userId: true },
-  });
-
-  const studentIds = students.map((student) => student.userId);
+  const studentIds = filter.batchId
+    ? (await prisma.cohortMember.findMany({
+        where: { cohortId: filter.batchId, cohort: { collegeId } },
+        select: { studentId: true },
+      })).map((member) => member.studentId)
+    : (await prisma.studentProfile.findMany({
+        where: { collegeId },
+        select: { userId: true },
+      })).map((student) => student.userId);
 
   if (studentIds.length === 0) {
     return [];
@@ -267,6 +270,7 @@ export async function getCollegeAttendanceReport(
     where: {
       studentId: { in: studentIds },
       status: { in: ['active', 'completed'] },
+      ...(filter.courseId && { courseId: filter.courseId }),
     },
     select: {
       courseId: true,
@@ -320,20 +324,32 @@ export async function getCollegeAttendanceReport(
       studentId: { in: studentIds },
       session: {
         courseId: { in: courseIds },
+        status: 'completed',
       },
     },
     select: {
+      studentId: true,
       status: true,
       session: {
         select: {
           courseId: true,
+          status: true,
         },
       },
     },
   });
+  const enrolledPairs = new Set(
+    enrollments.map((enrollment) => `${enrollment.courseId}:${enrollment.studentId}`)
+  );
 
   // Aggregate attendance course-wise
   for (const record of attendanceRecords) {
+    if (
+      record.session.status !== 'completed' ||
+      !enrolledPairs.has(`${record.session.courseId}:${record.studentId}`)
+    ) {
+      continue;
+    }
     const course = courseMap.get(record.session.courseId);
 
     if (!course) continue;

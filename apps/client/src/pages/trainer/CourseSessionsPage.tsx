@@ -20,6 +20,8 @@ import { Input } from '../../components/ui/Input';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { Modal } from '../../components/ui/Modal';
 import { CertificateRoster } from '../../features/certificates/CertificateRoster';
+import { ClassQuizManager } from '../../features/assessments/ClassQuizManager';
+import { ClassWorkModal } from '../../features/assessments/ClassWorkModal';
 import { exportRowsToExcel, parseAttendanceStatusSheet } from '../../lib/attendanceImport';
 
 const ASSESSMENT_TYPES: { value: AssessmentType; label: string }[] = [
@@ -56,7 +58,8 @@ export function CourseSessionsPage() {
   const { data: roster, isLoading: rosterLoading } =
     useRoster(courseId);
 
-  const { data: assessments } = useCourseAssessments(courseId);
+  const { data: assessments, isLoading: assessmentsLoading } =
+    useCourseAssessments(courseId);
 
   const updateSession = useUpdateSession(courseId);
   const markAttendance = useMarkAttendance(courseId);
@@ -71,6 +74,7 @@ export function CourseSessionsPage() {
 
   const [cancelReason, setCancelReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [classWorkSession, setClassWorkSession] = useState<CourseSessionDto | null>(null);
 
   const [assessmentTitle, setAssessmentTitle] = useState('');
   const [assessmentType, setAssessmentType] =
@@ -148,7 +152,7 @@ export function CourseSessionsPage() {
     setMarks(savedMarks);
   }, [attendanceSession?.id, attendanceFetched, attendanceRecords]);
 
-  if (sessionsLoading || rosterLoading) {
+  if (sessionsLoading || rosterLoading || assessmentsLoading) {
     return <PageLoading />;
   }
 
@@ -378,9 +382,8 @@ export function CourseSessionsPage() {
       {sortedSessions.length === 0 && (
         <Card>
           <p className="py-8 text-center text-sm text-slate-400">
-            No sessions yet — this course either has no enrolled students,
-            or is delivered online (attendance does not apply to online
-            courses).
+            No classes have been scheduled for this course yet. Use the Classes section
+            to schedule a class before taking attendance.
           </p>
         </Card>
       )}
@@ -429,6 +432,29 @@ export function CourseSessionsPage() {
                   {badge.label}
                 </Badge>
 
+                {courseId && (
+                  <ClassQuizManager
+                    courseId={courseId}
+                    session={session}
+                    assessment={assessments?.find(
+                      (assessment) => assessment.courseSessionId === session.id && assessment.type === 'quiz'
+                    )}
+                  />
+                )}
+
+                {courseId &&
+                  session.status !== 'cancelled' &&
+                  session.endsAt &&
+                  new Date(session.endsAt).getTime() <= Date.now() &&
+                  !assessments?.some(
+                    (assessment) =>
+                      assessment.courseSessionId === session.id && assessment.type === 'assignment'
+                  ) && (
+                    <Button variant="secondary" onClick={() => setClassWorkSession(session)}>
+                      Publish PDF assignment
+                    </Button>
+                  )}
+
                 {session.status === 'scheduled' && (
                   <Button
                     variant="secondary"
@@ -450,6 +476,14 @@ export function CourseSessionsPage() {
           );
         })}
       </div>
+
+      {courseId && (
+        <ClassWorkModal
+          courseId={courseId}
+          session={classWorkSession}
+          onClose={() => setClassWorkSession(null)}
+        />
+      )}
 
       {/* Attendance modal */}
       <Modal

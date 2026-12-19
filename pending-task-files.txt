@@ -1,0 +1,3717 @@
+TOTAL FILES: 16
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\college\data.ts
+==================================================
+import { useQuery } from '@tanstack/react-query';
+
+// Placements are still mock — no `placements` collection exists yet (that's
+// Phase 10's schema-stub-only scope per milestone-1.md). Programs and
+// faculty were real as of Phase 6; see features/college/hooks.ts.
+
+export interface PlacementStat {
+  domain: string;
+  placements: number;
+}
+
+const MOCK_PLACEMENTS: PlacementStat[] = [
+  { domain: 'Full Stack', placements: 28 },
+  { domain: 'UI/UX', placements: 14 },
+  { domain: 'Backend', placements: 19 },
+  { domain: 'Data', placements: 9 },
+];
+
+export function useCollegePlacements() {
+  return useQuery({
+    queryKey: ['college', 'placements'],
+    queryFn: () => Promise.resolve(MOCK_PLACEMENTS),
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\college\hooks.ts
+==================================================
+
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
+
+import type {
+  CollegeFacultyMemberDto,
+  CollegeProgramDto,
+} from '@forge-loom/shared-types';
+
+import { apiRequest } from '../../lib/apiClient';
+
+// College Statistics Type
+export interface CollegeStatisticsDto {
+  totalStudents: number;
+  activeStudents: number;
+  inactiveStudents: number;
+  totalFaculty: number;
+  totalTrainers: number;
+  totalMentors: number;
+}
+
+// College Programs
+export function useCollegePrograms() {
+  return useQuery({
+    queryKey: ['college', 'programs'],
+    queryFn: () =>
+      apiRequest<{ programs: CollegeProgramDto[] }>(
+        '/api/colleges/mine/programs'
+      ).then((response) => response.programs),
+  });
+}
+
+// College Faculty
+export function useCollegeFaculty() {
+  return useQuery({
+    queryKey: ['college', 'faculty'],
+    queryFn: () =>
+      apiRequest<{ faculty: CollegeFacultyMemberDto[] }>(
+        '/api/colleges/mine/faculty'
+      ).then((response) => response.faculty),
+  });
+}
+
+// College Student and Faculty Statistics
+export function useCollegeStatistics() {
+  return useQuery({
+    queryKey: ['college', 'statistics'],
+    queryFn: () =>
+      apiRequest<{ statistics: CollegeStatisticsDto }>(
+        '/api/colleges/mine/statistics'
+      ).then((response) => response.statistics),
+  });
+}
+
+// College Course-wise Attendance Report
+export interface CollegeCourseAttendanceDto {
+  courseId: string;
+  courseTitle: string;
+  studentsEnrolled: number;
+  present: number;
+  absent: number;
+  excused: number;
+  totalRecords: number;
+  attendancePercentage: number;
+}
+
+export function useCollegeAttendanceReport() {
+  return useQuery({
+    queryKey: ['college', 'attendance-report'],
+    queryFn: () =>
+      apiRequest<{ attendanceReport: CollegeCourseAttendanceDto[] }>(
+        '/api/colleges/mine/attendance'
+      ).then((response) => response.attendanceReport),
+  });
+}
+
+// Trainer Enrollment Request Types
+export interface CollegeEnrollmentRequest {
+  id: string;
+  trainerId: string;
+  studentId: string;
+  courseId: string;
+  collegeId: string;
+  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  requestedAt: string;
+  student: {
+    id: string;
+    email: string;
+  };
+  trainer: {
+    id: string;
+    email: string;
+  };
+  course: {
+    id: string;
+    title: string;
+  };
+}
+
+// Get Enrollment Requests
+export function useCollegeEnrollmentRequests() {
+  return useQuery({
+    queryKey: ['college', 'enrollment-requests'],
+    queryFn: () =>
+      apiRequest<{ requests: CollegeEnrollmentRequest[] }>(
+        '/api/colleges/mine/enrollment-requests'
+      ).then((response) => response.requests),
+  });
+}
+
+// Approve or Reject Enrollment Request
+export function useDecideCollegeEnrollmentRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      requestId,
+      decision,
+    }: {
+      requestId: string;
+      decision: 'approved' | 'rejected';
+    }) =>
+      apiRequest(
+        `/api/colleges/mine/enrollment-requests/${requestId}/decision`,
+        {
+          method: 'POST',
+          body: { decision },
+        }
+      ),
+
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['college', 'enrollment-requests'],
+      });
+    },
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\student\hooks.ts
+==================================================
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  AssessmentDto,
+  AttendanceHistoryEntryDto,
+  BookingDto,
+  CertificateDto,
+  CourseDeliveryMode,
+  CourseDto,
+  CourseListPageDto,
+  CourseProgressDto,
+  EnrollmentDto,
+  EventDto,
+  ProblemStatementDto,
+  RazorpayCheckoutDto,
+  TeamSprintsDto,
+  VideoProgressDto,
+} from '@forge-loom/shared-types';
+import { apiRequest, ApiClientError } from '../../lib/apiClient';
+import { openRazorpayCheckout } from '../../lib/razorpay';
+import {
+  MOCK_EVENTS,
+  MOCK_FEATURED_EVENT,
+  MOCK_MENTOR,
+  MOCK_RECENT_ACTIVITY,
+  MOCK_STATS,
+  MOCK_STREAK,
+  MOCK_UPCOMING_EVENTS,
+  MOCK_WEEKLY_PROGRESS,
+} from './mockData';
+import type { CourseStatus, CourseSummary, MentorSession, ProblemStatement, Sprint } from './types';
+
+// Each hook below is a thin useQuery wrapper around static mock data — Phase
+// 3+ backend (Citadel, sessions, events) doesn't exist yet. Swapping to the
+// real API later means replacing each queryFn with an apiRequest() call; the
+// pages consuming these hooks don't need to change. `useStudentCourses` below
+// is the one hook already swapped over, by Phase 2.
+
+export function useStudentStats() {
+  return useQuery({ queryKey: ['student', 'stats'], queryFn: () => Promise.resolve(MOCK_STATS) });
+}
+
+const ENROLLMENTS_KEY = ['student', 'enrollments'];
+
+// No leveling/difficulty field exists on the real course model, and real
+// watch/attendance progress isn't computed until Phase 3/4 — until then this
+// maps an enrollment into the existing CourseSummary shape with the
+// best-available stand-ins, disclosed in the Phase 2 report.
+const CARD_ACCENTS = [
+  'bg-blue-600',
+  'bg-emerald-600',
+  'bg-violet-600',
+  'bg-orange-500',
+  'bg-teal-600',
+  'bg-pink-600',
+];
+
+function enrollmentStatusToCourseStatus(status: EnrollmentDto['status']): CourseStatus {
+  switch (status) {
+    case 'active':
+      return 'in_progress';
+    case 'completed':
+      return 'completed';
+    case 'refunded':
+      return 'dropped';
+    case 'pending_payment':
+    default:
+      return 'upcoming';
+  }
+}
+
+function toCourseSummary(enrollment: EnrollmentDto, index: number): CourseSummary {
+  return {
+    id: enrollment.courseId,
+    name: enrollment.course?.title ?? 'Course',
+    level: 'Beginner',
+    status: enrollmentStatusToCourseStatus(enrollment.status),
+    progressPercent: enrollment.status === 'completed' ? 100 : 0,
+    updatedLabel: enrollment.enrolledAt
+      ? `Enrolled ${new Date(enrollment.enrolledAt).toLocaleDateString()}`
+      : 'Enrolled',
+    accentClassName: CARD_ACCENTS[index % CARD_ACCENTS.length] ?? 'bg-blue-600',
+  };
+}
+
+export function useStudentCourses() {
+  return useQuery({
+    queryKey: ['student', 'courses'],
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
+        return (r.enrollments ?? []).map(toCourseSummary);
+      } catch (err) {
+        console.warn('Could not fetch enrollments, fallback to empty list:', err);
+        return [];
+      }
+    },
+  });
+}
+
+export function useCatalog(deliveryMode?: CourseDeliveryMode) {
+  return useQuery({
+    queryKey: ['student', 'catalog', deliveryMode ?? 'all'],
+    queryFn: async () => {
+      try {
+        const params = new URLSearchParams({ limit: '50' });
+        if (deliveryMode) params.set('deliveryMode', deliveryMode);
+        return await apiRequest<CourseListPageDto>(`/api/catalog?${params.toString()}`);
+      } catch (err) {
+        console.warn('Could not fetch catalog:', err);
+        return { courses: [], nextCursor: null };
+      }
+    },
+  });
+}
+
+export function useMyEnrollments() {
+  return useQuery({
+    queryKey: ENROLLMENTS_KEY,
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
+        return r.enrollments ?? [];
+      } catch (err) {
+        console.warn('Could not fetch enrollments:', err);
+        return [];
+      }
+    },
+  });
+}
+
+interface EnrollInput {
+  courseId: string;
+  courseTitle: string;
+  userEmail?: string;
+}
+
+// Three real network round-trips, not one: create the enrollment + a
+// Razorpay order, let the user actually pay via Checkout.js (test-mode cards
+// only, per the account's current key), then verify the signature server-side
+// before the enrollment is considered active. A dismissed/cancelled checkout
+// rejects with RazorpayDismissedError rather than silently failing.
+export function useEnroll() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ courseId, courseTitle, userEmail }: EnrollInput) => {
+      const created = await apiRequest<{
+        enrollment: EnrollmentDto;
+        razorpay: RazorpayCheckoutDto;
+      }>('/api/enrollments', { method: 'POST', body: { courseId } });
+
+      const payment = await openRazorpayCheckout({
+        key: created.razorpay.keyId,
+        amount: created.razorpay.amount,
+        currency: created.razorpay.currency,
+        order_id: created.razorpay.orderId,
+        name: 'Forge Loom',
+        description: courseTitle,
+        prefill: userEmail ? { email: userEmail } : undefined,
+      });
+
+      const verified = await apiRequest<{ enrollment: EnrollmentDto }>(
+        `/api/enrollments/${created.enrollment.id}/verify-payment`,
+        {
+          method: 'POST',
+          body: {
+            razorpayPaymentId: payment.razorpay_payment_id,
+            razorpayOrderId: payment.razorpay_order_id,
+            razorpaySignature: payment.razorpay_signature,
+          },
+        }
+      );
+      return verified.enrollment;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ENROLLMENTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'courses'] });
+    },
+  });
+}
+
+export function useStudentUpcomingEvents() {
+  return useQuery({
+    queryKey: ['student', 'upcoming-events'],
+    queryFn: () => Promise.resolve(MOCK_UPCOMING_EVENTS),
+  });
+}
+
+export function useStudentMentor() {
+  return useQuery({ queryKey: ['student', 'mentor'], queryFn: () => Promise.resolve(MOCK_MENTOR) });
+}
+
+export function useFeaturedEvent() {
+  return useQuery({
+    queryKey: ['student', 'featured-event'],
+    queryFn: () => Promise.resolve(MOCK_FEATURED_EVENT),
+  });
+}
+
+export function useStudentActivity() {
+  return useQuery({
+    queryKey: ['student', 'activity'],
+    queryFn: () => Promise.resolve(MOCK_RECENT_ACTIVITY),
+  });
+}
+
+export function useWeeklyProgress() {
+  return useQuery({
+    queryKey: ['student', 'weekly-progress'],
+    queryFn: () => Promise.resolve(MOCK_WEEKLY_PROGRESS),
+  });
+}
+
+export function useLearningStreak() {
+  return useQuery({ queryKey: ['student', 'streak'], queryFn: () => Promise.resolve(MOCK_STREAK) });
+}
+
+// Citadel's real model only has 3 cycles (the 3-sprint investor-unlock rule)
+// — the mock's 4th placeholder sprint/phase label doesn't carry over.
+export const SPRINT_PHASE_LABELS = [
+  'Ideation & Research',
+  'Development & Prototyping',
+  'Testing & Integration',
+];
+
+function sprintStatusToDisplay(
+  status: TeamSprintsDto['sprints'][number]['status']
+): Sprint['status'] {
+  if (status === 'not_started') return 'upcoming';
+  if (status === 'complete') return 'completed';
+  return 'in_progress'; // in_progress | submitted | reviewed all read as "active" to the student
+}
+
+function formatDateRange(startIso: string, endIso: string): string {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${fmt(startIso)} – ${fmt(endIso)}`;
+}
+
+async function fetchMySprints(): Promise<TeamSprintsDto | null> {
+  try {
+    return await apiRequest<TeamSprintsDto>('/api/sprints/mine');
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 404) {
+      return null; // not on a Citadel team yet — a real, expected state
+    }
+    throw err;
+  }
+}
+
+export function useSprints() {
+  return useQuery({
+    queryKey: ['student', 'sprints'],
+    queryFn: async () => {
+      const data = await fetchMySprints();
+      if (!data) return [];
+      return data.sprints.map((sprint): Sprint => ({
+        id: sprint.id,
+        cycleNumber: sprint.cycleNumber,
+        title: `Sprint Cycle ${sprint.cycleNumber}`,
+        phase: SPRINT_PHASE_LABELS[sprint.cycleNumber - 1] ?? `Cycle ${sprint.cycleNumber}`,
+        status: sprintStatusToDisplay(sprint.status),
+        canSubmitMilestone: sprint.status === 'in_progress',
+        progressPercent: sprint.progressPercent,
+        dateRangeLabel: formatDateRange(sprint.startDate, sprint.endDate),
+        tasks: sprint.tasks.map((task) => ({
+          title: task.title,
+          status: task.status,
+          dueLabel: new Date(task.dueDate).toLocaleDateString(),
+        })),
+        teamMembers: data.team.memberCount,
+      }));
+    },
+  });
+}
+
+export function useCitadelDaysRemaining() {
+  return useQuery({
+    queryKey: ['student', 'citadel-days-remaining'],
+    queryFn: async () => {
+      const data = await fetchMySprints();
+      const active = data?.sprints.find((sprint) => sprint.status !== 'complete');
+      if (!active) return 0;
+      const diffMs = new Date(active.endDate).getTime() - Date.now();
+      return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    },
+  });
+}
+
+// Raw team+sprint+submission data for the Progress Report and Feedback pages
+// — unlike useSprints() above, these are brand-new pages with no legacy
+// display shape to preserve, so they consume the DTO directly.
+const SPRINTS_KEY = ['student', 'sprints'];
+const CITADEL_TEAM_KEY = ['student', 'citadel-team'];
+
+export function useMyCitadelTeam() {
+  return useQuery({
+    queryKey: CITADEL_TEAM_KEY,
+    queryFn: fetchMySprints,
+  });
+}
+
+export function useMyCertificates() {
+  return useQuery({
+    queryKey: ['student', 'certificates'],
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ certificates: CertificateDto[] }>('/api/certificates/mine');
+        return r.certificates ?? [];
+      } catch (err) {
+        console.warn('Could not fetch certificates, fallback to empty list:', err);
+        return [];
+      }
+    },
+  });
+}
+
+export function useSubmitMilestone() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      artifactUrls,
+      demoDate,
+    }: {
+      sprintId: string;
+      artifactUrls: string[];
+      demoDate?: string;
+    }) =>
+      apiRequest(`/api/sprints/${sprintId}/submissions`, {
+        method: 'POST',
+        body: { artifactUrls, demoDate },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SPRINTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CITADEL_TEAM_KEY });
+    },
+  });
+}
+
+function formatUpdatedLabel(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24));
+  if (days <= 0) return 'Updated today';
+  if (days === 1) return 'Updated 1d ago';
+  if (days < 7) return `Updated ${days}d ago`;
+  return `Updated ${Math.floor(days / 7)}w ago`;
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function toProblemStatement(dto: ProblemStatementDto): ProblemStatement {
+  return {
+    id: dto.id,
+    title: dto.title,
+    description: dto.description,
+    overview: dto.overview ?? '',
+    tags: dto.tags,
+    teamSize: dto.teamSize,
+    durationLabel: `${dto.durationWeeks} Week${dto.durationWeeks === 1 ? '' : 's'}`,
+    difficulty: capitalize(dto.difficulty) as ProblemStatement['difficulty'],
+    status: capitalize(dto.status) as ProblemStatement['status'],
+    featured: dto.featured,
+    bookmarked: dto.bookmarked,
+    isMine: dto.isMine,
+    isShortlisted: dto.bookmarked,
+    isCompleted: dto.status === 'closed',
+    hasExpressedInterest: dto.interested,
+    deliverables: dto.deliverables,
+    updatedLabel: formatUpdatedLabel(dto.updatedAt),
+  };
+}
+
+const PROBLEM_STATEMENTS_KEY = ['student', 'problem-statements'];
+
+export function useProblemStatements() {
+  return useQuery({
+    queryKey: PROBLEM_STATEMENTS_KEY,
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ problemStatements: ProblemStatementDto[] }>('/api/problem-statements');
+        return (r.problemStatements ?? []).map(toProblemStatement);
+      } catch (err) {
+        console.warn('Could not fetch problem statements, fallback to empty list:', err);
+        return [];
+      }
+    },
+  });
+}
+
+export function useToggleBookmark() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (problemStatementId: string) =>
+      apiRequest<{ bookmarked: boolean }>(
+        `/api/problem-statements/${problemStatementId}/bookmark`,
+        {
+          method: 'POST',
+        }
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROBLEM_STATEMENTS_KEY });
+    },
+  });
+}
+
+export function useExpressInterest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (problemStatementId: string) =>
+      apiRequest<void>(`/api/problem-statements/${problemStatementId}/interest`, {
+        method: 'POST',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROBLEM_STATEMENTS_KEY });
+    },
+  });
+}
+
+const MENTOR_SESSIONS_KEY = ['student', 'mentor-sessions'];
+
+// No MentorProfile.name field exists (only userId/collegeId/expertise/bio) —
+// the mentor's email stands in for a display name until one does.
+function toMentorSession(booking: BookingDto): MentorSession {
+  const start = new Date(booking.scheduledAt);
+  const end = new Date(start.getTime() + booking.durationMinutes * 60_000);
+  const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  return {
+    id: booking.id,
+    title: booking.title,
+    mentorName: booking.mentorEmail,
+    mentorTitle: 'Mentor',
+    mentorBio: '',
+    dateLabel: start.toLocaleDateString('en-US', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+    dayLabel: start.getDate().toString(),
+    monthLabel: start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+    timeLabel: `${fmtTime(start)} – ${fmtTime(end)}`,
+    mode: booking.mode,
+    status: booking.status === 'completed' ? 'Completed' : 'Upcoming',
+    agenda: booking.agenda,
+    note: booking.note ?? '',
+    meetingLink: booking.meetingLink ?? '#',
+  };
+}
+
+export function useMentorSessions() {
+  return useQuery({
+    queryKey: MENTOR_SESSIONS_KEY,
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ bookings: BookingDto[] }>('/api/bookings/mine');
+        return r.bookings.filter((b) => b.status !== 'cancelled').map(toMentorSession);
+      } catch (err) {
+        console.warn('Could not fetch bookings from API, using empty list fallback:', err);
+        return [];
+      }
+    },
+  });
+}
+
+export function useCreateBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      counterpartEmail: string;
+      title: string;
+      scheduledAt: string;
+      durationMinutes?: number;
+      agenda?: string[];
+    }) =>
+      apiRequest<{ booking: BookingDto }>('/api/bookings', { method: 'POST', body: input }).then(
+        (r) => r.booking
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: MENTOR_SESSIONS_KEY });
+    },
+  });
+}
+
+export function useEvents() {
+  return useQuery({ queryKey: ['student', 'events'], queryFn: () => Promise.resolve(MOCK_EVENTS) });
+}
+
+type CalendarEntryItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  timeLabel: string;
+  location: string;
+  date: string;
+  category: 'event';
+  categoryLabel: string;
+};
+function eventToCalendarEntry(e: EventDto): CalendarEntryItem {
+  const start = new Date(e.scheduledAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const date = start.getFullYear() + '-' + pad(start.getMonth() + 1) + '-' + pad(start.getDate());
+  return {
+    id: e.id,
+    title: e.title,
+    subtitle: e.collegeName ?? e.hostedByEmail,
+    timeLabel: start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+    location: e.venue ?? 'Online',
+    date,
+    category: 'event',
+    categoryLabel: 'Event',
+  };
+}
+
+export function useCalendarEntries() {
+  return useQuery({
+    queryKey: ['student', 'calendar-entries'],
+    queryFn: async () => {
+      try {
+        const r = await apiRequest<{ events: EventDto[] }>('/api/events');
+        return (r.events ?? []).map(eventToCalendarEntry);
+      } catch (err) {
+        console.warn('Could not fetch calendar events:', err);
+        return [] as CalendarEntryItem[];
+      }
+    },
+  });
+}
+
+export function useCourseDetail(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['student', 'course', courseId],
+    queryFn: () =>
+      apiRequest<{ course: CourseDto }>(`/api/courses/${courseId}`).then((r) => r.course),
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useCourseAttendance(studentId: string | undefined, courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['student', 'attendance', courseId],
+    queryFn: () =>
+      apiRequest<{ attendance: AttendanceHistoryEntryDto[] }>(
+        `/api/students/${studentId}/attendance?courseId=${courseId}`
+      ).then((r) => r.attendance),
+    enabled: Boolean(studentId) && Boolean(courseId),
+  });
+}
+
+export function useVideoProgress(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['student', 'video-progress', courseId],
+    queryFn: () =>
+      apiRequest<{ progress: VideoProgressDto[] }>(`/api/video-progress?courseId=${courseId}`).then(
+        (r) => r.progress
+      ),
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useUpdateVideoProgress() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      courseId: string;
+      dayNumber: number;
+      positionSeconds: number;
+      durationSeconds: number;
+    }) =>
+      apiRequest<{ progress: VideoProgressDto }>('/api/video-progress', {
+        method: 'POST',
+        body: input,
+      }).then((r) => r.progress),
+    onSuccess: (progress) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['student', 'video-progress', progress.courseId],
+      });
+    },
+  });
+}
+
+export function useCourseProgress(studentId: string | undefined, courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['student', 'course-progress', courseId],
+    queryFn: () =>
+      apiRequest<{ progress: CourseProgressDto }>(
+        `/api/students/${studentId}/course-progress?courseId=${courseId}`
+      ).then((r) => r.progress),
+    enabled: Boolean(studentId) && Boolean(courseId),
+  });
+}
+
+export function useCourseAssessments(courseId: string | undefined) {
+  return useQuery({
+    queryKey: ['course', 'assessments', courseId],
+    queryFn: () =>
+      apiRequest<{ assessments: AssessmentDto[] }>(`/api/courses/${courseId}/assessments`).then(
+        (r) => r.assessments
+      ),
+    enabled: Boolean(courseId),
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\features\student\mockData.ts
+==================================================
+import type {
+  ActivityItem,
+  CalendarEntry,
+  CourseSummary,
+  EventItem,
+  FeaturedEvent,
+  LearningStreak,
+  MentorSummary,
+  StudentStats,
+  UpcomingEvent,
+  WeeklyProgress,
+} from './types';
+
+// All data on this page is mock/placeholder — Phase 2/3 of the backend
+// (courses, Citadel, sessions) hasn't been built yet. Swapping this out for a
+// real fetch later is a matter of changing the queryFn in hooks.ts, not the
+// page components themselves.
+
+export const MOCK_STATS: StudentStats = {
+  coursesEnrolled: 6,
+  tasksCompleted: 24,
+  currentStreak: 7,
+  xpEarned: 1250,
+};
+
+export const MOCK_COURSES: CourseSummary[] = [
+  {
+    id: 'course-fsw',
+    name: 'Full Stack Web Development',
+    level: 'Intermediate',
+    status: 'in_progress',
+    progressPercent: 78,
+    updatedLabel: 'Updated 2 days ago',
+    accentClassName: 'bg-blue-600',
+    lessonsCompleted: 12,
+    totalLessons: 15,
+    timeSpent: '4h 30m',
+    iconType: 'code',
+  },
+  {
+    id: 'course-uiux',
+    name: 'UI/UX Design Fundamentals',
+    level: 'Beginner',
+    status: 'in_progress',
+    progressPercent: 45,
+    updatedLabel: 'Updated 1 week ago',
+    accentClassName: 'bg-purple-600',
+    lessonsCompleted: 9,
+    totalLessons: 20,
+    timeSpent: '3h 10m',
+    iconType: 'palette',
+  },
+  {
+    id: 'course-dsa',
+    name: 'Data Structures & Algorithms',
+    level: 'Intermediate',
+    status: 'in_progress',
+    progressPercent: 62,
+    updatedLabel: 'Updated 5 days ago',
+    accentClassName: 'bg-emerald-600',
+    lessonsCompleted: 14,
+    totalLessons: 22,
+    timeSpent: '5h 15m',
+    iconType: 'layers',
+  },
+  {
+    id: 'course-pm',
+    name: 'Product Management',
+    level: 'Beginner',
+    status: 'in_progress',
+    progressPercent: 28,
+    updatedLabel: 'Updated 3 days ago',
+    accentClassName: 'bg-amber-600',
+    lessonsCompleted: 5,
+    totalLessons: 18,
+    timeSpent: '2h 40m',
+    iconType: 'pieChart',
+  },
+  {
+    id: 'course-cyber',
+    name: 'Cyber Security Basics',
+    level: 'Beginner',
+    status: 'in_progress',
+    progressPercent: 20,
+    updatedLabel: 'Updated 1 week ago',
+    accentClassName: 'bg-orange-500',
+    lessonsCompleted: 4,
+    totalLessons: 16,
+    timeSpent: '1h 50m',
+    iconType: 'layers',
+  },
+  {
+    id: 'course-dbms',
+    name: 'Database Management Systems',
+    level: 'Beginner',
+    status: 'upcoming',
+    progressPercent: 0,
+    updatedLabel: 'Starts on Jun 10, 2026',
+    accentClassName: 'bg-teal-600',
+    lessonsCompleted: 0,
+    totalLessons: 14,
+    timeSpent: '0h',
+    iconType: 'layers',
+  },
+];
+
+export const MOCK_UPCOMING_EVENTS: UpcomingEvent[] = [
+  {
+    id: 'evt-1',
+    title: 'Frontend Sprint Review',
+    dateLabel: 'May 28',
+    timeLabel: '10:00 AM – 11:30 AM',
+    mode: 'Online',
+  },
+  {
+    id: 'evt-2',
+    title: 'Mentor Session',
+    dateLabel: 'May 30',
+    timeLabel: '2:00 PM – 3:00 PM',
+    mode: 'Virtual Room 2',
+  },
+  {
+    id: 'evt-3',
+    title: 'UI/UX Workshop',
+    dateLabel: 'Jun 2',
+    timeLabel: '11:00 AM – 1:00 PM',
+    mode: 'Seminar Hall',
+  },
+];
+
+export const MOCK_MENTOR: MentorSummary = {
+  name: 'Rohit Verma',
+  title: 'Full Stack Developer @ Forge',
+  rating: 4.9,
+  reviewCount: 120,
+  initials: 'RV',
+};
+
+export const MOCK_FEATURED_EVENT: FeaturedEvent = {
+  tag: 'Featured Event',
+  title: 'Citadel 2.0',
+  tagline: 'Where Ideas Build Impact.',
+  description:
+    'Join us for an action-packed experience of innovation, collaboration and learning. Be a part of something bigger.',
+  dateLabel: '5 Jun, 2026',
+  timeLabel: '9:30 AM – 10:30 AM',
+  venue: 'Auditorium, Main Block',
+  participants: '500+ Participants',
+};
+
+export const MOCK_RECENT_ACTIVITY: ActivityItem[] = [
+  {
+    id: 'act-1',
+    title: 'Completed Lesson 12',
+    subtitle: 'Full Stack Web Development',
+    timeAgo: '2h ago',
+  },
+  {
+    id: 'act-2',
+    title: 'Submitted Assignment',
+    subtitle: 'Data Structures & Algorithms',
+    timeAgo: '5h ago',
+  },
+  {
+    id: 'act-3',
+    title: 'Watched Lesson 8',
+    subtitle: 'UI/UX Design Fundamentals',
+    timeAgo: '1d ago',
+  },
+  {
+    id: 'act-4',
+    title: 'Scored 85% in Quiz',
+    subtitle: 'Cyber Security Basics',
+    timeAgo: '2d ago',
+  },
+];
+
+export const MOCK_WEEKLY_PROGRESS: WeeklyProgress = {
+  totalPercent: 65,
+  changeLabel: '+12% from last week',
+  points: [38, 55, 65, 78, 66, 72, 85],
+  dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+};
+
+export const MOCK_STREAK: LearningStreak = {
+  days: 7,
+  weekPattern: [true, true, true, true, true, true, false],
+};
+
+export const MOCK_EVENTS: EventItem[] = [
+  {
+    id: 'event-frontend-review',
+    title: 'Frontend Sprint Review',
+    dayLabel: '28',
+    monthLabel: 'MAY',
+    timeLabel: '10:00 AM – 11:30 AM',
+    location: 'Online',
+    status: 'upcoming',
+    description: 'Weekly review of frontend sprint progress across all teams.',
+    whatToExpect: ['Team demos', 'Mentor feedback', 'Q&A'],
+    participants: '120+ Participants',
+  },
+  {
+    id: 'event-mentor-session',
+    title: 'Mentor Session',
+    dayLabel: '30',
+    monthLabel: 'MAY',
+    timeLabel: '2:00 PM – 3:00 PM',
+    location: 'Virtual Room 2',
+    status: 'upcoming',
+    description: 'Open mentor session for any team that wants extra guidance.',
+    whatToExpect: ['Drop-in Q&A', 'Project guidance'],
+    participants: '60+ Participants',
+  },
+  {
+    id: 'event-uiux-workshop',
+    title: 'UI/UX Workshop',
+    dayLabel: '02',
+    monthLabel: 'JUN',
+    timeLabel: '11:00 AM – 1:00 PM',
+    location: 'Seminar Hall',
+    status: 'upcoming',
+    description: 'Hands-on workshop covering design fundamentals and critique.',
+    whatToExpect: ['Live design exercise', 'Portfolio tips'],
+    participants: '80+ Participants',
+  },
+  {
+    id: 'event-hackathon-kickoff',
+    title: 'Hackathon Kickoff 2026',
+    dayLabel: '05',
+    monthLabel: 'JUN',
+    timeLabel: '9:30 AM – 10:30 AM',
+    location: 'Auditorium',
+    status: 'upcoming',
+    description:
+      'Join us for the official kickoff of our biggest hackathon. Innovate, collaborate and build solutions that make an impact.',
+    whatToExpect: [
+      'Team formation & networking',
+      'Problem statements overview',
+      'Guidelines & judging criteria',
+      'Q&A with mentors',
+    ],
+    participants: '500+ Participants',
+  },
+];
+
+
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\client\src\pages\college\DashboardPage.tsx
+==================================================
+
+import { useState, type FormEvent } from 'react';
+import {
+  CalendarPlus,
+  GraduationCap,
+  Users,
+  UserCheck,
+  UserX,
+  BookOpen,
+  ClipboardCheck,
+  TrendingUp,
+  AlertCircle,
+  CheckCircle,
+  XCircle,
+  Clock,
+} from 'lucide-react';
+
+import { useCollegePlacements } from '../../features/college/data';
+
+import {
+  useCollegeFaculty,
+  useCollegePrograms,
+  useCollegeStatistics,
+  useCollegeAttendanceReport,
+  useCollegeEnrollmentRequests,
+  useDecideCollegeEnrollmentRequest,
+} from '../../features/college/hooks';
+
+import { Card } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { StatCard } from '../../components/ui/StatCard';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { PageLoading } from '../../components/ui/PageLoading';
+
+export function DashboardPage() {
+  const { data: programs, isLoading: programsLoading } = useCollegePrograms();
+  const { data: faculty, isLoading: facultyLoading } = useCollegeFaculty();
+  const { data: statistics, isLoading: statisticsLoading } =
+    useCollegeStatistics();
+  const { data: placements, isLoading: placementsLoading } =
+    useCollegePlacements();
+
+  const {
+    data: attendanceReport,
+    isLoading: attendanceLoading,
+    isError: attendanceError,
+    refetch: refetchAttendance,
+  } = useCollegeAttendanceReport();
+
+  // Trainer Enrollment Requests
+  const {
+    data: enrollmentRequests,
+    isLoading: enrollmentRequestsLoading,
+    isError: enrollmentRequestsError,
+  } = useCollegeEnrollmentRequests();
+
+  const decideEnrollmentRequest = useDecideCollegeEnrollmentRequest();
+
+  const [eventTitle, setEventTitle] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [hosted, setHosted] = useState(false);
+
+  if (
+    programsLoading ||
+    facultyLoading ||
+    statisticsLoading ||
+    placementsLoading ||
+    attendanceLoading ||
+    enrollmentRequestsLoading
+  ) {
+    return <PageLoading />;
+  }
+
+  const totalPlacements =
+    placements?.reduce((sum, item) => sum + item.placements, 0) ?? 0;
+
+  const maxPlacements = Math.max(
+    ...(placements?.map((item) => item.placements) ?? [1]),
+    1
+  );
+
+  const totalStudents = statistics?.totalStudents ?? 0;
+  const activeStudents = statistics?.activeStudents ?? 0;
+  const inactiveStudents = statistics?.inactiveStudents ?? 0;
+  const totalFaculty = statistics?.totalFaculty ?? 0;
+  const totalTrainers = statistics?.totalTrainers ?? 0;
+  const totalMentors = statistics?.totalMentors ?? 0;
+
+  const pendingRequests =
+    enrollmentRequests?.filter((request) => request.status === 'pending') ?? [];
+
+  const totalPresent =
+    attendanceReport?.reduce((sum, item) => sum + item.present, 0) ?? 0;
+  const totalAbsent =
+    attendanceReport?.reduce((sum, item) => sum + item.absent, 0) ?? 0;
+  const totalExcused =
+    attendanceReport?.reduce((sum, item) => sum + item.excused, 0) ?? 0;
+  const totalMarked = totalPresent + totalAbsent + totalExcused;
+
+  const overallAttendance =
+    totalPresent + totalAbsent > 0
+      ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100)
+      : 0;
+
+  const PROGRAM_BADGE = {
+    published: { tone: 'green' as const, label: 'Active' },
+    draft: { tone: 'slate' as const, label: 'Draft' },
+    archived: { tone: 'amber' as const, label: 'Archived' },
+  };
+
+  const REQUEST_BADGE = {
+    pending: { tone: 'amber' as const, label: 'Pending' },
+    approved: { tone: 'green' as const, label: 'Approved' },
+    rejected: { tone: 'red' as const, label: 'Rejected' },
+    paid: { tone: 'green' as const, label: 'Paid' },
+  };
+
+  function handleHostEvent(event: FormEvent) {
+    event.preventDefault();
+
+    if (!eventTitle.trim() || !eventDate) return;
+
+    setHosted(true);
+    setEventTitle('');
+    setEventDate('');
+  }
+
+  function handleDecision(
+    requestId: string,
+    decision: 'approved' | 'rejected'
+  ) {
+    decideEnrollmentRequest.mutate({
+      requestId,
+      decision,
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="mb-1 text-xl font-semibold text-slate-900">
+          College Dashboard
+        </h1>
+        <p className="text-sm text-slate-500">
+          Overview of students, faculty, programs, attendance, and placement
+          performance.
+        </p>
+      </div>
+
+      {/* Main Dashboard Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        <StatCard
+          image="/images/dashboard/courses.svg"
+          label="Active Programs"
+          value={String(
+            programs?.filter((program) => program.status === 'published')
+              .length ?? 0
+          )}
+        />
+
+        <StatCard
+          image="/images/dashboard/students.svg"
+          label="Total Students"
+          value={String(totalStudents)}
+        />
+
+        <StatCard
+          image="/images/dashboard/faculty.svg"
+          label="Total Faculty"
+          value={String(totalFaculty)}
+        />
+
+        <StatCard
+          image="/images/dashboard/placements.svg"
+          label="Placements"
+          value={String(totalPlacements)}
+        />
+
+        <StatCard
+          image="/images/dashboard/students.svg"
+          label="Active Students"
+          value={String(activeStudents)}
+        />
+      </div>
+
+      {/* Student and Faculty Statistics */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold text-slate-900">
+                Student Statistics
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                College-wide student enrollment overview
+              </p>
+            </div>
+            <GraduationCap className="text-blue-600" size={24} />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl bg-blue-50 p-3">
+              <Users size={18} className="text-blue-600" />
+              <p className="mt-2 text-xs text-slate-500">Total</p>
+              <p className="text-2xl font-bold text-blue-700">
+                {totalStudents}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-green-50 p-3">
+              <UserCheck size={18} className="text-green-600" />
+              <p className="mt-2 text-xs text-slate-500">Active</p>
+              <p className="text-2xl font-bold text-green-700">
+                {activeStudents}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-amber-50 p-3">
+              <UserX size={18} className="text-amber-600" />
+              <p className="mt-2 text-xs text-slate-500">Inactive</p>
+              <p className="text-2xl font-bold text-amber-700">
+                {inactiveStudents}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <div className="mb-2 flex justify-between text-xs text-slate-500">
+              <span>Active enrollment ratio</span>
+              <span>
+                {totalStudents
+                  ? `${Math.round((activeStudents / totalStudents) * 100)}%`
+                  : '0%'}
+              </span>
+            </div>
+
+            <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-green-500 transition-all"
+                style={{
+                  width: `${
+                    totalStudents
+                      ? (activeStudents / totalStudents) * 100
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-slate-400">
+            Active means having at least one active course enrollment.
+          </p>
+        </Card>
+
+        <Card>
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold text-slate-900">
+                Faculty Statistics
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Trainers and mentors overview
+              </p>
+            </div>
+            <Users className="text-purple-600" size={24} />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl bg-blue-50 p-3">
+              <Users size={18} className="text-blue-600" />
+              <p className="mt-2 text-xs text-slate-500">Total Faculty</p>
+              <p className="text-2xl font-bold text-blue-700">
+                {totalFaculty}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-purple-50 p-3">
+              <BookOpen size={18} className="text-purple-600" />
+              <p className="mt-2 text-xs text-slate-500">Trainers</p>
+              <p className="text-2xl font-bold text-purple-700">
+                {totalTrainers}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-orange-50 p-3">
+              <GraduationCap size={18} className="text-orange-600" />
+              <p className="mt-2 text-xs text-slate-500">Mentors</p>
+              <p className="text-2xl font-bold text-orange-700">
+                {totalMentors}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="bg-purple-500 transition-all"
+              style={{
+                width: `${
+                  totalFaculty ? (totalTrainers / totalFaculty) * 100 : 0
+                }%`,
+              }}
+            />
+            <div
+              className="bg-orange-400 transition-all"
+              style={{
+                width: `${
+                  totalFaculty ? (totalMentors / totalFaculty) * 100 : 0
+                }%`,
+              }}
+            />
+          </div>
+
+          <div className="mt-3 flex gap-5 text-xs text-slate-500">
+            <span>● Trainers</span>
+            <span>● Mentors</span>
+          </div>
+        </Card>
+      </div>
+
+      {/* Trainer Enrollment Requests */}
+      <Card>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <GraduationCap className="text-blue-600" size={22} />
+              <h2 className="font-semibold text-slate-900">
+                Trainer Enrollment Requests
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Review requests from trainers to enroll existing college students
+              into their courses.
+            </p>
+          </div>
+
+          <div className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+            {pendingRequests.length} Pending
+          </div>
+        </div>
+
+        {enrollmentRequestsError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertCircle size={18} />
+              <p className="text-sm font-medium">
+                Unable to load enrollment requests.
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-red-600">
+              Please check your connection and refresh the page.
+            </p>
+          </div>
+        ) : !enrollmentRequests?.length ? (
+          <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
+            <ClipboardCheck
+              size={34}
+              className="mx-auto text-slate-300"
+            />
+            <p className="mt-3 text-sm font-medium text-slate-600">
+              No enrollment requests found.
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Requests submitted by trainers will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {enrollmentRequests.map((request) => {
+              const statusBadge = REQUEST_BADGE[request.status];
+
+              return (
+                <div
+                  key={request.id}
+                  className="rounded-xl border border-slate-200 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-slate-900">
+                        {request.course.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Course enrollment request
+                      </p>
+                    </div>
+
+                    <Badge tone={statusBadge.tone}>
+                      {statusBadge.label}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-lg bg-slate-50 p-3">
+                      <p className="text-xs text-slate-500">Student</p>
+                      <p className="mt-1 break-all text-sm font-medium text-slate-800">
+                        {request.student.email}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg bg-slate-50 p-3">
+                      <p className="text-xs text-slate-500">Requested by Trainer</p>
+                      <p className="mt-1 break-all text-sm font-medium text-slate-800">
+                        {request.trainer.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                    <Clock size={14} />
+                    Requested on:{' '}
+                    {new Date(request.requestedAt).toLocaleDateString()}
+                  </div>
+
+                  {request.status === 'pending' && (
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        disabled={decideEnrollmentRequest.isPending}
+                        onClick={() =>
+                          handleDecision(request.id, 'approved')
+                        }
+                        className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <CheckCircle size={16} />
+                        Approve
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={decideEnrollmentRequest.isPending}
+                        onClick={() =>
+                          handleDecision(request.id, 'rejected')
+                        }
+                        className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <XCircle size={16} />
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {decideEnrollmentRequest.isError && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
+            <p className="text-sm text-red-700">
+              Unable to update the enrollment request. Please try again.
+            </p>
+          </div>
+        )}
+      </Card>
+
+      {/* Course-wise Attendance Report */}
+      <Card>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="text-blue-600" size={21} />
+              <h2 className="font-semibold text-slate-900">
+                Course-wise Attendance Report
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Attendance recorded by trainers for your college students
+            </p>
+          </div>
+
+          <Button type="button" onClick={() => refetchAttendance()}>
+            Refresh
+          </Button>
+        </div>
+
+        {attendanceError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertCircle size={18} />
+              <p className="text-sm font-medium">
+                Unable to load attendance report.
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-red-600">
+              Please check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchAttendance()}
+              className="mt-3 text-sm font-semibold text-red-700 underline"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-blue-50 p-3">
+                <BookOpen size={18} className="text-blue-600" />
+                <p className="mt-2 text-xs text-slate-500">Courses</p>
+                <p className="text-2xl font-bold text-blue-700">
+                  {attendanceReport?.length ?? 0}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-green-50 p-3">
+                <UserCheck size={18} className="text-green-600" />
+                <p className="mt-2 text-xs text-slate-500">Present</p>
+                <p className="text-2xl font-bold text-green-700">
+                  {totalPresent}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-red-50 p-3">
+                <UserX size={18} className="text-red-600" />
+                <p className="mt-2 text-xs text-slate-500">Absent</p>
+                <p className="text-2xl font-bold text-red-700">
+                  {totalAbsent}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-amber-50 p-3">
+                <AlertCircle size={18} className="text-amber-600" />
+                <p className="mt-2 text-xs text-slate-500">Excused</p>
+                <p className="text-2xl font-bold text-amber-700">
+                  {totalExcused}
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-5 rounded-xl border border-slate-100 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <TrendingUp size={18} className="text-blue-600" />
+                  <span className="text-sm font-medium text-slate-700">
+                    Overall Attendance
+                  </span>
+                </div>
+                <span className="text-xl font-bold text-slate-900">
+                  {overallAttendance}%
+                </span>
+              </div>
+
+              <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-green-500 transition-all"
+                  style={{ width: `${overallAttendance}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Based on present and absent records. Excused records are
+                excluded.
+                {` ${totalMarked} total records.`}
+              </p>
+            </div>
+
+            {!attendanceReport?.length ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
+                <ClipboardCheck
+                  size={34}
+                  className="mx-auto text-slate-300"
+                />
+                <p className="mt-3 text-sm font-medium text-slate-600">
+                  No course attendance data available yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Courses with active or completed college enrollments will
+                  appear here. Attendance will update after trainers mark
+                  students present, absent, or excused.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500">
+                      <th className="px-3 py-3 font-medium">Course</th>
+                      <th className="px-3 py-3 text-center font-medium">
+                        Enrolled
+                      </th>
+                      <th className="px-3 py-3 text-center font-medium">
+                        Present
+                      </th>
+                      <th className="px-3 py-3 text-center font-medium">
+                        Absent
+                      </th>
+                      <th className="px-3 py-3 text-center font-medium">
+                        Excused
+                      </th>
+                      <th className="px-3 py-3 text-center font-medium">
+                        Attendance
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {attendanceReport.map((course) => (
+                      <tr
+                        key={course.courseId}
+                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
+                      >
+                        <td className="px-3 py-4">
+                          <p className="text-sm font-semibold text-slate-800">
+                            {course.courseTitle}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {course.totalRecords} attendance records
+                          </p>
+                        </td>
+
+                        <td className="px-3 py-4 text-center text-sm font-medium text-slate-700">
+                          {course.studentsEnrolled}
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-green-700">
+                            {course.present}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-red-600">
+                            {course.absent}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <span className="font-semibold text-amber-600">
+                            {course.excused}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-4 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-sm font-bold text-slate-800">
+                              {course.attendancePercentage}%
+                            </span>
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-green-500"
+                                style={{
+                                  width: `${course.attendancePercentage}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Programs and Faculty Overview */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-4 font-semibold text-slate-900">
+            Programs / Active Courses
+          </h2>
+
+          <div className="flex flex-col divide-y divide-slate-100">
+            {programs?.length === 0 && (
+              <p className="py-4 text-sm text-slate-400">
+                No students at this college have enrolled in a course yet.
+              </p>
+            )}
+
+            {programs?.map((program) => {
+              const badge = PROGRAM_BADGE[program.status];
+
+              return (
+                <div
+                  key={program.courseId}
+                  className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-800">
+                      {program.title}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {program.studentsEnrolled} students enrolled
+                    </p>
+                  </div>
+
+                  <Badge tone={badge.tone}>{badge.label}</Badge>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="mb-4 font-semibold text-slate-900">
+            Faculty Overview
+          </h2>
+
+          <div className="flex flex-col divide-y divide-slate-100">
+            {faculty?.length === 0 && (
+              <p className="py-4 text-sm text-slate-400">
+                No trainers or mentors are linked to this college yet.
+              </p>
+            )}
+
+            {faculty?.map((member) => (
+              <div
+                key={member.userId}
+                className="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-800">
+                    {member.email}
+                  </p>
+                  <p className="text-xs capitalize text-slate-500">
+                    {member.role}
+                  </p>
+                </div>
+
+                <span className="text-xs text-slate-500">
+                  {member.workload}{' '}
+                  {member.role === 'trainer' ? 'teams' : 'students'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* Placements and Events */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-4 font-semibold text-slate-900">
+            Placement Stats
+          </h2>
+
+          <div className="flex flex-col gap-3">
+            {placements?.map((stat) => (
+              <div key={stat.domain}>
+                <div className="mb-1 flex items-center justify-between text-sm">
+                  <span className="text-slate-700">{stat.domain}</span>
+                  <span className="text-slate-500">{stat.placements}</span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-600"
+                    style={{
+                      width: `${(stat.placements / maxPlacements) * 100}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
+            <CalendarPlus size={16} />
+            Host an Event
+          </h2>
+
+          <form onSubmit={handleHostEvent} className="flex flex-col gap-3">
+            <Input
+              placeholder="Event title"
+              value={eventTitle}
+              onChange={(event) => setEventTitle(event.target.value)}
+            />
+
+            <Input
+              type="date"
+              value={eventDate}
+              onChange={(event) => setEventDate(event.target.value)}
+            />
+
+            <Button
+              type="submit"
+              disabled={!eventTitle.trim() || !eventDate}
+            >
+              Host Event
+            </Button>
+
+            {hosted && (
+              <p className="text-xs text-green-600">
+                Event added to the shared calendar.
+              </p>
+            )}
+          </form>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\colleges\college.controller.ts
+==================================================
+
+import type { Request, Response } from 'express';
+import { ApiError } from '../../utils/ApiError.js';
+import { createCollegeSchema } from './college.validation.js';
+import * as collegeService from './college.service.js';
+import { toCollegeDto, toPartnerCollegeDto } from './college.mapper.js';
+
+function requireOwnCollegeId(req: Request): string {
+  if (!req.user) {
+    throw new ApiError(401, 'Not authenticated');
+  }
+
+  if (!req.user.collegeId) {
+    throw new ApiError(403, 'This account is not associated with a college');
+  }
+
+  return req.user.collegeId;
+}
+
+export async function create(req: Request, res: Response): Promise<void> {
+  const input = createCollegeSchema.parse(req.body);
+  const college = await collegeService.createCollege(input);
+
+  res.status(201).json({
+    college: toCollegeDto(college),
+  });
+}
+
+export async function list(_req: Request, res: Response): Promise<void> {
+  const colleges = await collegeService.listColleges();
+
+  res.json({
+    colleges: colleges.map(toCollegeDto),
+  });
+}
+
+export async function myPrograms(req: Request, res: Response): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+  const programs = await collegeService.getCollegePrograms(collegeId);
+
+  res.json({ programs });
+}
+
+export async function myFaculty(req: Request, res: Response): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+  const faculty = await collegeService.getCollegeFaculty(collegeId);
+
+  res.json({ faculty });
+}
+
+// College Dashboard Statistics
+export async function myStatistics(req: Request, res: Response): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+  const statistics = await collegeService.getCollegeStatistics(collegeId);
+
+  res.json({ statistics });
+}
+
+export async function partners(_req: Request, res: Response): Promise<void> {
+  const rows = await collegeService.listPartnerColleges();
+
+  res.json({
+    colleges: rows.map(toPartnerCollegeDto),
+  });
+}
+// College Course-wise Attendance Report
+export async function myAttendanceReport(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const collegeId = requireOwnCollegeId(req);
+
+  const attendanceReport =
+    await collegeService.getCollegeAttendanceReport(collegeId);
+
+  res.json({
+    attendanceReport,
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\colleges\college.routes.ts
+==================================================
+
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+
+import {
+  listMine as listEnrollmentRequests,
+  decide as decideEnrollmentRequest,
+} from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
+
+import {
+  create,
+  list,
+  myFaculty,
+  myPrograms,
+  myStatistics,
+  myAttendanceReport,
+  partners,
+} from './college.controller.js';
+
+export const collegeRouter = Router();
+
+// Public college listing for registration
+collegeRouter.get('/', asyncHandler(list));
+
+// Create college — Forge Admin only
+collegeRouter.post(
+  '/',
+  authenticate,
+  authorize(Role.ForgeAdmin),
+  asyncHandler(create)
+);
+
+// Partner colleges — Sponsor only
+collegeRouter.get(
+  '/partners',
+  authenticate,
+  authorize(Role.Sponsor),
+  asyncHandler(partners)
+);
+
+// College programs — College Admin only
+collegeRouter.get(
+  '/mine/programs',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myPrograms)
+);
+
+// College faculty — College Admin only
+collegeRouter.get(
+  '/mine/faculty',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myFaculty)
+);
+
+// College student and faculty statistics — College Admin only
+collegeRouter.get(
+  '/mine/statistics',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myStatistics)
+);
+
+// College course-wise attendance report — College Admin only
+collegeRouter.get(
+  '/mine/attendance',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(myAttendanceReport)
+);
+
+// View trainer enrollment requests — College Admin only
+collegeRouter.get(
+  '/mine/enrollment-requests',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(listEnrollmentRequests)
+);
+
+// Approve or reject trainer enrollment requests — College Admin only
+collegeRouter.post(
+  '/mine/enrollment-requests/:id/decision',
+  authenticate,
+  authorize(Role.CollegeAdmin),
+  asyncHandler(decideEnrollmentRequest)
+);
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\colleges\college.service.ts
+==================================================
+
+import { Role } from '@forge-loom/shared-types';
+import type { College, Role as PrismaRole } from '@prisma/client';
+import { prisma } from '../../config/prisma.js';
+import { toPrismaEnum } from '../../utils/prismaEnum.js';
+import type { CreateCollegeInput } from './college.validation.js';
+import type {
+  CollegeFacultyMemberDto,
+  CollegeProgramDto,
+} from '@forge-loom/shared-types';
+
+export async function createCollege(input: CreateCollegeInput): Promise<College> {
+  return prisma.college.create({
+    data: {
+      name: input.name,
+      location: input.location,
+      partnerTier: input.partnerTier ?? 'bronze',
+    },
+  });
+}
+
+export async function listColleges(): Promise<College[]> {
+  return prisma.college.findMany({
+    orderBy: { name: 'asc' },
+  });
+}
+
+// College Programs
+export async function getCollegePrograms(
+  collegeId: string
+): Promise<CollegeProgramDto[]> {
+  const students = await prisma.studentProfile.findMany({
+    where: { collegeId },
+    select: { userId: true },
+  });
+
+  const studentIds = students.map((student) => student.userId);
+
+  if (studentIds.length === 0) {
+    return [];
+  }
+
+  const enrollments = await prisma.enrollment.groupBy({
+    by: ['courseId'],
+    where: {
+      studentId: { in: studentIds },
+      status: { in: ['active', 'completed'] },
+    },
+    _count: { _all: true },
+  });
+
+  const courses = await prisma.course.findMany({
+    where: {
+      id: { in: enrollments.map((enrollment) => enrollment.courseId) },
+    },
+  });
+
+  const countByCourseId = new Map(
+    enrollments.map((enrollment) => [
+      enrollment.courseId,
+      enrollment._count._all,
+    ])
+  );
+
+  return courses.map((course) => ({
+    courseId: course.id,
+    title: course.title,
+    status: course.status,
+    studentsEnrolled: countByCourseId.get(course.id) ?? 0,
+  }));
+}
+
+// Partner College Data
+export interface PartnerCollegeRow {
+  college: College;
+  studentCount: number;
+  activePhase: 'activation' | 'bootcamp' | 'citadel' | null;
+  contactEmail: string | null;
+}
+
+export async function listPartnerColleges(): Promise<PartnerCollegeRow[]> {
+  const colleges = await prisma.college.findMany({
+    orderBy: { name: 'asc' },
+  });
+
+  const collegeIds = colleges.map((college) => college.id);
+
+  const [studentCounts, latestCohorts, collegeAdmins] = await Promise.all([
+    prisma.studentProfile.groupBy({
+      by: ['collegeId'],
+      where: { collegeId: { in: collegeIds } },
+      _count: { _all: true },
+    }),
+
+    prisma.cohort.findMany({
+      where: { collegeId: { in: collegeIds } },
+      orderBy: { startDate: 'desc' },
+    }),
+
+    prisma.user.findMany({
+      where: {
+        role: toPrismaEnum<PrismaRole>(Role.CollegeAdmin),
+        collegeId: { in: collegeIds },
+      },
+    }),
+  ]);
+
+  const studentCountByCollege = new Map(
+    studentCounts.map((row) => [
+      row.collegeId as string,
+      row._count._all,
+    ])
+  );
+
+  const latestPhaseByCollege = new Map<
+    string,
+    'activation' | 'bootcamp' | 'citadel'
+  >();
+
+  for (const cohort of latestCohorts) {
+    if (!latestPhaseByCollege.has(cohort.collegeId)) {
+      latestPhaseByCollege.set(cohort.collegeId, cohort.phase);
+    }
+  }
+
+  const contactEmailByCollege = new Map(
+    collegeAdmins
+      .filter((admin) => admin.collegeId)
+      .map((admin) => [admin.collegeId!, admin.email])
+  );
+
+  return colleges.map((college) => ({
+    college,
+    studentCount: studentCountByCollege.get(college.id) ?? 0,
+    activePhase: latestPhaseByCollege.get(college.id) ?? null,
+    contactEmail: contactEmailByCollege.get(college.id) ?? null,
+  }));
+}
+
+// College Faculty
+export async function getCollegeFaculty(
+  collegeId: string
+): Promise<CollegeFacultyMemberDto[]> {
+  const [trainers, mentors] = await Promise.all([
+    prisma.trainerProfile.findMany({
+      where: { collegeId },
+    }),
+
+    prisma.mentorProfile.findMany({
+      where: { collegeId },
+    }),
+  ]);
+
+  const userIds = [
+    ...trainers.map((trainer) => trainer.userId),
+    ...mentors.map((mentor) => mentor.userId),
+  ];
+
+  const users = userIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: userIds } },
+      })
+    : [];
+
+  const emailByUserId = new Map(
+    users.map((user) => [user.id, user.email])
+  );
+
+  const [trainerWorkloads, mentorWorkloads] = await Promise.all([
+    Promise.all(
+      trainers.map((trainer) =>
+        prisma.team.count({
+          where: { trainerId: trainer.userId },
+        })
+      )
+    ),
+
+    Promise.all(
+      mentors.map((mentor) =>
+        prisma.studentProfile.count({
+          where: { mentorId: mentor.id },
+        })
+      )
+    ),
+  ]);
+
+  return [
+    ...trainers.map((trainer, index) => ({
+      userId: trainer.userId,
+      email: emailByUserId.get(trainer.userId) ?? '',
+      role: 'trainer' as const,
+      workload: trainerWorkloads[index] ?? 0,
+    })),
+
+    ...mentors.map((mentor, index) => ({
+      userId: mentor.userId,
+      email: emailByUserId.get(mentor.userId) ?? '',
+      role: 'mentor' as const,
+      workload: mentorWorkloads[index] ?? 0,
+    })),
+  ];
+}
+
+// College Dashboard Statistics
+export interface CollegeStatisticsDto {
+  totalStudents: number;
+  activeStudents: number;
+  inactiveStudents: number;
+  totalFaculty: number;
+  totalTrainers: number;
+  totalMentors: number;
+}
+
+export async function getCollegeStatistics(
+  collegeId: string
+): Promise<CollegeStatisticsDto> {
+  const [students, totalTrainers, totalMentors] = await Promise.all([
+    prisma.studentProfile.findMany({
+      where: { collegeId },
+      select: { userId: true },
+    }),
+
+    prisma.trainerProfile.count({
+      where: { collegeId },
+    }),
+
+    prisma.mentorProfile.count({
+      where: { collegeId },
+    }),
+  ]);
+
+  const studentIds = students.map((student) => student.userId);
+
+  const activeStudentGroups = studentIds.length
+    ? await prisma.enrollment.groupBy({
+        by: ['studentId'],
+        where: {
+          studentId: { in: studentIds },
+          status: 'active',
+        },
+      })
+    : [];
+
+  const totalStudents = students.length;
+  const activeStudents = activeStudentGroups.length;
+
+  return {
+    totalStudents,
+    activeStudents,
+    inactiveStudents: totalStudents - activeStudents,
+    totalFaculty: totalTrainers + totalMentors,
+    totalTrainers,
+    totalMentors,
+  };
+}
+// College Course-wise Attendance Report
+export interface CollegeCourseAttendanceDto {
+  courseId: string;
+  courseTitle: string;
+  studentsEnrolled: number;
+  present: number;
+  absent: number;
+  excused: number;
+  totalRecords: number;
+  attendancePercentage: number;
+}
+
+export async function getCollegeAttendanceReport(
+  collegeId: string
+): Promise<CollegeCourseAttendanceDto[]> {
+  // Get students belonging to this college
+  const students = await prisma.studentProfile.findMany({
+    where: { collegeId },
+    select: { userId: true },
+  });
+
+  const studentIds = students.map((student) => student.userId);
+
+  if (studentIds.length === 0) {
+    return [];
+  }
+
+  // Get active and completed course enrollments
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentIds },
+      status: { in: ['active', 'completed'] },
+    },
+    select: {
+      courseId: true,
+      studentId: true,
+      course: {
+        select: {
+          title: true,
+        },
+      },
+    },
+  });
+
+  if (enrollments.length === 0) {
+    return [];
+  }
+
+  // Count unique enrolled students per course
+  const courseMap = new Map<
+    string,
+    {
+      courseTitle: string;
+      studentIds: Set<string>;
+      present: number;
+      absent: number;
+      excused: number;
+    }
+  >();
+
+  for (const enrollment of enrollments) {
+    if (!courseMap.has(enrollment.courseId)) {
+      courseMap.set(enrollment.courseId, {
+        courseTitle: enrollment.course.title,
+        studentIds: new Set<string>(),
+        present: 0,
+        absent: 0,
+        excused: 0,
+      });
+    }
+
+    courseMap.get(enrollment.courseId)!.studentIds.add(
+      enrollment.studentId
+    );
+  }
+
+  const courseIds = Array.from(courseMap.keys());
+
+  // Read existing trainer attendance records
+  const attendanceRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: studentIds },
+      session: {
+        courseId: { in: courseIds },
+      },
+    },
+    select: {
+      status: true,
+      session: {
+        select: {
+          courseId: true,
+        },
+      },
+    },
+  });
+
+  // Aggregate attendance course-wise
+  for (const record of attendanceRecords) {
+    const course = courseMap.get(record.session.courseId);
+
+    if (!course) continue;
+
+    if (record.status === 'present') {
+      course.present++;
+    } else if (record.status === 'absent') {
+      course.absent++;
+    } else if (record.status === 'excused') {
+      course.excused++;
+    }
+  }
+
+  return Array.from(courseMap.entries()).map(([courseId, course]) => {
+    const totalRecords =
+      course.present + course.absent + course.excused;
+
+    const attendancePercentage =
+      course.present + course.absent > 0
+        ? Number(
+            (
+              (course.present / (course.present + course.absent)) *
+              100
+            ).toFixed(2)
+          )
+        : 0;
+
+    return {
+      courseId,
+      courseTitle: course.courseTitle,
+      studentsEnrolled: course.studentIds.size,
+      present: course.present,
+      absent: course.absent,
+      excused: course.excused,
+      totalRecords,
+      attendancePercentage,
+    };
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\enrollments\enrollment.controller.ts
+==================================================
+import type { Request, Response } from 'express';
+import { env } from '../../config/env.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { createEnrollmentSchema, verifyPaymentSchema } from './enrollment.validation.js';
+import * as enrollmentService from './enrollment.service.js';
+import { toEnrollmentDto } from './enrollment.mapper.js';
+
+function requireUser(req: Request) {
+  if (!req.user) {
+    throw new ApiError(401, 'Not authenticated');
+  }
+  return req.user;
+}
+
+function requireParam(req: Request, name: string): string {
+  const value = req.params[name];
+  if (!value) {
+    throw new ApiError(400, `Missing required parameter: ${name}`);
+  }
+  return value;
+}
+
+export async function create(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const { courseId } = createEnrollmentSchema.parse(req.body);
+  const { enrollment, course, order } = await enrollmentService.createEnrollment(
+    user.userId,
+    courseId
+  );
+  res.status(201).json({
+    enrollment: toEnrollmentDto(enrollment, course),
+    razorpay: {
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      keyId: env.razorpay.keyId,
+    },
+  });
+}
+
+export async function verifyPayment(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = verifyPaymentSchema.parse(req.body);
+  const { enrollment, course } = await enrollmentService.verifyEnrollmentPayment(
+    requireParam(req, 'id'),
+    user.userId,
+    input
+  );
+  res.json({ enrollment: toEnrollmentDto(enrollment, course) });
+}
+
+export async function listMine(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const rows = await enrollmentService.listMyEnrollments(user.userId);
+  res.json({
+    enrollments: rows.map(({ enrollment, course }) => toEnrollmentDto(enrollment, course)),
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\enrollments\enrollment.routes.ts
+==================================================
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { create, listMine, verifyPayment } from './enrollment.controller.js';
+import { issue as issueCertificate } from '../certificates/certificate.controller.js';
+
+export const enrollmentRouter = Router();
+
+enrollmentRouter.post('/', authenticate, authorize(Role.Student), asyncHandler(create));
+enrollmentRouter.get('/mine', authenticate, authorize(Role.Student), asyncHandler(listMine));
+enrollmentRouter.post(
+  '/:id/verify-payment',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(verifyPayment)
+);
+// Course Admin or the assigned Trainer issue certificates — ownership is
+// enforced inside the service, same as the assessment-creation pattern.
+enrollmentRouter.post(
+  '/:id/certificate',
+  authenticate,
+  authorize(Role.CourseAdmin, Role.Trainer),
+  asyncHandler(issueCertificate)
+);
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\enrollments\enrollment.service.ts
+==================================================
+
+import type { Enrollment } from '@prisma/client';
+import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
+import {
+  createRazorpayOrder,
+  verifyRazorpaySignature,
+  type RazorpayOrder,
+} from './razorpay.client.js';
+import { ensureSessionsForCourse } from '../sessions/session.service.js';
+import type { CourseWithSyllabus } from '../courses/courseAccess.js';
+import type { VerifyPaymentInput } from './enrollment.validation.js';
+
+export interface EnrollmentWithCourse {
+  enrollment: Enrollment;
+  course: CourseWithSyllabus;
+}
+
+export interface EnrollmentWithOrder extends EnrollmentWithCourse {
+  order: RazorpayOrder;
+}
+
+const SYLLABUS_INCLUDE = {
+  syllabus: { orderBy: { dayNumber: 'asc' as const } },
+};
+
+// Active and completed enrollments cannot be purchased again.
+// Pending payment enrollments can be reused for retrying checkout.
+const BLOCKED_REENROLL_STATUSES = ['active', 'completed'] as const;
+
+export async function createEnrollment(
+  studentId: string,
+  courseId: string
+): Promise<EnrollmentWithOrder> {
+  const course = await prisma.course.findFirst({
+    where: { id: courseId, status: 'published' },
+    include: SYLLABUS_INCLUDE,
+  });
+
+  if (!course) {
+    throw new ApiError(404, 'Course not found');
+  }
+
+  // Trainer-assigned courses require College Admin approval.
+  // Courses without an assigned trainer retain the existing enrollment flow.
+  if (course.trainerId) {
+    const request = await prisma.trainerEnrollmentRequest.findUnique({
+      where: {
+        studentId_courseId: {
+          studentId,
+          courseId,
+        },
+      },
+    });
+
+    if (!request || !['approved', 'paid'].includes(request.status)) {
+      throw new ApiError(
+        403,
+        'College Admin approval is required before enrolling in this course'
+      );
+    }
+  }
+
+  const blocked = await prisma.enrollment.findFirst({
+    where: {
+      studentId,
+      courseId,
+      status: { in: [...BLOCKED_REENROLL_STATUSES] },
+    },
+  });
+
+  if (blocked) {
+    throw new ApiError(409, 'You are already enrolled in this course');
+  }
+
+  let enrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId,
+      courseId,
+      status: 'pending_payment',
+    },
+  });
+
+  if (!enrollment) {
+    enrollment = await prisma.enrollment.create({
+      data: {
+        studentId,
+        courseId,
+        status: 'pending_payment',
+        paymentAmount: course.price,
+      },
+    });
+  }
+
+  // Existing Razorpay order creation is preserved.
+  const order = await createRazorpayOrder(
+    Math.round(course.price.toNumber() * 100),
+    course.currency,
+    enrollment.id
+  );
+
+  enrollment = await prisma.enrollment.update({
+    where: { id: enrollment.id },
+    data: { razorpayOrderId: order.id },
+  });
+
+  return { enrollment, course, order };
+}
+
+export async function verifyEnrollmentPayment(
+  enrollmentId: string,
+  studentId: string,
+  input: VerifyPaymentInput
+): Promise<EnrollmentWithCourse> {
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { id: enrollmentId },
+  });
+
+  if (!enrollment || enrollment.studentId !== studentId) {
+    throw new ApiError(404, 'Enrollment not found');
+  }
+
+  if (enrollment.status !== 'pending_payment') {
+    throw new ApiError(400, 'This enrollment is not awaiting payment');
+  }
+
+  if (enrollment.razorpayOrderId !== input.razorpayOrderId) {
+    throw new ApiError(400, 'Order does not match this enrollment');
+  }
+
+  // Verify Razorpay payment signature before changing enrollment status.
+  const valid = verifyRazorpaySignature(
+    input.razorpayOrderId,
+    input.razorpayPaymentId,
+    input.razorpaySignature
+  );
+
+  if (!valid) {
+    throw new ApiError(400, 'Payment verification failed');
+  }
+
+  // Activate enrollment and mark the approved trainer request as paid
+  // together, so the two database changes stay consistent.
+  const updated = await prisma.$transaction(async (tx) => {
+    const activeEnrollment = await tx.enrollment.update({
+      where: { id: enrollmentId },
+      data: {
+        status: 'active',
+        paymentRef: input.razorpayPaymentId,
+      },
+    });
+
+    await tx.trainerEnrollmentRequest.updateMany({
+      where: {
+        studentId,
+        courseId: activeEnrollment.courseId,
+        status: 'approved',
+      },
+      data: {
+        status: 'paid',
+      },
+    });
+
+    return activeEnrollment;
+  });
+
+  const course = await prisma.course.findUnique({
+    where: { id: updated.courseId },
+    include: SYLLABUS_INCLUDE,
+  });
+
+  if (!course) {
+    throw new ApiError(404, 'Course not found');
+  }
+
+  // Preserve existing offline course session generation.
+  await ensureSessionsForCourse(course);
+
+  return { enrollment: updated, course };
+}
+
+export async function listMyEnrollments(
+  studentId: string
+): Promise<EnrollmentWithCourse[]> {
+  const enrollments = await prisma.enrollment.findMany({
+    where: { studentId },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const courses = await prisma.course.findMany({
+    where: {
+      id: { in: enrollments.map((e) => e.courseId) },
+    },
+    include: SYLLABUS_INCLUDE,
+  });
+
+  const courseById = new Map(
+    courses.map((course) => [course.id, course])
+  );
+
+  const rows: EnrollmentWithCourse[] = [];
+
+  for (const enrollment of enrollments) {
+    const course = courseById.get(enrollment.courseId);
+
+    if (course) {
+      rows.push({ enrollment, course });
+    }
+  }
+
+  return rows;
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.controller.ts
+==================================================
+
+import type { Request, Response } from 'express';
+
+import { ApiError } from '../../utils/ApiError.js';
+
+import {
+  markAttendanceSchema,
+  updateSessionSchema,
+} from './session.validation.js';
+
+import * as sessionService from './session.service.js';
+
+import {
+  toAttendanceHistoryEntryDto,
+  toSessionDto,
+} from './session.mapper.js';
+
+function requireUser(req: Request) {
+  if (!req.user) {
+    throw new ApiError(401, 'Not authenticated');
+  }
+
+  return req.user;
+}
+
+function requireParam(req: Request, name: string): string {
+  const value = req.params[name];
+
+  if (!value) {
+    throw new ApiError(
+      400,
+      `Missing required parameter: ${name}`
+    );
+  }
+
+  return value;
+}
+
+// GET /api/courses/:id/sessions
+export async function listSessions(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const courseId = requireParam(req, 'id');
+
+  const sessions = await sessionService.listCourseSessions(
+    courseId,
+    user
+  );
+
+  res.json({
+    sessions: sessions.map(toSessionDto),
+  });
+}
+
+// GET /api/courses/:id/roster
+export async function getRoster(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const courseId = requireParam(req, 'id');
+
+  const roster = await sessionService.getRoster(
+    courseId,
+    user.userId
+  );
+
+  res.json({ roster });
+}
+
+// PATCH /api/sessions/:id
+export async function updateSession(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
+  const input = updateSessionSchema.parse(req.body);
+
+  const session = await sessionService.updateSession(
+    sessionId,
+    user.userId,
+    input
+  );
+
+  res.json({
+    session: toSessionDto(session),
+  });
+}
+
+// POST /api/sessions/:id/attendance
+export async function markAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
+  const input = markAttendanceSchema.parse(req.body);
+
+  const session = await sessionService.markAttendance(
+    sessionId,
+    user.userId,
+    input
+  );
+
+  res.json({
+    session: toSessionDto(session),
+  });
+}
+
+// GET /api/sessions/:id/attendance
+// Returns attendance records already saved for this session.
+export async function getSessionAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const sessionId = requireParam(req, 'id');
+
+  const records = await sessionService.getSessionAttendance(
+    sessionId,
+    user.userId
+  );
+
+  res.json({ records });
+}
+
+// GET /api/students/:id/attendance?courseId=...
+export async function getStudentAttendance(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+  const studentId = requireParam(req, 'id');
+  const courseId = req.query.courseId;
+
+  if (typeof courseId !== 'string' || !courseId.trim()) {
+    throw new ApiError(
+      400,
+      'Missing required query parameter: courseId'
+    );
+  }
+
+  const rows = await sessionService.getStudentAttendance(
+    studentId,
+    courseId,
+    user
+  );
+
+  res.json({
+    attendance: rows.map(toAttendanceHistoryEntryDto),
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.routes.ts
+==================================================
+
+import { Router } from 'express';
+import { Role } from '@forge-loom/shared-types';
+
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+
+import {
+  getSessionAttendance,
+  getStudentAttendance,
+  markAttendance,
+  updateSession,
+} from './session.controller.js';
+
+export const sessionRouter = Router();
+
+sessionRouter.patch(
+  '/:id',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(updateSession)
+);
+
+sessionRouter.post(
+  '/:id/attendance',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(markAttendance)
+);
+
+// Get previously saved attendance for a session.
+sessionRouter.get(
+  '/:id/attendance',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(getSessionAttendance)
+);
+
+// Student attendance history.
+export const studentAttendanceRouter = Router();
+
+studentAttendanceRouter.get(
+  '/:id/attendance',
+  authenticate,
+  asyncHandler(getStudentAttendance)
+);
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\sessions\session.service.ts
+==================================================
+
+import type { AttendanceRecord, CourseSession } from '@prisma/client';
+import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { createNotification } from '../notifications/notification.service.js';
+import {
+  canViewCourse,
+  isCourseAdminOwner,
+  isCourseTrainer,
+  requireCourse,
+  type CourseWithSyllabus,
+} from '../courses/courseAccess.js';
+import type {
+  MarkAttendanceInput,
+  UpdateSessionInput,
+} from './session.validation.js';
+
+// Create sessions for offline courses.
+// This operation is idempotent.
+export async function ensureSessionsForCourse(
+  course: CourseWithSyllabus
+): Promise<void> {
+  if (course.deliveryMode !== 'offline') {
+    return;
+  }
+
+  const existing = await prisma.courseSession.count({
+    where: { courseId: course.id },
+  });
+
+  if (existing > 0) {
+    return;
+  }
+
+  const baseDate = new Date();
+
+  const sessions = course.syllabus.map((day) => {
+    const scheduledDate = new Date(baseDate);
+    scheduledDate.setDate(
+      scheduledDate.getDate() + (day.dayNumber - 1)
+    );
+
+    return {
+      courseId: course.id,
+      dayNumber: day.dayNumber,
+      scheduledDate,
+      mode: 'offline' as const,
+      status: 'scheduled' as const,
+      cancelReason: null,
+      trainerId: course.trainerId,
+    };
+  });
+
+  if (sessions.length > 0) {
+    await prisma.courseSession.createMany({
+      data: sessions,
+    });
+  }
+}
+
+interface Viewer {
+  userId: string;
+  role: string;
+}
+
+export async function listCourseSessions(
+  courseId: string,
+  viewer: Viewer
+): Promise<CourseSession[]> {
+  const course = await requireCourse(courseId);
+
+  if (!(await canViewCourse(course, viewer))) {
+    throw new ApiError(404, 'Course not found');
+  }
+
+  return prisma.courseSession.findMany({
+    where: { courseId },
+    orderBy: { dayNumber: 'asc' },
+  });
+}
+
+export interface RosterEntry {
+  studentId: string;
+  email: string;
+  enrollmentId: string;
+  enrollmentStatus: string;
+}
+
+export async function getRoster(
+  courseId: string,
+  trainerUserId: string
+): Promise<RosterEntry[]> {
+  const course = await requireCourse(courseId);
+
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this course');
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      courseId,
+      status: { in: ['active', 'completed'] },
+    },
+  });
+
+  const students = await prisma.user.findMany({
+    where: {
+      id: { in: enrollments.map((enrollment) => enrollment.studentId) },
+    },
+  });
+
+  const emailByStudentId = new Map(
+    students.map((student) => [student.id, student.email])
+  );
+
+  return enrollments.map((enrollment) => ({
+    studentId: enrollment.studentId,
+    email: emailByStudentId.get(enrollment.studentId) ?? '',
+    enrollmentId: enrollment.id,
+    enrollmentStatus: enrollment.status,
+  }));
+}
+
+async function getOwnedSession(
+  sessionId: string,
+  trainerUserId: string
+) {
+  const session = await prisma.courseSession.findUnique({
+    where: { id: sessionId },
+  });
+
+  if (!session) {
+    throw new ApiError(404, 'Session not found');
+  }
+
+  const course = await requireCourse(session.courseId);
+
+  if (!isCourseTrainer(course, trainerUserId)) {
+    throw new ApiError(403, 'You do not have access to this session');
+  }
+
+  return { session, course };
+}
+
+const ALLOWED_SESSION_TRANSITIONS: Record<string, string[]> = {
+  scheduled: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+export async function updateSession(
+  sessionId: string,
+  trainerUserId: string,
+  input: UpdateSessionInput
+): Promise<CourseSession> {
+  const { session } = await getOwnedSession(
+    sessionId,
+    trainerUserId
+  );
+
+  const allowed =
+    ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+
+  if (!allowed.includes(input.status)) {
+    throw new ApiError(
+      400,
+      `Cannot move a session from "${session.status}" to "${input.status}"`
+    );
+  }
+
+  const cancelReason =
+    input.status === 'cancelled'
+      ? input.cancelReason ?? null
+      : null;
+
+  const updated = await prisma.courseSession.update({
+    where: { id: sessionId },
+    data: {
+      status: input.status,
+      cancelReason,
+    },
+  });
+
+  if (input.status === 'cancelled') {
+    const enrollments = await prisma.enrollment.findMany({
+      where: {
+        courseId: session.courseId,
+        status: { in: ['active', 'completed'] },
+      },
+    });
+
+    await Promise.all(
+      enrollments.map((enrollment) =>
+        createNotification(
+          enrollment.studentId,
+          'session_cancelled',
+          `Day ${session.dayNumber} session cancelled`,
+          cancelReason ?? undefined
+        )
+      )
+    );
+  }
+
+  return updated;
+}
+
+// Saved attendance record returned to the trainer.
+export interface SessionAttendanceRow {
+  studentId: string;
+  status: AttendanceRecord['status'];
+  markedAt: Date;
+}
+
+// NEW: Fetch previously saved attendance for a session.
+// This allows the trainer to reopen attendance and see existing marks.
+export async function getSessionAttendance(
+  sessionId: string,
+  trainerUserId: string
+): Promise<SessionAttendanceRow[]> {
+  const { session } = await getOwnedSession(
+    sessionId,
+    trainerUserId
+  );
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: { sessionId: session.id },
+    orderBy: { markedAt: 'asc' },
+    select: {
+      studentId: true,
+      status: true,
+      markedAt: true,
+    },
+  });
+
+  return records;
+}
+
+// Save or update attendance.
+// Taking attendance also marks the session completed.
+export async function markAttendance(
+  sessionId: string,
+  trainerUserId: string,
+  input: MarkAttendanceInput
+): Promise<CourseSession> {
+  const { session, course } = await getOwnedSession(
+    sessionId,
+    trainerUserId
+  );
+
+  if (session.status === 'cancelled') {
+    throw new ApiError(
+      400,
+      'Cannot mark attendance for a cancelled session'
+    );
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      courseId: course.id,
+      status: { in: ['active', 'completed'] },
+    },
+    select: {
+      studentId: true,
+    },
+  });
+
+  const enrolledStudentIds = new Set(
+    enrollments.map((enrollment) => enrollment.studentId)
+  );
+
+  const invalid = input.records.filter(
+    (record) => !enrolledStudentIds.has(record.studentId)
+  );
+
+  if (invalid.length > 0) {
+    throw new ApiError(
+      400,
+      `Not enrolled in this course: ${invalid
+        .map((record) => record.studentId)
+        .join(', ')}`
+    );
+  }
+
+  const markedAt = new Date();
+
+  await prisma.$transaction(
+    input.records.map((record) =>
+      prisma.attendanceRecord.upsert({
+        where: {
+          sessionId_studentId: {
+            sessionId: session.id,
+            studentId: record.studentId,
+          },
+        },
+        update: {
+          status: record.status,
+          markedAt,
+          markedBy: trainerUserId,
+        },
+        create: {
+          sessionId: session.id,
+          studentId: record.studentId,
+          status: record.status,
+          markedAt,
+          markedBy: trainerUserId,
+        },
+      })
+    )
+  );
+
+  return prisma.courseSession.update({
+    where: { id: sessionId },
+    data: {
+      status: 'completed',
+      cancelReason: null,
+    },
+  });
+}
+
+export interface AttendanceHistoryRow {
+  session: CourseSession;
+  status: AttendanceRecord['status'] | null;
+  markedAt: Date | null;
+}
+
+export async function getStudentAttendance(
+  studentId: string,
+  courseId: string,
+  viewer: Viewer
+): Promise<AttendanceHistoryRow[]> {
+  const course = await requireCourse(courseId);
+
+  const allowed =
+    viewer.userId === studentId ||
+    isCourseTrainer(course, viewer.userId) ||
+    (await isCourseAdminOwner(course, viewer.userId));
+
+  if (!allowed) {
+    throw new ApiError(
+      403,
+      'You do not have access to this attendance history'
+    );
+  }
+
+  const sessions = await prisma.courseSession.findMany({
+    where: { courseId },
+    orderBy: { dayNumber: 'asc' },
+  });
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId,
+      sessionId: { in: sessions.map((session) => session.id) },
+    },
+  });
+
+  const recordBySession = new Map(
+    records.map((record) => [record.sessionId, record])
+  );
+
+  return sessions.map((session) => {
+    const record = recordBySession.get(session.id);
+
+    return {
+      session,
+      status: record?.status ?? null,
+      markedAt: record?.markedAt ?? null,
+    };
+  });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\trainerEnrollmentRequests\trainerEnrollmentRequest.controller.ts
+==================================================
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { ApiError } from '../../utils/ApiError.js';
+import * as service from './trainerEnrollmentRequest.service.js';
+
+const createSchema = z.object({
+  studentId: z.string().min(1),
+});
+
+const decisionSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+});
+
+function requireUser(req: Request) {
+  if (!req.user) throw new ApiError(401, 'Not authenticated');
+  return req.user;
+}
+
+function requireParam(req: Request, name: string) {
+  const value = req.params[name];
+  if (!value) throw new ApiError(400, `Missing parameter: ${name}`);
+  return value;
+}
+
+export async function create(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const { studentId } = createSchema.parse(req.body);
+
+  const request = await service.createRequest(
+    user.userId,
+    requireParam(req, 'id'),
+    studentId
+  );
+
+  res.status(201).json({ request });
+}
+
+export async function listMine(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+
+  if (!user.collegeId) {
+    throw new ApiError(403, 'This account is not associated with a college');
+  }
+
+  const requests = await service.listCollegeRequests(user.collegeId);
+  res.json({ requests });
+}
+
+export async function decide(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+
+  if (!user.collegeId) {
+    throw new ApiError(403, 'This account is not associated with a college');
+  }
+
+  const { decision } = decisionSchema.parse(req.body);
+
+  const request = await service.decideRequest(
+    user.collegeId,
+    user.userId,
+    requireParam(req, 'id'),
+    decision
+  );
+
+  res.json({ request });
+}
+export async function listEligibleStudents(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+
+  const students = await service.listEligibleStudents(
+    user.userId,
+    requireParam(req, 'id')
+  );
+
+  res.json({ students });
+}
+export async function listStudents(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const user = requireUser(req);
+
+  const students = await service.listCollegeStudents(user.userId);
+
+  res.json({ students });
+}
+
+==================================================
+FILE: C:\Users\Anurag singh\OneDrive\Desktop\LMS-winnovation\apps\server\src\modules\trainerEnrollmentRequests\trainerEnrollmentRequest.service.ts
+==================================================
+
+import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { ensureSessionsForCourse } from '../sessions/session.service.js';
+
+const REQUEST_INCLUDE = {
+  student: { select: { id: true, email: true } },
+  trainer: { select: { id: true, email: true } },
+  course: { select: { id: true, title: true } },
+  reviewer: { select: { id: true, email: true } },
+};
+
+export async function createRequest(
+  trainerId: string,
+  courseId: string,
+  studentId: string
+) {
+  const [trainer, student, course] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: trainerId },
+      select: { id: true, role: true, status: true, collegeId: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: studentId },
+      select: { id: true, role: true, status: true, collegeId: true },
+    }),
+    prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true, title: true, trainerId: true, status: true },
+    }),
+  ]);
+
+  if (!trainer || trainer.role !== 'trainer' || trainer.status !== 'active') {
+    throw new ApiError(403, 'Invalid trainer account');
+  }
+
+  if (!student || student.role !== 'student' || student.status !== 'active') {
+    throw new ApiError(404, 'Active student not found');
+  }
+
+  if (!course || course.status !== 'published') {
+    throw new ApiError(404, 'Published course not found');
+  }
+
+  if (course.trainerId !== trainerId) {
+    throw new ApiError(403, 'This course is not assigned to you');
+  }
+
+  if (!trainer.collegeId || trainer.collegeId !== student.collegeId) {
+    throw new ApiError(403, 'Trainer and student must belong to the same college');
+  }
+
+  const existingEnrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId,
+      courseId,
+      status: { in: ['active', 'completed'] },
+    },
+  });
+
+  if (existingEnrollment) {
+    throw new ApiError(409, 'Student is already enrolled in this course');
+  }
+
+  const existingRequest = await prisma.trainerEnrollmentRequest.findUnique({
+    where: {
+      studentId_courseId: { studentId, courseId },
+    },
+  });
+
+  if (existingRequest && existingRequest.status !== 'rejected') {
+    throw new ApiError(409, 'An enrollment request already exists for this student');
+  }
+
+  if (existingRequest) {
+    return prisma.trainerEnrollmentRequest.update({
+      where: { id: existingRequest.id },
+      data: {
+        trainerId,
+        collegeId: trainer.collegeId,
+        status: 'pending',
+        requestedAt: new Date(),
+        decidedAt: null,
+        reviewerId: null,
+      },
+      include: REQUEST_INCLUDE,
+    });
+  }
+
+  return prisma.trainerEnrollmentRequest.create({
+    data: {
+      trainerId,
+      studentId,
+      courseId,
+      collegeId: trainer.collegeId,
+    },
+    include: REQUEST_INCLUDE,
+  });
+}
+
+export async function listCollegeRequests(collegeId: string) {
+  return prisma.trainerEnrollmentRequest.findMany({
+    where: { collegeId },
+    include: REQUEST_INCLUDE,
+    orderBy: { requestedAt: 'desc' },
+  });
+}
+
+export async function decideRequest(
+  collegeId: string,
+  reviewerId: string,
+  requestId: string,
+  decision: 'approved' | 'rejected'
+) {
+  const request = await prisma.$transaction(async (tx) => {
+    const pendingRequest = await tx.trainerEnrollmentRequest.findFirst({
+      where: {
+        id: requestId,
+        collegeId,
+        status: 'pending',
+      },
+    });
+
+    if (!pendingRequest) {
+      throw new ApiError(404, 'Pending enrollment request not found');
+    }
+
+    if (decision === 'approved') {
+      const existingEnrollment = await tx.enrollment.findFirst({
+        where: {
+          studentId: pendingRequest.studentId,
+          courseId: pendingRequest.courseId,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      });
+
+      if (existingEnrollment?.status === 'pending_payment') {
+        // Convert an existing unpaid enrollment into a FREE active enrollment.
+        await tx.enrollment.update({
+          where: { id: existingEnrollment.id },
+          data: {
+            status: 'active',
+            paymentAmount: 0,
+            razorpayOrderId: null,
+            paymentRef: null,
+          },
+        });
+      } else if (
+        !existingEnrollment ||
+        !['active', 'completed'].includes(existingEnrollment.status)
+      ) {
+        // Create a FREE active enrollment.
+        await tx.enrollment.create({
+          data: {
+            studentId: pendingRequest.studentId,
+            courseId: pendingRequest.courseId,
+            status: 'active',
+            paymentAmount: 0,
+          },
+        });
+      }
+    }
+
+    return tx.trainerEnrollmentRequest.update({
+      where: { id: requestId },
+      data: {
+        status: decision,
+        reviewerId,
+        decidedAt: new Date(),
+      },
+      include: REQUEST_INCLUDE,
+    });
+  });
+
+  // Generate course sessions after successful approval.
+  if (decision === 'approved') {
+    const course = await prisma.course.findUnique({
+      where: { id: request.courseId },
+      include: {
+        syllabus: {
+          orderBy: { dayNumber: 'asc' },
+        },
+      },
+    });
+
+    if (!course) {
+      throw new ApiError(404, 'Course not found');
+    }
+
+    await ensureSessionsForCourse(course);
+  }
+
+  return request;
+}
+
+export async function listEligibleStudents(
+  trainerId: string,
+  courseId: string
+) {
+  const [trainer, course] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: trainerId },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        collegeId: true,
+      },
+    }),
+    prisma.course.findUnique({
+      where: { id: courseId },
+      select: {
+        id: true,
+        trainerId: true,
+        status: true,
+      },
+    }),
+  ]);
+
+  if (!trainer || trainer.role !== 'trainer' || trainer.status !== 'active') {
+    throw new ApiError(403, 'Invalid trainer account');
+  }
+
+  if (!course || course.trainerId !== trainerId) {
+    throw new ApiError(403, 'This course is not assigned to you');
+  }
+
+  if (!trainer.collegeId) {
+    throw new ApiError(403, 'Trainer is not associated with a college');
+  }
+
+  const profiles = await prisma.studentProfile.findMany({
+    where: {
+      collegeId: trainer.collegeId,
+      user: {
+        is: {
+          role: 'student',
+          status: 'active',
+        },
+      },
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+        },
+      },
+    },
+    orderBy: {
+      name: 'asc',
+    },
+  });
+
+  const [enrollments, requests] = await Promise.all([
+    prisma.enrollment.findMany({
+      where: {
+        courseId,
+        status: { in: ['active', 'completed'] },
+      },
+      select: { studentId: true },
+    }),
+    prisma.trainerEnrollmentRequest.findMany({
+      where: {
+        courseId,
+        status: { in: ['pending', 'approved', 'paid'] },
+      },
+      select: { studentId: true },
+    }),
+  ]);
+
+  const excludedIds = new Set([
+    ...enrollments.map((item) => item.studentId),
+    ...requests.map((item) => item.studentId),
+  ]);
+
+  return profiles
+    .filter((profile) => !excludedIds.has(profile.userId))
+    .map((profile) => ({
+      id: profile.userId,
+      name: profile.name,
+      email: profile.user.email,
+    }));
+}
+
+export async function listCollegeStudents(trainerId: string) {
+  const trainer = await prisma.user.findUnique({
+    where: { id: trainerId },
+    select: {
+      id: true,
+      role: true,
+      status: true,
+      collegeId: true,
+    },
+  });
+
+  if (
+    !trainer ||
+    trainer.role !== 'trainer' ||
+    trainer.status !== 'active' ||
+    !trainer.collegeId
+  ) {
+    throw new ApiError(403, 'Valid college trainer account required');
+  }
+
+  return prisma.user.findMany({
+    where: {
+      role: 'student',
+      status: 'active',
+      collegeId: trainer.collegeId,
+    },
+    select: {
+      id: true,
+      email: true,
+    },
+    orderBy: {
+      email: 'asc',
+    },
+  });
+}

@@ -1,19 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { Role } from '@forge-loom/shared-types';
 import type {
+  CohortOptionsDto,
   CohortMembershipResultDto,
   CreatedStudentAccountDto,
 } from '@forge-loom/shared-types';
-import type { Cohort, Prisma, Role as PrismaRole } from '@prisma/client';
+import { Prisma, type Cohort, type Role as PrismaRole } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import { hashPassword } from '../../utils/password.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import { loadCompletions, type CourseCompletion } from '../progress/courseCompletion.js';
-import { createNotification } from '../notifications/notification.service.js';
 import { ensureSessionsForCourse } from '../sessions/session.service.js';
-import { requireCourse } from '../courses/courseAccess.js';
+import { requireCourse, type CourseWithSyllabus } from '../courses/courseAccess.js';
+import { loadNamedUsers } from '../users/displayName.js';
 import type {
   AddCohortMembersInput,
   CreateCohortInput,
@@ -91,11 +92,21 @@ async function requireVisibleCohort(
   return cohort;
 }
 
-/** Forge Admin or the batch's trainer (College Admins only read batches). */
-function canManageMembers(cohort: CohortWithRelations, viewer: AuthenticatedUser): boolean {
+/** Forge Admin, the owning Course Admin, or the batch's assigned trainer. */
+async function canManageMembers(
+  cohort: CohortWithRelations,
+  viewer: AuthenticatedUser
+): Promise<boolean> {
   if (viewer.role === Role.ForgeAdmin) return true;
   if (viewer.role === Role.Trainer) {
     return cohort.trainerId === viewer.userId || cohort.course?.trainerId === viewer.userId;
+  }
+  if (viewer.role === Role.CourseAdmin && cohort.course) {
+    const profile = await prisma.courseAdminProfile.findUnique({
+      where: { userId: viewer.userId },
+      select: { id: true },
+    });
+    return profile?.id === cohort.course.createdBy;
   }
   return false;
 }
@@ -109,17 +120,51 @@ async function assertCollege(collegeId: string): Promise<void> {
   if (!college) throw new ApiError(400, 'College not found');
 }
 
-async function assertCourse(courseId: string): Promise<void> {
-  const course = await prisma.course.findUnique({ where: { id: courseId } });
-  if (!course) throw new ApiError(400, 'Course not found');
+async function assertCourse(courseId: string): Promise<CourseWithSyllabus> {
+  const course = await requireCourse(courseId);
   if (course.status === 'archived') throw new ApiError(400, 'Archived courses cannot get new batches');
+  return course;
 }
 
-async function assertRoleUser(userId: string, role: Role, label: string): Promise<void> {
-  const user = await prisma.user.findFirst({
-    where: { id: userId, role: toPrismaEnum<PrismaRole>(role) },
+async function assertCourseAdminOwnsCourse(
+  courseId: string,
+  viewer: AuthenticatedUser
+): Promise<void> {
+  if (viewer.role !== Role.CourseAdmin) return;
+  const profile = await prisma.courseAdminProfile.findUnique({
+    where: { userId: viewer.userId },
+    select: { id: true },
   });
-  if (!user) throw new ApiError(400, `Selected ${label} was not found`);
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { createdBy: true },
+  });
+  if (!profile || course?.createdBy !== profile.id) {
+    throw new ApiError(403, 'You can only manage batches for courses you own');
+  }
+}
+
+async function assertRoleUser(
+  userId: string,
+  role: Role,
+  label: string,
+  collegeId?: string
+): Promise<void> {
+  const user = await prisma.user.findFirst({
+    where: {
+      id: userId,
+      role: toPrismaEnum<PrismaRole>(role),
+      ...(collegeId ? { collegeId } : {}),
+    },
+  });
+  if (!user) {
+    throw new ApiError(
+      400,
+      collegeId
+        ? `Selected ${label} is not associated with this batch's college`
+        : `Selected ${label} was not found`
+    );
+  }
   if (user.status === 'suspended') throw new ApiError(400, `Selected ${label} is suspended`);
 }
 
@@ -133,13 +178,14 @@ async function assertRoleUser(userId: string, role: Role, label: string): Promis
  * enrollments are left alone; an unfinished checkout is activated.
  */
 async function enrollMembersInCourse(
+  db: Prisma.TransactionClient,
   cohortId: string,
   courseId: string | null,
   studentIds: string[]
 ): Promise<void> {
   if (!courseId || studentIds.length === 0) return;
 
-  const existing = await prisma.enrollment.findMany({
+  const existing = await db.enrollment.findMany({
     where: { courseId, studentId: { in: studentIds } },
     select: { id: true, studentId: true, status: true },
   });
@@ -153,12 +199,12 @@ async function enrollMembersInCourse(
     if (rows.some((r) => r.status === 'active' || r.status === 'completed')) continue;
     const pending = rows.find((r) => r.status === 'pending_payment');
     if (pending) {
-      await prisma.enrollment.update({
+      await db.enrollment.update({
         where: { id: pending.id },
         data: { status: 'active', paymentAmount: 0, paymentRef: `batch:${cohortId}` },
       });
     } else {
-      await prisma.enrollment.create({
+      await db.enrollment.create({
         data: {
           studentId,
           courseId,
@@ -170,42 +216,63 @@ async function enrollMembersInCourse(
     }
   }
 
-  // Offline courses need their session calendar before attendance can be taken.
-  const course = await requireCourse(courseId);
-  await ensureSessionsForCourse(course);
 }
 
 /** Points members' StudentProfile.mentorId at the batch mentor (Mentor Rankings). */
-async function syncMemberMentor(mentorUserId: string | null, studentIds: string[]): Promise<void> {
-  if (!mentorUserId || studentIds.length === 0) return;
-  const mentorProfile = await prisma.mentorProfile.findUnique({ where: { userId: mentorUserId } });
-  if (!mentorProfile) return;
-  await prisma.studentProfile.updateMany({
-    where: { userId: { in: studentIds } },
-    data: { mentorId: mentorProfile.id },
+async function syncMemberMentor(
+  db: Prisma.TransactionClient,
+  mentorUserId: string | null,
+  studentIds: string[],
+  previousMentorUserId?: string | null
+): Promise<void> {
+  if (studentIds.length === 0) return;
+  if (mentorUserId) {
+    const mentorProfile = await db.mentorProfile.findUnique({ where: { userId: mentorUserId } });
+    if (!mentorProfile) return;
+    await db.studentProfile.updateMany({
+      where: { userId: { in: studentIds } },
+      data: { mentorId: mentorProfile.id },
+    });
+    return;
+  }
+  if (previousMentorUserId) {
+    const previousProfile = await db.mentorProfile.findUnique({
+      where: { userId: previousMentorUserId },
+    });
+    if (!previousProfile) return;
+    await db.studentProfile.updateMany({
+      where: { userId: { in: studentIds }, mentorId: previousProfile.id },
+      data: { mentorId: null },
+    });
+  }
+}
+
+async function notifyBatchUsers(
+  db: Prisma.TransactionClient,
+  userIds: string[],
+  title: string,
+  body: string
+): Promise<void> {
+  const uniqueIds = [...new Set(userIds)];
+  if (uniqueIds.length === 0) return;
+  await db.notification.createMany({
+    data: uniqueIds.map((userId) => ({
+      userId,
+      type: 'batch_assigned',
+      title,
+      body,
+    })),
   });
 }
 
-async function notifyAdded(cohort: { name: string }, studentIds: string[]): Promise<void> {
-  await Promise.all(
-    studentIds.map((id) =>
-      createNotification(
-        id,
-        'batch_assigned',
-        `You were added to ${cohort.name}`,
-        'Open My Batches to see your course, trainer, mentor and class content.'
-      ).catch(() => undefined)
-    )
-  );
-}
-
 async function addStudentIds(
+  db: Prisma.TransactionClient,
   cohort: Cohort,
   studentIds: string[],
   actorId: string
 ): Promise<{ added: string[]; alreadyMembers: number }> {
   const unique = [...new Set(studentIds)];
-  const existing = await prisma.cohortMember.findMany({
+  const existing = await db.cohortMember.findMany({
     where: { cohortId: cohort.id, studentId: { in: unique } },
     select: { studentId: true },
   });
@@ -213,29 +280,50 @@ async function addStudentIds(
   const toAdd = unique.filter((id) => !existingIds.has(id));
 
   if (toAdd.length > 0) {
-    await prisma.cohortMember.createMany({
+    await db.cohortMember.createMany({
       data: toAdd.map((studentId) => ({ cohortId: cohort.id, studentId, addedById: actorId })),
       skipDuplicates: true,
     });
-    await enrollMembersInCourse(cohort.id, cohort.courseId, toAdd);
-    await syncMemberMentor(cohort.mentorId, toAdd);
-    await notifyAdded(cohort, toAdd);
+    await enrollMembersInCourse(db, cohort.id, cohort.courseId, toAdd);
+    await syncMemberMentor(db, cohort.mentorId, toAdd);
   }
 
   return { added: toAdd, alreadyMembers: existingIds.size };
+}
+
+async function cohortForMembershipTransaction(
+  db: Prisma.TransactionClient,
+  expected: CohortWithRelations
+): Promise<Cohort> {
+  const current = await db.cohort.findUnique({ where: { id: expected.id } });
+  if (!current) throw new ApiError(404, 'Batch not found');
+  if (current.status === 'archived') {
+    throw new ApiError(409, 'Archived batches cannot add students');
+  }
+  if (
+    current.collegeId !== expected.collegeId ||
+    current.courseId !== expected.courseId ||
+    current.trainerId !== expected.trainerId ||
+    current.mentorId !== expected.mentorId
+  ) {
+    throw new ApiError(409, 'The batch changed while students were being added. Refresh and try again.');
+  }
+  return current;
 }
 
 /** Student accounts for the given ids; non-Forge-Admins are pinned to the batch college. */
 async function resolveStudents(
   ids: string[],
   cohort: Cohort,
-  viewer: AuthenticatedUser
+  viewer: AuthenticatedUser,
+  db: Prisma.TransactionClient = prisma
 ): Promise<string[]> {
   if (ids.length === 0) return [];
-  const students = await prisma.user.findMany({
+  const students = await db.user.findMany({
     where: {
       id: { in: ids },
       role: toPrismaEnum<PrismaRole>(Role.Student),
+      status: { not: 'suspended' },
       ...(viewer.role !== Role.ForgeAdmin && { collegeId: cohort.collegeId }),
     },
     select: { id: true },
@@ -286,6 +374,81 @@ export interface CohortListFilter {
   courseId?: string;
 }
 
+async function serializableTransaction<T>(
+  work: (db: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(work, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      });
+    } catch (error) {
+      if (
+        attempt < 2 &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2034' || error.code === 'P2002')
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+export async function getCohortOptions(
+  viewer: AuthenticatedUser,
+  collegeId?: string
+): Promise<CohortOptionsDto> {
+  if (viewer.role !== Role.CourseAdmin) {
+    throw new ApiError(403, 'Only Course Admins can request course batch options');
+  }
+
+  const [profile, colleges] = await Promise.all([
+    prisma.courseAdminProfile.findUnique({
+      where: { userId: viewer.userId },
+      select: { id: true },
+    }),
+    prisma.college.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+  ]);
+  if (collegeId) await assertCollege(collegeId);
+
+  const [courses, users] = await Promise.all([
+    profile
+      ? prisma.course.findMany({
+          where: { createdBy: profile.id, status: { not: 'archived' } },
+          orderBy: { title: 'asc' },
+          select: { id: true, title: true, status: true },
+        })
+      : Promise.resolve([]),
+    collegeId
+      ? prisma.user.findMany({
+          where: {
+            collegeId,
+            status: { not: 'suspended' },
+            role: { in: ['trainer', 'mentor', 'student'] },
+          },
+          select: { id: true, role: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const names = await loadNamedUsers(users.map((user) => user.id));
+  const peopleByRole = (role: 'trainer' | 'mentor' | 'student') =>
+    users
+      .filter((user) => user.role === role)
+      .flatMap((user) => {
+        const person = names.get(user.id);
+        return person ? [person] : [];
+      });
+
+  return {
+    colleges,
+    courses,
+    trainers: peopleByRole('trainer'),
+    mentors: peopleByRole('mentor'),
+    students: peopleByRole('student'),
+  };
+}
+
 export async function listCohorts(
   viewer: AuthenticatedUser,
   filter: CohortListFilter = {}
@@ -318,7 +481,7 @@ export async function getCohort(cohortId: string, viewer: AuthenticatedUser): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Mutations (Forge Admin: create / edit / delete)
+// Mutations (Forge Admin and the owning Course Admin; deletion stays Forge Admin-only)
 // ---------------------------------------------------------------------------
 
 export async function createCohort(
@@ -326,27 +489,82 @@ export async function createCohort(
   actor: AuthenticatedUser
 ): Promise<CohortView> {
   await assertCollege(input.collegeId);
-  if (input.courseId) await assertCourse(input.courseId);
-  if (input.trainerId) await assertRoleUser(input.trainerId, Role.Trainer, 'trainer');
-  if (input.mentorId) await assertRoleUser(input.mentorId, Role.Mentor, 'mentor');
-
-  const cohort = await prisma.cohort.create({
-    data: {
-      collegeId: input.collegeId,
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      startDate: new Date(input.startDate),
-      endDate: new Date(input.endDate),
-      courseId: input.courseId ?? null,
-      trainerId: input.trainerId ?? null,
-      mentorId: input.mentorId ?? null,
-    },
-  });
-
-  if (input.studentIds && input.studentIds.length > 0) {
-    const ids = await resolveStudents(input.studentIds, cohort, actor);
-    await addStudentIds(cohort, ids, actor.userId);
+  if (actor.role === Role.CourseAdmin && !input.courseId) {
+    throw new ApiError(400, 'Course Admin batches must be linked to an owned course');
   }
+  let batchCourse: CourseWithSyllabus | null = null;
+  if (input.courseId) {
+    batchCourse = await assertCourse(input.courseId);
+    await assertCourseAdminOwnsCourse(input.courseId, actor);
+  }
+  const collegeScope = actor.role === Role.CourseAdmin ? input.collegeId : undefined;
+  if (input.trainerId) {
+    await assertRoleUser(input.trainerId, Role.Trainer, 'trainer', collegeScope);
+  }
+  if (input.mentorId) {
+    await assertRoleUser(input.mentorId, Role.Mentor, 'mentor', collegeScope);
+  }
+  const initialStudents = [...new Set(input.studentIds ?? [])];
+  if (input.status === 'archived' && initialStudents.length > 0) {
+    throw new ApiError(400, 'Create the batch as active before adding students');
+  }
+  if (initialStudents.length > 0) {
+    const validStudents = await prisma.user.findMany({
+      where: {
+        id: { in: initialStudents },
+        role: toPrismaEnum<PrismaRole>(Role.Student),
+        status: { not: 'suspended' },
+        ...(actor.role !== Role.ForgeAdmin && { collegeId: input.collegeId }),
+      },
+      select: { id: true },
+    });
+    if (validStudents.length !== initialStudents.length) {
+      throw new ApiError(400, 'One or more selected students are not eligible for this batch');
+    }
+  }
+
+  const cohort = await serializableTransaction(async (db) => {
+    const duplicate = await db.cohort.findFirst({
+      where: {
+        collegeId: input.collegeId,
+        name: { equals: input.name.trim(), mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    if (duplicate) throw new ApiError(409, 'A batch with this name already exists at this college');
+
+    const created = await db.cohort.create({
+      data: {
+        collegeId: input.collegeId,
+        name: input.name.trim(),
+        description: input.description?.trim() || null,
+        startDate: new Date(input.startDate),
+        endDate: new Date(input.endDate),
+        status: input.status,
+        courseId: input.courseId ?? null,
+        trainerId: input.trainerId ?? null,
+        mentorId: input.mentorId ?? null,
+      },
+    });
+    const ids = await resolveStudents(initialStudents, created, actor, db);
+    const { added } = await addStudentIds(db, created, ids, actor.userId);
+    await notifyBatchUsers(
+      db,
+      added,
+      `You were added to ${created.name}`,
+      'Open My Batches to see your course, trainer, mentor and class content.'
+    );
+    if (created.mentorId) {
+      await notifyBatchUsers(
+        db,
+        [created.mentorId],
+        `You were assigned to ${created.name}`,
+        'Open My Batches to review the course, schedule and student roster.'
+      );
+    }
+    if (batchCourse) await ensureSessionsForCourse(batchCourse, db);
+    return created;
+  });
 
   return getCohort(cohort.id, actor);
 }
@@ -358,41 +576,158 @@ export async function updateCohort(
 ): Promise<CohortView> {
   const existing = await prisma.cohort.findUnique({
     where: { id: cohortId },
-    include: { members: { select: { studentId: true } } },
+    include: {
+      ...COHORT_INCLUDE,
+    },
   });
   if (!existing) throw new ApiError(404, 'Batch not found');
+  if (!(await canManageMembers(existing, actor)) && actor.role !== Role.ForgeAdmin) {
+    throw new ApiError(403, 'You cannot change this batch');
+  }
 
   if (input.collegeId) await assertCollege(input.collegeId);
-  if (input.courseId) await assertCourse(input.courseId);
-  if (input.trainerId) await assertRoleUser(input.trainerId, Role.Trainer, 'trainer');
-  if (input.mentorId) await assertRoleUser(input.mentorId, Role.Mentor, 'mentor');
+  let nextCourse: CourseWithSyllabus | null = null;
+  if (input.courseId) {
+    nextCourse = await assertCourse(input.courseId);
+    await assertCourseAdminOwnsCourse(input.courseId, actor);
+  }
 
   const startDate = input.startDate ? new Date(input.startDate) : existing.startDate;
   const endDate = input.endDate ? new Date(input.endDate) : existing.endDate;
   if (endDate < startDate) throw new ApiError(400, 'End date must be on or after the start date');
+  const nextCollegeId = input.collegeId ?? existing.collegeId;
+  const nextCourseId = input.courseId === undefined ? existing.courseId : input.courseId;
+  if (actor.role === Role.CourseAdmin) {
+    if (!nextCourseId) throw new ApiError(400, 'Course Admin batches must remain linked to a course');
+    await assertCourseAdminOwnsCourse(nextCourseId, actor);
+  }
 
-  const updated = await prisma.cohort.update({
-    where: { id: cohortId },
-    data: {
-      ...(input.name !== undefined && { name: input.name.trim() }),
-      ...(input.description !== undefined && { description: input.description?.trim() || null }),
-      ...(input.collegeId !== undefined && { collegeId: input.collegeId }),
-      startDate,
-      endDate,
-      ...(input.courseId !== undefined && { courseId: input.courseId }),
-      ...(input.trainerId !== undefined && { trainerId: input.trainerId }),
-      ...(input.mentorId !== undefined && { mentorId: input.mentorId }),
-    },
+  const collegeScope = actor.role === Role.CourseAdmin ? nextCollegeId : undefined;
+  const nextTrainerId = input.trainerId === undefined ? existing.trainerId : input.trainerId;
+  const nextMentorId = input.mentorId === undefined ? existing.mentorId : input.mentorId;
+  if (nextTrainerId) await assertRoleUser(nextTrainerId, Role.Trainer, 'trainer', collegeScope);
+  if (nextMentorId) await assertRoleUser(nextMentorId, Role.Mentor, 'mentor', collegeScope);
+  await serializableTransaction(async (db) => {
+    const current = await db.cohort.findUnique({
+      where: { id: cohortId },
+      include: COHORT_INCLUDE,
+    });
+    if (!current) throw new ApiError(404, 'Batch not found');
+    if (current.updatedAt.getTime() !== existing.updatedAt.getTime()) {
+      throw new ApiError(409, 'The batch changed while you were editing it. Refresh and try again.');
+    }
+
+    const transactionCollegeId = input.collegeId ?? current.collegeId;
+    const transactionCourseId = input.courseId === undefined ? current.courseId : input.courseId;
+    const transactionStartDate = input.startDate ? new Date(input.startDate) : current.startDate;
+    const transactionEndDate = input.endDate ? new Date(input.endDate) : current.endDate;
+    if (transactionEndDate < transactionStartDate) {
+      throw new ApiError(400, 'End date must be on or after the start date');
+    }
+    if (actor.role === Role.CourseAdmin) {
+      if (!transactionCourseId) {
+        throw new ApiError(400, 'Course Admin batches must remain linked to a course');
+      }
+      const profile = await db.courseAdminProfile.findUnique({
+        where: { userId: actor.userId },
+        select: { id: true },
+      });
+      const course = await db.course.findUnique({
+        where: { id: transactionCourseId },
+        select: { createdBy: true },
+      });
+      if (!profile || course?.createdBy !== profile.id) {
+        throw new ApiError(403, 'You can only manage batches for courses you own');
+      }
+    }
+    const nextName = input.name?.trim() ?? current.name;
+    if (nextName !== current.name || transactionCollegeId !== current.collegeId) {
+      const duplicate = await db.cohort.findFirst({
+        where: {
+          id: { not: cohortId },
+          collegeId: transactionCollegeId,
+          name: { equals: nextName, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ApiError(409, 'A batch with this name already exists at this college');
+      }
+    }
+
+    const memberIds = current.members.map((member) => member.studentId);
+    if (
+      actor.role === Role.CourseAdmin &&
+      transactionCollegeId !== current.collegeId &&
+      memberIds.length > 0
+    ) {
+      const eligibleMembers = await db.user.count({
+        where: {
+          id: { in: memberIds },
+          role: toPrismaEnum<PrismaRole>(Role.Student),
+          collegeId: transactionCollegeId,
+          status: { not: 'suspended' },
+        },
+      });
+      if (eligibleMembers !== memberIds.length) {
+        throw new ApiError(
+          400,
+          'Move the batch members to the selected college before changing its college'
+        );
+      }
+    }
+
+    const result = await db.cohort.update({
+      where: { id: cohortId },
+      data: {
+        ...(input.name !== undefined && { name: input.name.trim() }),
+        ...(input.description !== undefined && { description: input.description?.trim() || null }),
+        ...(input.collegeId !== undefined && { collegeId: transactionCollegeId }),
+        startDate: transactionStartDate,
+        endDate: transactionEndDate,
+        ...(input.status !== undefined && { status: input.status }),
+        ...(input.courseId !== undefined && { courseId: input.courseId }),
+        ...(input.trainerId !== undefined && { trainerId: input.trainerId }),
+        ...(input.mentorId !== undefined && { mentorId: input.mentorId }),
+      },
+    });
+
+    if (input.courseId !== undefined && input.courseId !== current.courseId) {
+      await enrollMembersInCourse(db, result.id, result.courseId, memberIds);
+    }
+    if (input.mentorId !== undefined && input.mentorId !== current.mentorId) {
+      await syncMemberMentor(db, result.mentorId, memberIds, current.mentorId);
+    }
+    if (
+      input.courseId !== undefined &&
+      input.courseId !== current.courseId &&
+      nextCourse
+    ) {
+      await ensureSessionsForCourse(nextCourse, db);
+    }
+
+    const batchChanged =
+      (input.name !== undefined && input.name.trim() !== current.name) ||
+      (input.description !== undefined &&
+        (input.description?.trim() || null) !== current.description) ||
+      (input.collegeId !== undefined && input.collegeId !== current.collegeId) ||
+      (input.startDate !== undefined &&
+        transactionStartDate.getTime() !== current.startDate.getTime()) ||
+      (input.endDate !== undefined && transactionEndDate.getTime() !== current.endDate.getTime()) ||
+      (input.status !== undefined && input.status !== current.status) ||
+      (input.courseId !== undefined && input.courseId !== current.courseId) ||
+      (input.trainerId !== undefined && input.trainerId !== current.trainerId) ||
+      (input.mentorId !== undefined && input.mentorId !== current.mentorId);
+    if (batchChanged) {
+      await notifyBatchUsers(
+        db,
+        [...memberIds, current.mentorId ?? '', result.mentorId ?? ''],
+        `Batch updated: ${result.name}`,
+        'The batch details or mentor assignment have changed. Open My Batches for the latest information.'
+      );
+    }
+    return result;
   });
-
-  const memberIds = existing.members.map((m) => m.studentId);
-  if (input.courseId && input.courseId !== existing.courseId) {
-    await enrollMembersInCourse(updated.id, updated.courseId, memberIds);
-  }
-  if (input.mentorId && input.mentorId !== existing.mentorId) {
-    await syncMemberMentor(updated.mentorId, memberIds);
-  }
-
   return getCohort(cohortId, actor);
 }
 
@@ -424,7 +759,7 @@ export async function advanceCohortPhase(
 }
 
 // ---------------------------------------------------------------------------
-// Members (Forge Admin, the college's admin, or the batch trainer)
+// Members (Forge Admin, the owning Course Admin, or the assigned trainer)
 // ---------------------------------------------------------------------------
 
 async function requireManageableCohort(
@@ -432,7 +767,7 @@ async function requireManageableCohort(
   viewer: AuthenticatedUser
 ): Promise<CohortWithRelations> {
   const cohort = await requireVisibleCohort(cohortId, viewer);
-  if (!canManageMembers(cohort, viewer)) {
+  if (!(await canManageMembers(cohort, viewer))) {
     throw new ApiError(403, 'You cannot change the students of this batch');
   }
   return cohort;
@@ -444,8 +779,20 @@ export async function addMembers(
   viewer: AuthenticatedUser
 ): Promise<CohortMembershipResultDto> {
   const cohort = await requireManageableCohort(cohortId, viewer);
-  const ids = await resolveStudents(input.studentIds, cohort, viewer);
-  const { added, alreadyMembers } = await addStudentIds(cohort, ids, viewer.userId);
+  const course = cohort.courseId ? await requireCourse(cohort.courseId) : null;
+  const { added, alreadyMembers } = await serializableTransaction(async (db) => {
+    const current = await cohortForMembershipTransaction(db, cohort);
+    const ids = await resolveStudents(input.studentIds, current, viewer, db);
+    const result = await addStudentIds(db, current, ids, viewer.userId);
+    await notifyBatchUsers(
+      db,
+      result.added,
+      `You were added to ${current.name}`,
+      'Open My Batches to see your course, trainer, mentor and class content.'
+    );
+    if (result.added.length > 0 && course) await ensureSessionsForCourse(course, db);
+    return result;
+  });
   return { added: added.length, alreadyMembers, created: [], notFound: [], invalid: [] };
 }
 
@@ -464,13 +811,14 @@ export async function importMembers(
   viewer: AuthenticatedUser
 ): Promise<CohortMembershipResultDto> {
   const cohort = await requireManageableCohort(cohortId, viewer);
+  const course = cohort.courseId ? await requireCourse(cohort.courseId) : null;
 
-  const invalid: CohortMembershipResultDto['invalid'] = [];
+  const invalidRows: CohortMembershipResultDto['invalid'] = [];
   const rowsByEmail = new Map<string, { name: string; email: string; row: number }>();
   input.rows.forEach((row, index) => {
     const email = row.email.trim().toLowerCase();
     if (!EMAIL_RE.test(email)) {
-      invalid.push({ row: index + 2, value: row.email, reason: 'Not a valid email address' });
+      invalidRows.push({ row: index + 2, value: row.email, reason: 'Not a valid email address' });
       return;
     }
     if (!rowsByEmail.has(email)) {
@@ -479,58 +827,84 @@ export async function importMembers(
   });
 
   const emails = [...rowsByEmail.keys()];
-  const users = emails.length
-    ? await prisma.user.findMany({
-        where: { email: { in: emails, mode: 'insensitive' } },
-        select: { id: true, email: true, role: true, collegeId: true },
-      })
-    : [];
-  const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
-
-  const studentIds: string[] = [];
-  const notFound: string[] = [];
-  const created: CreatedStudentAccountDto[] = [];
-
-  for (const [email, row] of rowsByEmail) {
-    const user = userByEmail.get(email);
-    if (user) {
-      if (user.role !== 'student') {
-        invalid.push({ row: row.row, value: email, reason: `Account is a ${user.role}, not a student` });
-        continue;
+  const missingNames = new Map<string, { name: string; password: string }>();
+  if (input.createMissing) {
+    for (const [email, row] of rowsByEmail) {
+      if (row.name) {
+        missingNames.set(email, { name: row.name, password: generateTemporaryPassword() });
       }
-      if (viewer.role !== Role.ForgeAdmin && user.collegeId !== cohort.collegeId) {
-        invalid.push({ row: row.row, value: email, reason: "Student is not at this batch's college" });
-        continue;
-      }
-      studentIds.push(user.id);
-      continue;
     }
-
-    if (!input.createMissing) {
-      notFound.push(email);
-      continue;
-    }
-    if (!row.name) {
-      invalid.push({ row: row.row, value: email, reason: 'Name is required to create a new student' });
-      continue;
-    }
-
-    const temporaryPassword = generateTemporaryPassword();
-    const newUser = await prisma.user.create({
-      data: {
-        email,
-        passwordHash: await hashPassword(temporaryPassword),
-        role: toPrismaEnum<PrismaRole>(Role.Student),
-        collegeId: cohort.collegeId,
-        studentProfile: { create: { name: row.name, collegeId: cohort.collegeId } },
-      },
-    });
-    studentIds.push(newUser.id);
-    created.push({ name: row.name, email, temporaryPassword });
   }
 
-  const { added, alreadyMembers } = await addStudentIds(cohort, studentIds, viewer.userId);
-  return { added: added.length, alreadyMembers, created, notFound, invalid };
+  const result = await serializableTransaction(async (db) => {
+    const current = await cohortForMembershipTransaction(db, cohort);
+    const txInvalid = [...invalidRows];
+    const txNotFound: string[] = [];
+    const created: CreatedStudentAccountDto[] = [];
+    const users = emails.length
+      ? await db.user.findMany({
+          where: { email: { in: emails, mode: 'insensitive' } },
+          select: { id: true, email: true, role: true, collegeId: true, status: true },
+        })
+      : [];
+    const userByEmail = new Map(users.map((user) => [user.email.toLowerCase(), user]));
+    const studentIds: string[] = [];
+
+    for (const [email, row] of rowsByEmail) {
+      const user = userByEmail.get(email);
+      if (user) {
+        if (user.role !== 'student') {
+          txInvalid.push({ row: row.row, value: email, reason: `Account is a ${user.role}, not a student` });
+        } else if (user.status === 'suspended') {
+          txInvalid.push({ row: row.row, value: email, reason: 'Student account is suspended' });
+        } else if (viewer.role !== Role.ForgeAdmin && user.collegeId !== current.collegeId) {
+          txInvalid.push({ row: row.row, value: email, reason: "Student is not at this batch's college" });
+        } else {
+          studentIds.push(user.id);
+        }
+        continue;
+      }
+
+      const missing = missingNames.get(email);
+      if (!missing) {
+        if (input.createMissing) {
+          txInvalid.push({ row: row.row, value: email, reason: 'Name is required to create a new student' });
+        } else {
+          txNotFound.push(email);
+        }
+        continue;
+      }
+      const newUser = await db.user.create({
+        data: {
+          email,
+          passwordHash: await hashPassword(missing.password),
+          role: toPrismaEnum<PrismaRole>(Role.Student),
+          collegeId: current.collegeId,
+          studentProfile: { create: { name: missing.name, collegeId: current.collegeId } },
+        },
+      });
+      studentIds.push(newUser.id);
+      created.push({ name: missing.name, email, temporaryPassword: missing.password });
+    }
+
+    const validIds = await resolveStudents(studentIds, current, viewer, db);
+    const { added, alreadyMembers } = await addStudentIds(db, current, validIds, viewer.userId);
+    await notifyBatchUsers(
+      db,
+      added,
+      `You were added to ${current.name}`,
+      'Open My Batches to see your course, trainer, mentor and class content.'
+    );
+    if (added.length > 0 && course) await ensureSessionsForCourse(course, db);
+    return {
+      added: added.length,
+      alreadyMembers,
+      created,
+      notFound: txNotFound,
+      invalid: txInvalid,
+    };
+  });
+  return result;
 }
 
 export async function removeMember(
@@ -538,8 +912,19 @@ export async function removeMember(
   studentId: string,
   viewer: AuthenticatedUser
 ): Promise<void> {
-  await requireManageableCohort(cohortId, viewer);
-  const result = await prisma.cohortMember.deleteMany({ where: { cohortId, studentId } });
+  const cohort = await requireManageableCohort(cohortId, viewer);
+  const result = await serializableTransaction(async (db) => {
+    const removed = await db.cohortMember.deleteMany({ where: { cohortId, studentId } });
+    if (removed.count > 0) {
+      await notifyBatchUsers(
+        db,
+        [studentId],
+        `You were removed from ${cohort.name}`,
+        'Your membership in this batch was removed. Existing course enrollment and progress are retained.'
+      );
+    }
+    return removed;
+  });
   if (result.count === 0) throw new ApiError(404, 'Student is not in this batch');
 }
 

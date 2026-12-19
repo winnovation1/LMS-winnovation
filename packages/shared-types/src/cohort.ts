@@ -1,4 +1,5 @@
 export type CohortPhase = 'activation' | 'bootcamp' | 'citadel';
+export type CohortStatus = 'active' | 'archived';
 
 /** A user shown by name in another record (batch trainer, mentor, ...). */
 export interface PersonRefDto {
@@ -27,6 +28,7 @@ export interface CohortDto {
   startDate: string;
   endDate: string;
   phase: CohortPhase;
+  status: CohortStatus;
   course: CohortCourseRefDto | null;
   trainer: PersonRefDto | null;
   mentor: PersonRefDto | null;
@@ -34,6 +36,14 @@ export interface CohortDto {
   /** Average course completion of the batch's students (0 without a course). */
   progressPercent: number;
   createdAt: string;
+}
+
+export interface CohortOptionsDto {
+  colleges: { id: string; name: string }[];
+  courses: { id: string; title: string; status: 'draft' | 'published' | 'archived' }[];
+  trainers: PersonRefDto[];
+  mentors: PersonRefDto[];
+  students: PersonRefDto[];
 }
 
 export interface CohortMemberDto {

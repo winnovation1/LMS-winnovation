@@ -37,7 +37,11 @@ export function apiErrorMessage(
     if (lines.length > 0) return lines.join(' · ');
   }
 
-  if (error.status >= 500 || !error.message || error.message === 'Request failed') {
+  if (
+    !error.message ||
+    error.message === 'Request failed' ||
+    (error.status >= 500 && error.message === 'Internal server error')
+  ) {
     return fallback;
   }
   return error.message;

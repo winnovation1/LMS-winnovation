@@ -5,6 +5,7 @@ export function toAssessmentDto(assessment: Assessment): AssessmentDto {
   return {
     id: assessment.id,
     courseId: assessment.courseId,
+    courseSessionId: assessment.courseSessionId,
     cohortId: assessment.cohortId,
     title: assessment.title,
     type: assessment.type,

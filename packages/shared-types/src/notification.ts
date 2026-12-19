@@ -4,6 +4,8 @@ export type NotificationType =
   | 'milestone_reviewed'
   | 'investor_access_granted'
   | 'session_cancelled'
+  | 'class_scheduled'
+  | 'class_updated'
   | 'certificate_issued'
   | 'hr_message'
   | 'batch_assigned'

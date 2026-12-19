@@ -27,6 +27,8 @@ import {
 } from './course.controller.js';
 
 import {
+  createCourseSession,
+  getCourseClassActivity,
   getRoster,
   listSessions,
 } from '../sessions/session.controller.js';
@@ -53,6 +55,12 @@ courseRouter.get(
   asyncHandler(listTrainers)
 );
 courseRouter.get('/teaching', authenticate, authorize(Role.Trainer), asyncHandler(listTeaching));
+courseRouter.get(
+  '/class-activity',
+  authenticate,
+  authorize(Role.Trainer, Role.CourseAdmin, Role.ForgeAdmin),
+  asyncHandler(getCourseClassActivity)
+);
 
 // Active students from trainer's own college
 courseRouter.get(
@@ -83,6 +91,12 @@ courseRouter.post(
   asyncHandler(confirmBulkEnrollmentRequests)
 );
 courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
+courseRouter.post(
+  '/:id/sessions',
+  authenticate,
+  authorize(Role.Trainer),
+  asyncHandler(createCourseSession)
+);
 // Trainer of the course or its owning course admin (checked in the service).
 courseRouter.get(
   '/:id/roster',

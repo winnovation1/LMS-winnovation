@@ -42,6 +42,7 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     const admin = await createTestUser(Role.ForgeAdmin);
     const trainer = await collegeUser(Role.Trainer, college.id);
     const mentor = await collegeUser(Role.Mentor, college.id);
+    const replacementMentor = await collegeUser(Role.Mentor, college.id);
     const s1 = await collegeUser(Role.Student, college.id, 'Student One');
     const s2 = await collegeUser(Role.Student, college.id, 'Student Two');
     const outsider = await collegeUser(Role.Student, other.id, 'Outsider');
@@ -55,7 +56,7 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
       .send({
         title: 'Batch Course',
         description: 'x',
-        deliveryMode: 'online',
+        deliveryMode: 'offline',
         durationHours: 2,
         durationDays: 1,
         price: 0,
@@ -83,6 +84,7 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     expect(batchRes.body.cohort.studentCount).toBe(1);
     expect(batchRes.body.cohort.trainer.id).toBe(trainer.user.id);
     const batchId = batchRes.body.cohort.id as string;
+    expect(await prisma.courseSession.count({ where: { courseId } })).toBe(1);
 
     // Membership granted an active enrollment and set the mentor.
     const enrollment = await prisma.enrollment.findFirst({ where: { studentId: s1.user.id, courseId } });
@@ -90,6 +92,200 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     const profile = await prisma.studentProfile.findUnique({ where: { userId: s1.user.id } });
     const mentorProfile = await prisma.mentorProfile.findUnique({ where: { userId: mentor.user.id } });
     expect(profile?.mentorId).toBe(mentorProfile?.id);
+
+    const courseAdmin = await createTestUser(Role.CourseAdmin);
+    const courseAdminToken = await login(courseAdmin.email);
+    const ownedCourseRes = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({
+        title: 'Course Admin Batch Course',
+        description: 'x',
+        deliveryMode: 'online',
+        durationHours: 2,
+        durationDays: 1,
+        price: 0,
+        syllabus: [{ dayNumber: 1, title: 'Intro', description: 'Intro lesson' }],
+      });
+    expect(ownedCourseRes.status).toBe(201);
+    const ownedCourseId = ownedCourseRes.body.course.id as string;
+
+    const options = await request(app)
+      .get(`/api/cohorts/options?collegeId=${college.id}`)
+      .set('Authorization', `Bearer ${courseAdminToken}`);
+    expect(options.status).toBe(200);
+    expect(options.body.options.courses.map((course: { id: string }) => course.id)).toEqual([
+      ownedCourseId,
+    ]);
+    expect(options.body.options.students.map((student: { id: string }) => student.id)).toContain(
+      s1.user.id
+    );
+    expect(options.body.options.students.map((student: { id: string }) => student.id)).not.toContain(
+      outsider.user.id
+    );
+
+    await prisma.enrollment.create({
+      data: {
+        studentId: s1.user.id,
+        courseId: ownedCourseId,
+        status: 'active',
+        paymentAmount: 0,
+      },
+    });
+    const courseAdminBatchRes = await request(app)
+      .post('/api/cohorts')
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({
+        collegeId: college.id,
+        name: 'Course Admin Batch 01',
+        startDate: '2027-01-10',
+        endDate: '2027-03-10',
+        courseId: ownedCourseId,
+        trainerId: trainer.user.id,
+        mentorId: mentor.user.id,
+        studentIds: [s1.user.id],
+      });
+    expect(courseAdminBatchRes.status).toBe(201);
+    expect(courseAdminBatchRes.body.cohort.status).toBe('active');
+    const courseAdminBatchId = courseAdminBatchRes.body.cohort.id as string;
+    expect(
+      await prisma.enrollment.count({ where: { studentId: s1.user.id, courseId: ownedCourseId } })
+    ).toBe(1);
+
+    const duplicateMember = await request(app)
+      .post(`/api/cohorts/${courseAdminBatchId}/members`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ studentIds: [s1.user.id] });
+    expect(duplicateMember.status).toBe(200);
+    expect(duplicateMember.body.result.alreadyMembers).toBe(1);
+    expect(
+      await prisma.enrollment.count({ where: { studentId: s1.user.id, courseId: ownedCourseId } })
+    ).toBe(1);
+
+    const addStudent = await request(app)
+      .post(`/api/cohorts/${courseAdminBatchId}/members`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ studentIds: [s2.user.id] });
+    expect(addStudent.status).toBe(200);
+    expect(
+      await prisma.enrollment.count({ where: { studentId: s2.user.id, courseId: ownedCourseId } })
+    ).toBe(1);
+
+    const outsiderMentor = await collegeUser(Role.Mentor, other.id);
+    const rejectForeignMentor = await request(app)
+      .patch(`/api/cohorts/${courseAdminBatchId}`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ mentorId: outsiderMentor.user.id });
+    expect(rejectForeignMentor.status).toBe(400);
+
+    const rejectForeignCourse = await request(app)
+      .post('/api/cohorts')
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({
+        collegeId: college.id,
+        name: 'Unauthorized Course Batch',
+        startDate: '2027-01-10',
+        endDate: '2027-03-10',
+        courseId,
+      });
+    expect(rejectForeignCourse.status).toBe(403);
+
+    const rejectUnownedBatchEdit = await request(app)
+      .patch(`/api/cohorts/${batchId}`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ name: 'Attempted unauthorized edit' });
+    expect(rejectUnownedBatchEdit.status).toBe(403);
+
+    const duplicateName = await request(app)
+      .post('/api/cohorts')
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({
+        collegeId: college.id,
+        name: 'Course Admin Batch 01',
+        startDate: '2027-04-10',
+        endDate: '2027-06-10',
+        courseId: ownedCourseId,
+      });
+    expect(duplicateName.status).toBe(409);
+
+    const reassignMentor = await request(app)
+      .patch(`/api/cohorts/${courseAdminBatchId}`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ mentorId: replacementMentor.user.id });
+    expect(reassignMentor.status).toBe(200);
+    expect(reassignMentor.body.cohort.mentor.id).toBe(replacementMentor.user.id);
+
+    const previousMentorToken = await login(mentor.email);
+    const previousMentorBatches = await request(app)
+      .get('/api/cohorts')
+      .set('Authorization', `Bearer ${previousMentorToken}`);
+    expect(
+      previousMentorBatches.body.cohorts.map((batch: { id: string }) => batch.id)
+    ).not.toContain(courseAdminBatchId);
+    const replacementMentorToken = await login(replacementMentor.email);
+    const replacementMentorBatches = await request(app)
+      .get('/api/cohorts')
+      .set('Authorization', `Bearer ${replacementMentorToken}`);
+    expect(
+      replacementMentorBatches.body.cohorts.map((batch: { id: string }) => batch.id)
+    ).toContain(courseAdminBatchId);
+
+    const archive = await request(app)
+      .patch(`/api/cohorts/${courseAdminBatchId}`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ status: 'archived' });
+    expect(archive.status).toBe(200);
+    expect(archive.body.cohort.status).toBe('archived');
+    const addToArchived = await request(app)
+      .post(`/api/cohorts/${courseAdminBatchId}/members`)
+      .set('Authorization', `Bearer ${courseAdminToken}`)
+      .send({ studentIds: [s1.user.id] });
+    expect(addToArchived.status).toBe(409);
+
+    const courseAdminBatches = await request(app)
+      .get('/api/cohorts')
+      .set('Authorization', `Bearer ${courseAdminToken}`);
+    expect(courseAdminBatches.body.cohorts.map((batch: { id: string }) => batch.id)).toContain(
+      courseAdminBatchId
+    );
+    expect(courseAdminBatches.body.cohorts.map((batch: { id: string }) => batch.id)).not.toContain(
+      batchId
+    );
+    const courseAdminStudentToken = await login(s1.email);
+    const studentBatches = await request(app)
+      .get('/api/cohorts')
+      .set('Authorization', `Bearer ${courseAdminStudentToken}`);
+    expect(studentBatches.body.cohorts.map((batch: { id: string }) => batch.id)).toContain(
+      courseAdminBatchId
+    );
+    const unauthorizedBatch = await request(app)
+      .get(`/api/cohorts/${courseAdminBatchId}`)
+      .set('Authorization', `Bearer ${await login(outsider.email)}`);
+    expect(unauthorizedBatch.status).toBe(404);
+
+    const otherCollegeBatch = await prisma.cohort.create({
+      data: {
+        collegeId: other.id,
+        name: 'Other College Batch',
+        startDate: new Date('2027-01-10'),
+        endDate: new Date('2027-03-10'),
+      },
+    });
+    const collegeAdmin = await collegeUser(Role.CollegeAdmin, college.id);
+    const collegeAdminToken = await login(collegeAdmin.email);
+    const collegeAdminBatches = await request(app)
+      .get('/api/cohorts')
+      .set('Authorization', `Bearer ${collegeAdminToken}`);
+    expect(
+      collegeAdminBatches.body.cohorts.map((batch: { id: string }) => batch.id)
+    ).toContain(courseAdminBatchId);
+    expect(
+      collegeAdminBatches.body.cohorts.map((batch: { id: string }) => batch.id)
+    ).not.toContain(otherCollegeBatch.id);
+    const otherCollegeDetails = await request(app)
+      .get(`/api/cohorts/${otherCollegeBatch.id}`)
+      .set('Authorization', `Bearer ${collegeAdminToken}`);
+    expect(otherCollegeDetails.status).toBe(404);
 
     // Trainer imports by email: existing student added, outsider refused, a new account created.
     const trainerToken = await login(trainer.email);

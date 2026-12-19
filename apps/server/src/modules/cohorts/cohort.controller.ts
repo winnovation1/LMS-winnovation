@@ -37,6 +37,14 @@ export async function create(req: Request, res: Response): Promise<void> {
   await respondWithCohort(res, view, 201);
 }
 
+export async function options(req: Request, res: Response): Promise<void> {
+  const result = await cohortService.getCohortOptions(
+    requireUser(req),
+    typeof req.query.collegeId === 'string' ? req.query.collegeId : undefined
+  );
+  res.json({ options: result });
+}
+
 export async function list(req: Request, res: Response): Promise<void> {
   const viewer = requireUser(req);
   const views = await cohortService.listCohorts(viewer, {

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
 import {
+  createClassQuizSchema,
   createAssessmentSchema,
   gradeSchema,
   submitSchema,
@@ -28,6 +29,15 @@ export async function create(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
   const input = createAssessmentSchema.parse(req.body);
   const assessment = await assessmentService.createAssessment(requireParam(req, 'id'), user, input);
+  res.status(201).json({ assessment: toAssessmentDto(assessment) });
+}
+
+export async function createClassQuiz(req: Request, res: Response): Promise<void> {
+  const assessment = await assessmentService.createClassQuiz(
+    requireParam(req, 'sessionId'),
+    requireUser(req),
+    createClassQuizSchema.parse(req.body)
+  );
   res.status(201).json({ assessment: toAssessmentDto(assessment) });
 }
 

@@ -99,6 +99,9 @@ export function AssessmentsManager({ courses, batches, focusId }: AssessmentsMan
                     <p className="truncate text-sm font-semibold text-slate-800">{a.title}</p>
                     <Badge tone="amber">{a.type}</Badge>
                     {a.cohortName && <Badge tone="purple">{a.cohortName}</Badge>}
+                    {a.courseSessionId && (
+                      <Badge tone="blue">{a.courseSessionTitle || `Day ${a.courseSessionDayNumber}`}</Badge>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500">
                     {a.courseTitle} · {a.dueDate ? `due ${formatDate(a.dueDate)}` : `on ${formatDate(a.scheduledDate)}`} · max {a.maxScore}
@@ -109,21 +112,27 @@ export function AssessmentsManager({ courses, batches, focusId }: AssessmentsMan
                   {a.pendingGradingCount > 0 ? <Badge tone="red">{a.pendingGradingCount} to grade</Badge> : a.submittedCount > 0 ? <Badge tone="green">All graded</Badge> : null}
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="secondary" className="!px-3 !py-1.5 text-xs" onClick={() => setGrading(a)}>Submissions</Button>
-                  <button type="button" title="Edit" onClick={() => { setEditing(a); setFormOpen(true); }} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><Pencil size={14} /></button>
-                  <button
-                    type="button"
-                    title="Delete"
-                    disabled={deleteAssessment.isPending}
-                    onClick={() => {
-                      if (!window.confirm(`Delete "${a.title}" and its ${a.submittedCount} submission(s)?`)) return;
-                      setError('');
-                      deleteAssessment.mutate(a.id, { onError: (err) => setError(errorText(err, "Couldn't delete it.")) });
-                    }}
-                    className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <Button variant="secondary" className="!px-3 !py-1.5 text-xs" onClick={() => setGrading(a)}>
+                    {a.courseSessionId && a.type === 'quiz' ? 'Quiz results' : 'Submissions'}
+                  </Button>
+                  {!a.courseSessionId && (
+                    <>
+                      <button type="button" title="Edit" onClick={() => { setEditing(a); setFormOpen(true); }} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><Pencil size={14} /></button>
+                      <button
+                        type="button"
+                        title="Delete"
+                        disabled={deleteAssessment.isPending}
+                        onClick={() => {
+                          if (!window.confirm(`Delete "${a.title}" and its ${a.submittedCount} submission(s)?`)) return;
+                          setError('');
+                          deleteAssessment.mutate(a.id, { onError: (err) => setError(errorText(err, "Couldn't delete it.")) });
+                        }}
+                        className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
@@ -309,7 +318,7 @@ function SubmissionsModal({ assessment, onClose }: { assessment: ManagedAssessme
             <div>
               <h2 className="text-lg font-semibold text-slate-900">{assessment.title}</h2>
               <p className="text-sm text-slate-500">
-                {assessment.courseTitle}{assessment.cohortName ? ` · ${assessment.cohortName}` : ''} · max score {assessment.maxScore}
+                {assessment.courseTitle}{assessment.courseSessionTitle ? ` · ${assessment.courseSessionTitle}` : ''}{assessment.cohortName ? ` · ${assessment.cohortName}` : ''} · max score {assessment.maxScore}
               </p>
             </div>
             <Button
@@ -349,7 +358,7 @@ function SubmissionsModal({ assessment, onClose }: { assessment: ManagedAssessme
                         <p className="font-medium text-slate-800">{s.studentName}</p>
                         <p className="text-xs text-slate-500">{s.studentEmail}</p>
                       </td>
-                      <td className="px-3 py-2 text-xs text-slate-600">{formatDate(s.submittedAt)}</td>
+                      <td className="px-3 py-2 text-xs text-slate-600">{new Date(s.submittedAt).toLocaleString()}</td>
                       <td className="max-w-[220px] px-3 py-2 text-xs">
                         {s.responseUrl && (
                           <a href={s.responseUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline">
@@ -357,14 +366,19 @@ function SubmissionsModal({ assessment, onClose }: { assessment: ManagedAssessme
                           </a>
                         )}
                         {s.notes && <p className="mt-0.5 line-clamp-3 text-slate-600">{s.notes}</p>}
+                        {s.feedback && <p className="mt-1 text-emerald-800">Feedback: {s.feedback}</p>}
                       </td>
                       <td className="px-3 py-2">
                         {s.status === 'graded' ? <Badge tone="green">{s.score}/{assessment.maxScore}</Badge> : <Badge tone="amber">Pending</Badge>}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <Button variant={s.status === 'graded' ? 'secondary' : 'primary'} className="!px-3 !py-1 text-xs" onClick={() => setGradingRow(s)}>
-                          {s.status === 'graded' ? 'Regrade' : 'Grade'}
-                        </Button>
+                        {assessment.courseSessionId && assessment.type === 'quiz' ? (
+                          <span className="text-xs text-slate-500">Auto-scored</span>
+                        ) : (
+                          <Button variant={s.status === 'graded' ? 'secondary' : 'primary'} className="!px-3 !py-1 text-xs" onClick={() => setGradingRow(s)}>
+                            {s.status === 'graded' ? 'Regrade' : 'Grade'}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -372,7 +386,9 @@ function SubmissionsModal({ assessment, onClose }: { assessment: ManagedAssessme
               </table>
             </div>
           )}
-          <GradeModal assessment={assessment} submission={gradingRow} onClose={() => setGradingRow(null)} />
+          {!(assessment.courseSessionId && assessment.type === 'quiz') && (
+            <GradeModal assessment={assessment} submission={gradingRow} onClose={() => setGradingRow(null)} />
+          )}
         </div>
       )}
     </Modal>

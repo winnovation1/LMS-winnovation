@@ -1,9 +1,7 @@
 import type { CertificateEligibilityDto, CourseCompletionDto } from './certificate.js';
 
-// courseSessions only materialize for offline courses in this phase — online
-// courses rely on Phase 4's per-video watch progress instead of attendance.
-// 'live_online' is kept in the type for Phase 5's unified calendar, but
-// nothing creates a session in that mode yet.
+// Trainer-scheduled sessions support in-person and live-online classes.
+// Self-paced is retained for a future unified calendar/progress experience.
 export type CourseSessionMode = 'offline' | 'live_online' | 'self_paced';
 export type CourseSessionStatus = 'scheduled' | 'completed' | 'cancelled';
 export type AttendanceStatus = 'present' | 'absent' | 'excused';
@@ -13,6 +11,10 @@ export interface CourseSessionDto {
   courseId: string;
   dayNumber: number;
   scheduledDate: string;
+  endsAt: string | null;
+  title: string | null;
+  description: string | null;
+  meetingLink: string | null;
   mode: CourseSessionMode;
   status: CourseSessionStatus;
   cancelReason: string | null;
@@ -31,6 +33,68 @@ export interface RosterEntryDto {
 
 export interface AttendanceHistoryEntryDto {
   session: CourseSessionDto;
-  status: AttendanceStatus | null; // null when the session hasn't had attendance marked (or was cancelled)
+  status: AttendanceStatus | null;
   markedAt: string | null;
+}
+
+export interface StudentCourseClassroomDto {
+  courseId: string;
+  courseTitle: string;
+  batchNames: string[];
+  sessions: AttendanceHistoryEntryDto[];
+  attendance: {
+    sessionsHeld: number;
+    present: number;
+    absent: number;
+    excused: number;
+    notMarked: number;
+    attendancePercent: number | null;
+  };
+}
+
+export interface CourseClassWorkSummaryDto {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  maxScore: number;
+  submittedCount: number;
+  gradedCount: number;
+  pendingGradingCount: number;
+}
+
+export interface CourseActivitySessionDto {
+  session: CourseSessionDto;
+  attendance: {
+    present: number;
+    absent: number;
+    excused: number;
+    records: {
+      studentId: string;
+      studentName: string;
+      studentEmail: string;
+      status: AttendanceStatus;
+      markedAt: string;
+    }[];
+  };
+  classWorks: CourseClassWorkSummaryDto[];
+}
+
+export interface CourseClassActivityDto {
+  courseId: string;
+  courseTitle: string;
+  sessions: CourseActivitySessionDto[];
+  scheduledClasses: number;
+  completedClasses: number;
+  classWorksPublished: number;
+  classWorkSubmissions: number;
+  classWorksToGrade: number;
+}
+
+export interface CourseClassActivitySummaryDto {
+  courses: CourseClassActivityDto[];
+  scheduledClasses: number;
+  completedClasses: number;
+  classWorksPublished: number;
+  classWorkSubmissions: number;
+  classWorksToGrade: number;
 }

@@ -6,7 +6,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { StatCard } from '../../components/ui/StatCard';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { useMyCourses } from '../../features/course-admin/hooks';
+import { useCourseClassActivity, useMyCourses } from '../../features/course-admin/hooks';
 import { useBatches, useManagedAssessments } from '../../features/batches/api';
 import { batchStatus } from '../../features/batches/format';
 
@@ -17,13 +17,16 @@ export function DashboardPage() {
   const { data: courses = [], isLoading } = useMyCourses();
   const { data: batches = [], isLoading: batchesLoading } = useBatches();
   const { data: assessments = [] } = useManagedAssessments();
+  const { data: activity, isLoading: activityLoading } = useCourseClassActivity();
 
-  if (isLoading || batchesLoading) return <PageLoading />;
+  if (isLoading || batchesLoading || activityLoading) return <PageLoading />;
 
   const enrolled = courses.reduce((sum, c) => sum + c.stats.enrolledCount, 0);
   const completed = courses.reduce((sum, c) => sum + c.stats.completedCount, 0);
   const completion = enrolled ? Math.round((completed / enrolled) * 100) : 0;
-  const activeBatches = batches.filter((b) => batchStatus(b.startDate, b.endDate).label === 'Running').length;
+  const activeBatches = batches.filter(
+    (b) => b.status === 'active' && batchStatus(b.startDate, b.endDate, new Date(), b.status).label === 'Running'
+  ).length;
   const pending = assessments.reduce((sum, a) => sum + a.pendingGradingCount, 0);
 
   return (
@@ -40,6 +43,10 @@ export function DashboardPage() {
         <StatCard icon={GraduationCap} iconClassName="bg-emerald-50 text-emerald-600" label="Students enrolled" value={String(enrolled)} />
         <StatCard icon={TrendingUp} iconClassName="bg-sky-50 text-sky-600" label="Completion" value={`${completion}%`} />
         <StatCard icon={ClipboardCheck} iconClassName="bg-amber-50 text-amber-600" label="To grade" value={String(pending)} />
+        <StatCard icon={ClipboardCheck} iconClassName="bg-indigo-50 text-indigo-600" label="Classes held / scheduled" value={`${activity?.completedClasses ?? 0} / ${activity?.scheduledClasses ?? 0}`} />
+        <StatCard icon={ClipboardCheck} iconClassName="bg-cyan-50 text-cyan-600" label="Class assignments" value={String(activity?.classWorksPublished ?? 0)} />
+        <StatCard icon={ClipboardCheck} iconClassName="bg-rose-50 text-rose-600" label="Class submissions" value={String(activity?.classWorkSubmissions ?? 0)} />
+        <StatCard icon={ClipboardCheck} iconClassName="bg-orange-50 text-orange-600" label="Class work to grade" value={String(activity?.classWorksToGrade ?? 0)} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -75,7 +82,7 @@ export function DashboardPage() {
             <Link to="/course-admin/batches" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">All batches <ArrowRight size={13} /></Link>
           </div>
           {batches.length === 0 ? (
-            <p className="text-sm text-slate-500">No batches are running your courses yet. The Super Admin creates batches and links them to courses.</p>
+            <p className="text-sm text-slate-500">No batches are running your courses yet. Create one from the Batches page.</p>
           ) : (
             <div className="flex flex-col divide-y divide-slate-100">
               {batches.slice(0, 6).map((b) => (

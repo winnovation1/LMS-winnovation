@@ -9,6 +9,7 @@ import {
 import type {
   AssessmentDto,
   AssessmentType,
+  ClassQuizQuestionInput,
   CertificateDto,
   CourseDto,
   CourseSessionDto,
@@ -313,6 +314,36 @@ export function useCreateAssessment(courseId: string | undefined) {
       void queryClient.invalidateQueries({
         queryKey: ['course', 'assessments', courseId],
       });
+    },
+  });
+}
+
+export function usePublishClassQuiz(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: {
+      sessionId: string;
+      title?: string;
+      instructions?: string | null;
+      questions: ClassQuizQuestionInput[];
+    }) =>
+      apiRequest<{ assessment: AssessmentDto }>(
+        `/api/assessments/sessions/${input.sessionId}/daily-quiz`,
+        {
+          method: 'POST',
+          body: {
+            title: input.title,
+            instructions: input.instructions,
+            questions: input.questions,
+          },
+        }
+      ).then((response) => response.assessment),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['course', 'assessments', courseId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['assessments'] });
     },
   });
 }

@@ -8,6 +8,7 @@ import { LABEL_CLASS, SELECT_CLASS, TEXTAREA_CLASS } from '../../components/ui/P
 import { apiRequest } from '../../lib/apiClient';
 import {
   useAdminCourses,
+  useBatchOptions,
   useColleges,
   useCreateBatch,
   usePeople,
@@ -23,22 +24,30 @@ interface BatchFormModalProps {
   /** Edit mode when given. */
   batch?: CohortDto | null;
   onSaved?: (batch: CohortDto) => void;
+  courseAdminMode?: boolean;
 }
 
 function toDateInput(iso: string | undefined): string {
   return iso ? iso.slice(0, 10) : '';
 }
 
-/** Super Admin batch form — matches the "Create New Batch" proposal. */
-export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModalProps) {
+/** Shared batch form; Course Admins receive only their owned-course options. */
+export function BatchFormModal({
+  open,
+  onClose,
+  batch,
+  onSaved,
+  courseAdminMode = false,
+}: BatchFormModalProps) {
   const isEdit = Boolean(batch);
-  const { data: colleges = [] } = useColleges();
-  const { data: courses = [] } = useAdminCourses();
-  const { data: trainers = [] } = usePeople('trainer', open);
-  const { data: mentors = [] } = usePeople('mentor', open);
-  const { data: students = [] } = usePeople('student', open && !isEdit);
-  const createBatch = useCreateBatch();
-  const updateBatch = useUpdateBatch();
+  const { data: adminColleges = [] } = useColleges(open && !courseAdminMode);
+  const { data: adminCourses = [] } = useAdminCourses(open && !courseAdminMode);
+  const { data: adminTrainers = [] } = usePeople('trainer', open && !courseAdminMode);
+  const { data: adminMentors = [] } = usePeople('mentor', open && !courseAdminMode);
+  const { data: adminStudents = [] } = usePeople(
+    'student',
+    open && !isEdit && !courseAdminMode
+  );
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -48,6 +57,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
   const [mentorId, setMentorId] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [status, setStatus] = useState<'active' | 'archived'>('active');
   const [studentQuery, setStudentQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sheetRows, setSheetRows] = useState<CohortMemberImportRow[]>([]);
@@ -55,6 +65,35 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
   const [createMissing, setCreateMissing] = useState(true);
   const [error, setError] = useState('');
   const [importResult, setImportResult] = useState<CohortMembershipResultDto | null>(null);
+  const { data: courseAdminOptions, error: optionsError } = useBatchOptions(
+    collegeId || undefined,
+    open && courseAdminMode
+  );
+  const createBatch = useCreateBatch();
+  const updateBatch = useUpdateBatch();
+
+  const colleges = courseAdminMode ? courseAdminOptions?.colleges ?? [] : adminColleges;
+  const courses = courseAdminMode ? courseAdminOptions?.courses ?? [] : adminCourses;
+  const trainers = courseAdminMode ? courseAdminOptions?.trainers ?? [] : adminTrainers;
+  const mentors = courseAdminMode ? courseAdminOptions?.mentors ?? [] : adminMentors;
+  const activeCourses = courses.filter((course) => course.status !== 'archived');
+  const collegeTrainers = courseAdminMode
+    ? trainers
+    : adminTrainers.filter((trainer) => trainer.status !== 'suspended');
+  const collegeMentors = courseAdminMode
+    ? mentors
+    : adminMentors.filter((mentor) => mentor.status !== 'suspended');
+  const collegeStudents = useMemo(() => {
+    if (courseAdminMode) return courseAdminOptions?.students ?? [];
+    return adminStudents.filter(
+      (student) =>
+        student.status !== 'suspended' && (!collegeId || student.collegeId === collegeId)
+    );
+  }, [courseAdminMode, courseAdminOptions?.students, adminStudents, collegeId]);
+  const q = studentQuery.trim().toLowerCase();
+  const visibleStudents = collegeStudents
+    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q))
+    .slice(0, 50);
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +105,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
     setMentorId(batch?.mentor?.id ?? '');
     setStartDate(toDateInput(batch?.startDate));
     setEndDate(toDateInput(batch?.endDate));
+    setStatus(batch?.status ?? 'active');
     setSelected(new Set());
     setStudentQuery('');
     setSheetRows([]);
@@ -78,18 +118,6 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
   useEffect(() => {
     if (open && !collegeId && colleges.length === 1 && colleges[0]) setCollegeId(colleges[0].id);
   }, [open, collegeId, colleges]);
-
-  const activeCourses = courses.filter((c) => c.status !== 'archived');
-  const collegeTrainers = trainers.filter((t) => t.status !== 'suspended');
-  const collegeMentors = mentors.filter((m) => m.status !== 'suspended');
-  const collegeStudents = useMemo(
-    () => students.filter((s) => s.status !== 'suspended' && (!collegeId || s.collegeId === collegeId)),
-    [students, collegeId]
-  );
-  const q = studentQuery.trim().toLowerCase();
-  const visibleStudents = collegeStudents
-    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q))
-    .slice(0, 50);
 
   function toggleStudent(id: string) {
     setSelected((prev) => {
@@ -123,6 +151,10 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
     if (!collegeId) return setError('Select a college.');
     if (!startDate || !endDate) return setError('Select the start and end dates.');
     if (endDate < startDate) return setError('End date must be on or after the start date.');
+    if (courseAdminMode && !courseId) return setError('Select a course you manage.');
+    if (!batch && status === 'archived' && (selected.size > 0 || sheetRows.length > 0)) {
+      return setError('Create the batch as active before adding students.');
+    }
 
     try {
       let saved: CohortDto;
@@ -137,6 +169,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
           mentorId: mentorId || null,
           startDate,
           endDate,
+          status,
         });
       } else {
         saved = await createBatch.mutateAsync({
@@ -148,6 +181,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
           mentorId: mentorId || null,
           startDate,
           endDate,
+          status,
           studentIds: [...selected],
         });
         if (sheetRows.length > 0) {
@@ -193,7 +227,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
             <p className="text-sm text-slate-500">
               {isEdit
                 ? 'Change the batch details and assignments.'
-                : 'Link a college, course, trainer, mentor and students.'}
+                  : 'Link a college, course, trainer, mentor and students.'}
             </p>
           </div>
           <button
@@ -205,6 +239,12 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
             <X size={18} />
           </button>
         </div>
+
+        {courseAdminMode && optionsError && (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {errorText(optionsError, "Eligible courses and people couldn't be loaded.")}
+          </p>
+        )}
 
         <div>
           <label className={LABEL_CLASS} htmlFor="batch-name">Batch name</label>
@@ -224,7 +264,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
         <div>
           <label className={LABEL_CLASS} htmlFor="batch-course">Assign course</label>
           <select id="batch-course" className={SELECT_CLASS} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            <option value="">No course yet</option>
+            {!courseAdminMode && <option value="">No course yet</option>}
             {activeCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title}{c.status === 'draft' ? ' (draft)' : ''}
@@ -232,6 +272,19 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
             ))}
           </select>
           <p className="mt-1 text-[11px] text-slate-500">Students in the batch are enrolled in this course automatically.</p>
+        </div>
+
+        <div>
+          <label className={LABEL_CLASS} htmlFor="batch-status">Batch status</label>
+          <select
+            id="batch-status"
+            className={SELECT_CLASS}
+            value={status}
+            onChange={(e) => setStatus(e.target.value as 'active' | 'archived')}
+          >
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -252,7 +305,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
               <option value="">Select trainer</option>
               {collegeTrainers.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}{t.collegeName ? ` · ${t.collegeName}` : ''}
+                  {t.name}{'collegeName' in t && t.collegeName ? ` · ${t.collegeName}` : ''}
                 </option>
               ))}
             </select>
@@ -263,7 +316,7 @@ export function BatchFormModal({ open, onClose, batch, onSaved }: BatchFormModal
               <option value="">Select mentor</option>
               {collegeMentors.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name}{m.collegeName ? ` · ${m.collegeName}` : ''}
+                  {m.name}{'collegeName' in m && m.collegeName ? ` · ${m.collegeName}` : ''}
                 </option>
               ))}
             </select>

@@ -66,7 +66,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.Trainer], icon: LayoutDashboard, end: true },
     { label: 'Batches', path: '/trainer/batches', icon: Layers },
     { label: 'Courses & Content', path: '/trainer/courses', icon: BookOpen },
-    { label: 'Sessions & Attendance', path: '/trainer/sessions', icon: CalendarCheck },
+    { label: 'Classes & Attendance', path: '/trainer/sessions', icon: CalendarCheck },
     { label: 'Assessments', path: '/trainer/assessments', icon: ClipboardCheck },
     { label: 'Teams', path: '/trainer/teams', icon: UsersRound },
   ],
