@@ -12,10 +12,13 @@ export interface CourseSessionDto {
   id: string;
   courseId: string;
   dayNumber: number;
+  topic: string | null;
   scheduledDate: string;
+  endsAt: string | null;
   mode: CourseSessionMode;
   status: CourseSessionStatus;
   cancelReason: string | null;
+  meetingLink: string | null;
   trainerId: string | null;
 }
 

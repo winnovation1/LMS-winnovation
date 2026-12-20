@@ -20,6 +20,10 @@ const WEIGHTS: Record<ScoreCategory, number> = {
   team: 0.1,
 };
 
+// A Citadel team runs 3 sprint cycles; each reviewed cycle earns up to a third
+// of the Mentor category, mirroring how Project points accrue per completed cycle.
+const TOTAL_SPRINT_CYCLES = 3;
+
 function capped(sum: number | null): number {
   return Math.min(100, sum ?? 0);
 }
@@ -32,31 +36,29 @@ export async function calculateBuilderScoreBreakdown(
     by: ['category'],
     where: { studentId },
     _sum: { points: true },
-    _avg: { points: true },
   });
 
   const sumByCategory = new Map<ScoreCategory, number | null>(
     grouped.map((g) => [g.category as ScoreCategory, g._sum.points])
   );
-  const avgByCategory = new Map<ScoreCategory, number | null>(
-    grouped.map((g) => [g.category as ScoreCategory, g._avg.points])
-  );
 
   const events = capped(sumByCategory.get('events') ?? null);
   const project = capped(sumByCategory.get('project') ?? null);
-  const mentor = Math.round(avgByCategory.get('mentor') ?? 0);
+  // Each review is stored as rating*20 (0–100). Spreading them over all 3 cycles
+  // means one 5★ review is worth 33, and only a full set of reviews can reach 100.
+  const mentor = capped((sumByCategory.get('mentor') ?? 0) / TOTAL_SPRINT_CYCLES);
   const team = capped(sumByCategory.get('team') ?? null);
 
   const builderScore = Math.round(
     events * WEIGHTS.events +
       project * WEIGHTS.project +
-      (avgByCategory.get('mentor') ?? 0) * WEIGHTS.mentor +
+      mentor * WEIGHTS.mentor +
       team * WEIGHTS.team
   );
 
   return {
     builderScore,
-    breakdown: { events, project, mentor, team },
+    breakdown: { events, project, mentor: Math.round(mentor), team },
   };
 }
 

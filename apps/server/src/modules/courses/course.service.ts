@@ -33,10 +33,18 @@ const SYLLABUS_INCLUDE = { syllabus: { orderBy: { dayNumber: 'asc' as const } } 
 
 async function getOwnCourseAdminProfile(userId: string) {
   const profile = await prisma.courseAdminProfile.findUnique({ where: { userId } });
-  if (!profile) {
-    throw new ApiError(404, 'Course admin profile not found');
+  if (profile) {
+    return profile;
   }
-  return profile;
+  // Super Admin (forge_admin) authors courses through the same editor. Courses
+  // are owned by a CourseAdminProfile, so the admin gets one on first use.
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (user?.role === 'forge_admin') {
+    return prisma.courseAdminProfile.create({
+      data: { userId, name: 'Forge Super Admin', department: 'Forge Operations' },
+    });
+  }
+  throw new ApiError(404, 'Course admin profile not found');
 }
 
 async function getOwnedCourse(
@@ -378,10 +386,18 @@ async function syncSessionSlots(
   if (missing.length === 0) return;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const syllabusDays = await tx.syllabusDay.findMany({
+    where: { courseId },
+    select: { dayNumber: true, title: true, description: true },
+  });
+  const titleByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.title]));
+  const descriptionByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.description]));
   await tx.courseSession.createMany({
     data: missing.map((dayNumber) => ({
       courseId,
       dayNumber,
+      title: titleByDay.get(dayNumber) ?? null,
+      description: descriptionByDay.get(dayNumber) ?? null,
       scheduledDate: new Date(anchor.scheduledDate.getTime() + (dayNumber - anchor.dayNumber) * DAY_MS),
       mode: 'offline' as const,
       status: 'scheduled' as const,

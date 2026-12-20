@@ -311,8 +311,8 @@ export async function addFeedback(
     team.members.map(async (member) => {
       const id = member.studentUserId;
       if (input.rating !== undefined) {
-        // Ratings average, rather than sum, into the Mentor category — see
-        // scoreWorker.ts's `average()` for why.
+        // Stored as rating*20; scoreCalculator spreads the sum over all 3
+        // cycles, so each reviewed cycle is worth up to 1/3 of the Mentor category.
         await recordScoreEvent(
           id,
           'mentor',

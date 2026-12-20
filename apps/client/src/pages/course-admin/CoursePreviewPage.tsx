@@ -8,6 +8,7 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { apiErrorMessage } from '../../lib/apiErrorMessage';
+import { useStudioPaths } from '../../features/course-admin/studioPaths';
 
 /**
  * How a course looks to a student who hasn't enrolled yet — the catalog's
@@ -18,8 +19,9 @@ import { apiErrorMessage } from '../../lib/apiErrorMessage';
  */
 export function CoursePreviewPage() {
   const { id } = useParams<{ id: string }>();
+  const studio = useStudioPaths();
   const { data: course, isLoading, error } = useCourse(id);
-  const editUrl = id ? `/course-admin/courses/${id}/edit` : '/course-admin';
+  const editUrl = id ? studio.edit(id) : studio.list;
 
   if (isLoading) return <PageLoading />;
 
@@ -31,7 +33,7 @@ export function CoursePreviewPage() {
             {apiErrorMessage(error, "This course couldn't be loaded, or it isn't yours.")}
           </p>
           <Link
-            to="/course-admin"
+            to={studio.list}
             className="mt-4 inline-block text-sm text-blue-600 hover:underline"
           >
             Back to My Courses

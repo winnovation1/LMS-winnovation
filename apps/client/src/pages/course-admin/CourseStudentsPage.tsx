@@ -6,6 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { apiErrorMessage } from '../../lib/apiErrorMessage';
+import { useStudioPaths } from '../../features/course-admin/studioPaths';
 
 /**
  * A course admin's view of the students on one of their courses: completion
@@ -14,6 +15,7 @@ import { apiErrorMessage } from '../../lib/apiErrorMessage';
  */
 export function CourseStudentsPage() {
   const { id: courseId } = useParams<{ id: string }>();
+  const studio = useStudioPaths();
   const { data: course, isLoading, error } = useCourse(courseId);
 
   if (isLoading) {
@@ -23,7 +25,7 @@ export function CourseStudentsPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <Link
-        to={courseId ? `/course-admin/courses/${courseId}/edit` : '/course-admin'}
+        to={courseId ? studio.edit(courseId) : studio.list}
         className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600"
       >
         <ArrowLeft size={13} /> Back to course

@@ -33,6 +33,10 @@ export async function ensureSessionsForCourse(
   });
 
   if (existing > 0) {
+    const sessions = await prisma.courseSession.findMany({
+      where: { courseId: course.id, status: 'scheduled' },
+    });
+    await notifyCourseSessions(course, sessions);
     return;
   }
 
@@ -47,6 +51,8 @@ export async function ensureSessionsForCourse(
     return {
       courseId: course.id,
       dayNumber: day.dayNumber,
+      title: day.title,
+      description: day.description,
       scheduledDate,
       mode: 'offline' as const,
       status: 'scheduled' as const,
@@ -58,8 +64,56 @@ export async function ensureSessionsForCourse(
   if (sessions.length > 0) {
     await prisma.courseSession.createMany({
       data: sessions,
+      skipDuplicates: true,
     });
+    const created = await prisma.courseSession.findMany({
+      where: { courseId: course.id, status: 'scheduled' },
+    });
+    await notifyCourseSessions(course, created);
   }
+}
+
+async function notifyCourseSessions(
+  course: Pick<CourseWithSyllabus, 'id' | 'title'>,
+  sessions: CourseSession[]
+): Promise<void> {
+  const enrollments = await prisma.enrollment.findMany({
+    where: { courseId: course.id, status: { in: ['active', 'completed'] } },
+    select: { studentId: true },
+  });
+  await Promise.all(
+    sessions.flatMap((session) =>
+      enrollments.map((enrollment) => {
+        const scheduled = session.scheduledDate.toLocaleString('en-IN', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: 'Asia/Kolkata',
+        });
+        const title = session.title || `Day ${session.dayNumber}`;
+        const body = [
+          `${course.title} · ${title} · ${scheduled}`,
+          session.meetingLink ? `Join: ${session.meetingLink}` : '',
+        ]
+          .filter(Boolean)
+          .join(' — ');
+        const dedupeKey = [
+          'class',
+          session.id,
+          enrollment.studentId,
+          session.scheduledDate.toISOString(),
+          session.meetingLink ?? 'no-link',
+          session.endsAt?.toISOString() ?? 'no-end',
+        ].join(':');
+        return createNotification(
+          enrollment.studentId,
+          'class_scheduled',
+          `Upcoming class: ${title}`,
+          body,
+          dedupeKey
+        );
+      })
+    )
+  );
 }
 
 interface Viewer {
@@ -158,31 +212,38 @@ export async function updateSession(
   trainerUserId: string,
   input: UpdateSessionInput
 ): Promise<CourseSession> {
-  const { session } = await getOwnedSession(
+  const { session, course } = await getOwnedSession(
     sessionId,
     trainerUserId
   );
 
-  const allowed =
-    ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
-
-  if (!allowed.includes(input.status)) {
+  const nextStatus = input.status ?? session.status;
+  const allowed = ALLOWED_SESSION_TRANSITIONS[session.status] ?? [];
+  if (input.status && !allowed.includes(input.status)) {
     throw new ApiError(
       400,
       `Cannot move a session from "${session.status}" to "${input.status}"`
     );
   }
+  if (!input.status && session.status !== 'scheduled') {
+    throw new ApiError(400, 'Only scheduled classes can be rescheduled');
+  }
 
   const cancelReason =
-    input.status === 'cancelled'
+    nextStatus === 'cancelled'
       ? input.cancelReason ?? null
       : null;
 
   const updated = await prisma.courseSession.update({
     where: { id: sessionId },
     data: {
-      status: input.status,
-      cancelReason,
+      ...(input.status && { status: input.status }),
+      ...(input.status === 'cancelled' && { cancelReason }),
+      ...(input.scheduledDate && { scheduledDate: new Date(input.scheduledDate) }),
+      ...(input.endsAt !== undefined && {
+        endsAt: input.endsAt ? new Date(input.endsAt) : null,
+      }),
+      ...(input.meetingLink !== undefined && { meetingLink: input.meetingLink || null }),
     },
   });
 
@@ -190,7 +251,7 @@ export async function updateSession(
   // decides offline completion.
   await tryRecordCourseCompletions(session.courseId);
 
-  if (input.status === 'cancelled') {
+  if (nextStatus === 'cancelled') {
     const enrollments = await prisma.enrollment.findMany({
       where: {
         courseId: session.courseId,
@@ -204,10 +265,13 @@ export async function updateSession(
           enrollment.studentId,
           'session_cancelled',
           `Day ${session.dayNumber} session cancelled`,
-          cancelReason ?? undefined
+          cancelReason ?? undefined,
+          `class-cancelled:${session.id}:${enrollment.studentId}`
         )
       )
     );
+  } else if (updated.status === 'scheduled') {
+    await notifyCourseSessions(course, [updated]);
   }
 
   return updated;

@@ -7,10 +7,13 @@ export function toSessionDto(session: CourseSession): CourseSessionDto {
     id: session.id,
     courseId: session.courseId,
     dayNumber: session.dayNumber,
+    topic: session.title ?? session.description,
     scheduledDate: session.scheduledDate.toISOString(),
+    endsAt: session.endsAt?.toISOString() ?? null,
     mode: session.mode,
     status: session.status,
     cancelReason: session.cancelReason,
+    meetingLink: session.meetingLink,
     trainerId: session.trainerId,
   };
 }

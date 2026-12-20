@@ -1,20 +1,29 @@
-import { useState } from 'react';
-import { Bell, Briefcase, Calendar, CalendarX2, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarDays, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
 import type { NotificationDto, NotificationType } from '@forge-loom/shared-types';
 import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
   useMyNotifications,
 } from '../features/notifications/hooks';
+import { NotificationDetailModal } from './NotificationDetailModal';
 
 const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   booking_created: Calendar,
   booking_cancelled: CalendarX2,
   milestone_reviewed: MessageSquare,
   investor_access_granted: Trophy,
+  class_scheduled: CalendarDays,
+  class_updated: CalendarDays,
   session_cancelled: CalendarX2,
   certificate_issued: GraduationCap,
   hr_message: Briefcase,
+  batch_assigned: Layers,
+  resource_shared: FolderOpen,
+  assessment_graded: ClipboardCheck,
+  enrollment_request: UserPlus,
+  enrollment_decided: UserCheck,
 };
 
 function formatRelativeTime(iso: string): string {
@@ -29,9 +38,27 @@ function formatRelativeTime(iso: string): string {
 
 export function NotificationBell() {
   const { data: notifications } = useMyNotifications();
+  const queryClient = useQueryClient();
+  const lastSeenRef = useRef<string | null>(null);
+
+  // A batch, enrollment or grade notification means data on other pages
+  // changed: refresh it so the new batch/course shows without a page reload.
+  useEffect(() => {
+    const newest = notifications?.find((n) =>
+      ['batch_assigned', 'enrollment_decided', 'resource_shared', 'assessment_graded'].includes(n.type)
+    );
+    if (!newest) return;
+    if (lastSeenRef.current && lastSeenRef.current !== newest.id) {
+      for (const key of [['student'], ['batches'], ['assessments'], ['class-resources']]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    }
+    lastSeenRef.current = newest.id;
+  }, [notifications, queryClient]);
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const [open, setOpen] = useState(false);
+  const [selectedNotification, setSelectedNotification] = useState<NotificationDto | null>(null);
 
   const unreadCount = notifications?.filter((n) => !n.read).length ?? 0;
 
@@ -39,6 +66,8 @@ export function NotificationBell() {
     if (!notification.read) {
       markRead.mutate(notification.id);
     }
+    setOpen(false);
+    setSelectedNotification(notification);
   }
 
   return (
@@ -112,6 +141,11 @@ export function NotificationBell() {
           </div>
         </>
       )}
+
+      <NotificationDetailModal
+        notification={selectedNotification}
+        onClose={() => setSelectedNotification(null)}
+      />
     </div>
   );
 }

@@ -9,13 +9,9 @@ export interface PlacementStat {
 export function useCollegePlacements() {
   return useQuery({
     queryKey: ['college', 'placements'],
-    queryFn: async () => {
-      try {
-        const res = await apiRequest<{ placements?: PlacementStat[] }>('/api/colleges/placements');
-        return res.placements ?? [];
-      } catch {
-        return [] as PlacementStat[];
-      }
-    },
+    queryFn: () =>
+      apiRequest<{ placements: PlacementStat[] }>('/api/colleges/mine/placements').then(
+        (response) => response.placements
+      ),
   });
 }

@@ -2,9 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdminUserRowDto,
   AnalyticsDto,
-  CohortDto,
-  CohortPhase as ServerCohortPhase,
-  CollegeDto,
   NationalStatsDto,
 } from '@forge-loom/shared-types';
 import { apiRequest } from '../../lib/apiClient';
@@ -25,32 +22,6 @@ export interface AdminUserRow {
   role: string;
   college: string;
   status: UserStatus;
-}
-
-export type CohortPhase = 'Activation' | 'Bootcamp' | 'Citadel';
-
-export interface AdminCohort {
-  id: string;
-  name: string;
-  college: string;
-  phase: CohortPhase;
-}
-
-const PHASE_TO_CLIENT: Record<ServerCohortPhase, CohortPhase> = {
-  activation: 'Activation',
-  bootcamp: 'Bootcamp',
-  citadel: 'Citadel',
-};
-const PHASE_TO_SERVER: Record<CohortPhase, ServerCohortPhase> = {
-  Activation: 'activation',
-  Bootcamp: 'bootcamp',
-  Citadel: 'citadel',
-};
-const PHASE_ORDER: CohortPhase[] = ['Activation', 'Bootcamp', 'Citadel'];
-
-export function nextPhase(phase: CohortPhase): CohortPhase {
-  const index = PHASE_ORDER.indexOf(phase);
-  return PHASE_ORDER[Math.min(index + 1, PHASE_ORDER.length - 1)] ?? phase;
 }
 
 export function useAnalytics(days = 7) {
@@ -75,7 +46,7 @@ export function useAdminUsers() {
       apiRequest<{ users: AdminUserRowDto[] }>('/api/admin/users').then((r) =>
         r.users.map((u): AdminUserRow => ({
           id: u.id,
-          name: u.email,
+          name: u.name,
           email: u.email,
           role: u.role,
           college: u.collegeName ?? '—',
@@ -95,40 +66,6 @@ export function useUpdateUserStatus() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-    },
-  });
-}
-
-export function useAdminCohorts() {
-  return useQuery({
-    queryKey: ['admin', 'cohorts'],
-    queryFn: async () => {
-      const [{ cohorts }, { colleges }] = await Promise.all([
-        apiRequest<{ cohorts: CohortDto[] }>('/api/cohorts'),
-        apiRequest<{ colleges: CollegeDto[] }>('/api/colleges'),
-      ]);
-      const nameByCollegeId = new Map(colleges.map((c) => [c.id, c.name]));
-
-      return cohorts.map((cohort): AdminCohort => ({
-        id: cohort.id,
-        name: cohort.name,
-        college: nameByCollegeId.get(cohort.collegeId) ?? 'Unknown college',
-        phase: PHASE_TO_CLIENT[cohort.phase],
-      }));
-    },
-  });
-}
-
-export function useAdvanceCohortPhase() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; phase: CohortPhase }) =>
-      apiRequest(`/api/cohorts/${input.id}/phase`, {
-        method: 'PATCH',
-        body: { phase: PHASE_TO_SERVER[input.phase] },
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'cohorts'] });
     },
   });
 }

@@ -7,6 +7,7 @@ import {
   Star,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -19,13 +20,20 @@ import {
   useTodaySessions,
   useUpcomingSessionHighlight,
 } from '../../features/mentor/hooks';
+import type { NotificationItem } from '../../features/mentor/types';
+import {
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+} from '../../features/notifications/hooks';
 import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ProgressDonut } from '../../components/ui/ProgressDonut';
 import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
 import { PageLoading } from '../../components/ui/PageLoading';
+import { NotificationDetailModal } from '../../components/NotificationDetailModal';
 
 const StudentRankingsPanel = lazy(() =>
   import('../../components/mentor/StudentRankingsPanel').then((m) => ({
@@ -53,6 +61,51 @@ export function DashboardPage() {
   const { data: snapshot, isLoading: snapshotLoading } = useProgressSnapshot();
   const { data: notifications, isLoading: notificationsLoading } = useMentorNotifications();
   const { data: highlight, isLoading: highlightLoading } = useUpcomingSessionHighlight();
+  const markNotificationRead = useMarkNotificationRead();
+  const markAllNotificationsRead = useMarkAllNotificationsRead();
+  const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
+  const [allNotificationsOpen, setAllNotificationsOpen] = useState(false);
+  const [notificationFilter, setNotificationFilter] = useState<'all' | 'unread'>('all');
+
+  const allNotifications = notifications ?? [];
+  const recentNotifications = allNotifications.slice(0, 4);
+  const unreadNotificationsCount = allNotifications.filter((n) => n.read === false).length;
+  const modalNotifications =
+    notificationFilter === 'unread'
+      ? allNotifications.filter((n) => n.read === false)
+      : allNotifications;
+
+  function openNotificationDetail(note: NotificationItem) {
+    if (note.read === false) {
+      markNotificationRead.mutate(note.id);
+    }
+    setAllNotificationsOpen(false);
+    setSelectedNotification(note);
+  }
+
+  function renderNotificationRow(note: NotificationItem) {
+    return (
+      <button
+        key={note.id}
+        type="button"
+        onClick={() => openNotificationDetail(note)}
+        className={`flex w-full items-start justify-between gap-2 rounded-lg px-2 py-3 text-left transition-colors hover:bg-slate-50 cursor-pointer ${
+          note.read === false ? 'bg-blue-50/35' : ''
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-slate-800">{note.title}</p>
+          {note.body && (
+            <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{note.body}</p>
+          )}
+          <p className="mt-0.5 text-xs text-slate-400">{note.timeLabel}</p>
+        </div>
+        {note.read === false && (
+          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+        )}
+      </button>
+    );
+  }
 
   if (
     teamStatsLoading ||
@@ -321,24 +374,35 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
-                <Bell size={16} /> Recent Notifications
-              </h2>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+                  <Bell size={16} /> Recent Notifications
+                  {unreadNotificationsCount > 0 && (
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                      {unreadNotificationsCount} new
+                    </span>
+                  )}
+                </h2>
+                {allNotifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotificationFilter('all');
+                      setAllNotificationsOpen(true);
+                    }}
+                    className="text-sm font-medium text-blue-600 hover:underline cursor-pointer shrink-0"
+                  >
+                    View All{allNotifications.length > 4 ? ` (${allNotifications.length})` : ''}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-col divide-y divide-slate-100">
-                {(!notifications || notifications.length === 0) && (
+                {allNotifications.length === 0 && (
                   <p className="py-6 text-center text-xs text-slate-400">
                     No recent notifications.
                   </p>
                 )}
-                {notifications?.map((note) => (
-                  <div key={note.id} className="py-3 first:pt-0 last:pb-0">
-                    <p className="text-sm font-medium text-slate-800">{note.title}</p>
-                    {note.body && (
-                      <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{note.body}</p>
-                    )}
-                    <p className="mt-0.5 text-xs text-slate-400">{note.timeLabel}</p>
-                  </div>
-                ))}
+                {recentNotifications.map(renderNotificationRow)}
               </div>
             </Card>
           </div>
@@ -446,6 +510,86 @@ export function DashboardPage() {
           </div>
         </div>
       )}
+
+      <Modal open={allNotificationsOpen} onClose={() => setAllNotificationsOpen(false)} size="lg">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
+                <Bell size={17} />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">All Notifications</h2>
+                <p className="text-xs text-slate-500">
+                  {allNotifications.length} total · {unreadNotificationsCount} unread
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAllNotificationsOpen(false)}
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              aria-label="Close modal"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setNotificationFilter('all')}
+                className={`rounded-md px-3 py-1 font-medium transition-colors cursor-pointer ${
+                  notificationFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                All ({allNotifications.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotificationFilter('unread')}
+                className={`rounded-md px-3 py-1 font-medium transition-colors cursor-pointer ${
+                  notificationFilter === 'unread'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Unread ({unreadNotificationsCount})
+              </button>
+            </div>
+            {unreadNotificationsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => markAllNotificationsRead.mutate()}
+                disabled={markAllNotificationsRead.isPending}
+                className="text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-[58vh] overflow-y-auto divide-y divide-slate-100 pr-1">
+            {modalNotifications.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-400">
+                {notificationFilter === 'unread'
+                  ? 'All caught up — no unread notifications.'
+                  : 'No notifications yet.'}
+              </p>
+            ) : (
+              modalNotifications.map(renderNotificationRow)
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      <NotificationDetailModal
+        notification={selectedNotification}
+        onClose={() => setSelectedNotification(null)}
+      />
     </div>
   );
 }

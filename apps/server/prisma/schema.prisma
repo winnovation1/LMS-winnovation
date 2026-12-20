@@ -87,6 +87,20 @@ enum AssessmentType {
   assignment
 }
 
+enum ClassResourceType {
+  pdf
+  link
+  assignment
+  slides
+  notes
+  video
+}
+
+enum SubmissionStatus {
+  submitted
+  graded
+}
+
 enum CohortPhase {
   activation
   bootcamp
@@ -135,9 +149,16 @@ enum NotificationType {
   booking_cancelled
   milestone_reviewed
   investor_access_granted
+  class_scheduled
+  class_updated
   session_cancelled
   certificate_issued
   hr_message
+  batch_assigned
+  resource_shared
+  assessment_graded
+  enrollment_request
+  enrollment_decided
 }
 
 enum EventType {
@@ -246,6 +267,14 @@ model User {
   teamsAsMentor     Team[]          @relation("TeamMentor")
   teamsAsTrainer    Team[]          @relation("TeamTrainer")
   loginActivities   LoginActivity[]
+
+  // Batches (Cohort) and class content
+  cohortsAsTrainer      Cohort[]               @relation("CohortTrainer")
+  cohortsAsMentor       Cohort[]               @relation("CohortMentor")
+  cohortMemberships     CohortMember[]         @relation("CohortMemberStudent")
+  classResources        ClassResource[]        @relation("ClassResourceUploader")
+  assessmentSubmissions AssessmentSubmission[] @relation("SubmissionStudent")
+  submissionsGraded     AssessmentSubmission[] @relation("SubmissionGrader")
   // Login history
 
   @@index([role])
@@ -513,6 +542,8 @@ model Course {
   assessments               Assessment[]
   videoProgress             VideoProgress[]
   certificates              Certificate[]
+  cohorts                   Cohort[]
+  classResources            ClassResource[]
 
   @@index([createdBy])
   @@index([trainerId])
@@ -537,16 +568,21 @@ model CourseSession {
   courseId      String
   course        Course              @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   dayNumber     Int
+  title         String?
+  description   String?
   scheduledDate DateTime
+  endsAt        DateTime?
   mode          CourseSessionMode
   status        CourseSessionStatus @default(scheduled)
   cancelReason  String?
+  meetingLink   String?
   trainerId     String?
   trainer       User?               @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
   attendanceRecords AttendanceRecord[]
+  assessments       Assessment[]
 
   @@unique([courseId, dayNumber])
 }
@@ -636,16 +672,31 @@ model VideoProgress {
 }
 
 model Assessment {
-  id            String         @id @default(cuid())
-  courseId      String
-  course        Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  title         String
-  type          AssessmentType
-  scheduledDate DateTime
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id              String         @id @default(cuid())
+  courseId        String
+  course          Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cohortId        String?
+  cohort          Cohort?        @relation(fields: [cohortId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  courseSessionId String?
+  courseSession   CourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  topic           String?
+  title           String
+  type            AssessmentType
+  instructions    String?
+  maxScore        Int            @default(100)
+  attachmentUrl   String?
+  quizQuestions   Json?
+  scheduledDate   DateTime
+  dueDate         DateTime?
+  createdById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
+  submissions AssessmentSubmission[]
+
+  @@unique([courseSessionId, type])
   @@index([courseId])
+  @@index([cohortId])
 }
 
 model Certificate {
@@ -672,17 +723,92 @@ model Certificate {
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model Cohort {
-  id        String      @id @default(cuid())
-  collegeId String
-  college   College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  name      String
-  startDate DateTime
-  endDate   DateTime
-  phase     CohortPhase @default(activation)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id          String      @id @default(cuid())
+  collegeId   String
+  college     College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name        String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  phase       CohortPhase @default(activation)
+  // Batch assignments — one course, one primary trainer and one primary
+  // mentor per batch (Super Admin proposal §4). All optional so existing
+  // phase-only cohorts keep working.
+  courseId    String?
+  course      Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  trainerId   String?
+  trainer     User?       @relation("CohortTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  mentorId    String?
+  mentor      User?       @relation("CohortMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  members     CohortMember[]
+  resources   ClassResource[]
+  assessments Assessment[]
 
   @@index([collegeId])
+  @@index([courseId])
+  @@index([trainerId])
+  @@index([mentorId])
+}
+
+// Student <-> batch membership. Adding a member to a batch that has a course
+// also gives the student an active Enrollment on that course (cohort.service).
+model CohortMember {
+  cohortId  String
+  cohort    Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentId String
+  student   User     @relation("CohortMemberStudent", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  addedById String?
+  createdAt DateTime @default(now())
+
+  @@id([cohortId, studentId])
+  @@index([studentId])
+}
+
+// Class content a trainer / course admin shares with the students of a
+// course, optionally scoped to one batch.
+model ClassResource {
+  id           String            @id @default(cuid())
+  courseId     String
+  course       Course            @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  cohortId     String?
+  cohort       Cohort?           @relation(fields: [cohortId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  uploadedById String?
+  uploadedBy   User?             @relation("ClassResourceUploader", fields: [uploadedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  title        String
+  description  String?
+  type         ClassResourceType
+  url          String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([courseId, createdAt(sort: Desc)])
+  @@index([cohortId])
+}
+
+model AssessmentSubmission {
+  id           String           @id @default(cuid())
+  assessmentId String
+  assessment   Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentId    String
+  student      User             @relation("SubmissionStudent", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  responseUrl  String?
+  notes        String?
+  answers      Json?
+  status       SubmissionStatus @default(submitted)
+  score        Int?
+  feedback     String?
+  submittedAt  DateTime         @default(now())
+  gradedAt     DateTime?
+  gradedById   String?
+  gradedBy     User?            @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
 }
 
 model Team {
@@ -911,6 +1037,7 @@ model Notification {
   title     String
   body      String?
   read      Boolean          @default(false)
+  dedupeKey String?          @unique
   createdAt DateTime         @default(now())
 
   @@index([userId, createdAt(sort: Desc)])
@@ -995,9 +1122,8 @@ model SpeakerTopic {
 // ADMIN / DORMANT
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-// Registered-but-fully-dormant â€” zero controllers/routes/services reference
-// this today. Table exists for schema completeness only; the data migration
-// script gets an empty no-op step for it (no source data exists).
+// Placement writes and the HR workflow remain unimplemented. Existing placed
+// rows are read by the college dashboard's aggregate placement statistics.
 model Placement {
   id        String          @id @default(cuid())
   studentId String

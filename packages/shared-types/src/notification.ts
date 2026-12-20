@@ -3,9 +3,16 @@ export type NotificationType =
   | 'booking_cancelled'
   | 'milestone_reviewed'
   | 'investor_access_granted'
+  | 'class_scheduled'
+  | 'class_updated'
   | 'session_cancelled'
   | 'certificate_issued'
-  | 'hr_message';
+  | 'hr_message'
+  | 'batch_assigned'
+  | 'resource_shared'
+  | 'assessment_graded'
+  | 'enrollment_request'
+  | 'enrollment_decided';
 
 export interface NotificationDto {
   id: string;

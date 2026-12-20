@@ -85,6 +85,8 @@ export interface WeeklyProgress {
   changeLabel: string;
   points: number[];
   dayLabels: string[];
+  /** Local calendar date (YYYY-MM-DD) of each point — the current Mon–Sun week. */
+  dates?: string[];
 }
 
 export interface LearningStreak {
@@ -192,4 +194,5 @@ export interface CalendarEntry {
   category?: CalendarCategory;
   categoryLabel?: string;
   notes?: string;
+  joinUrl?: string;
 }

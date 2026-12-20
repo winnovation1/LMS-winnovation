@@ -344,13 +344,10 @@ export async function getMyCertificateDownload(
 }
 
 function sanitizeFilenamePart(value: string): string {
-  const sanitized = Array.from(value)
-    .map((character) => {
-      const code = character.charCodeAt(0);
-      return /[<>:"/\\|?*]/.test(character) || code < 32 ? ' ' : character;
-    })
-    .join('');
-  return sanitized
+  return value
+    // Control characters are stripped on purpose: they are invalid in filenames.
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

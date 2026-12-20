@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
   AttendanceHistoryEntryDto,
@@ -8,6 +8,7 @@ import type {
   CourseDto,
   CourseListPageDto,
   CourseProgressDto,
+  CourseSessionDto,
   CreateEnrollmentResponseDto,
   EnrollmentDto,
   EventDto,
@@ -35,11 +36,9 @@ import type {
   WeeklyProgress,
 } from './types';
 
-// Each hook below is a thin useQuery wrapper around static mock data — Phase
-// 3+ backend (Citadel, sessions, events) doesn't exist yet. Swapping to the
-// real API later means replacing each queryFn with an apiRequest() call; the
-// pages consuming these hooks don't need to change. `useStudentCourses` below
-// is the one hook already swapped over, by Phase 2.
+// Each hook below is a thin useQuery wrapper around the real API
+// (enrollments, catalog, progress, sprints, bookings, events, certificates);
+// the pages consuming these hooks never call apiRequest directly.
 
 export function useStudentStats() {
   return useQuery({
@@ -353,10 +352,28 @@ export function useStudentActivity() {
   });
 }
 
+const WEEK_DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Monday–Sunday of the week containing `now`, at local midnight. */
+function currentWeekDays(now = new Date()): Date[] {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return Array.from(
+    { length: 7 },
+    (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+  );
+}
+
+function localDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function useWeeklyProgress() {
   return useQuery({
     queryKey: ['student', 'weekly-progress'],
     queryFn: async (): Promise<WeeklyProgress> => {
+      const week = currentWeekDays();
+      const dates = week.map(localDateKey);
       try {
         const enrollRes = await apiRequest<{ enrollments: EnrollmentDto[] }>('/api/enrollments/mine');
         const courseIds = Array.from(
@@ -372,7 +389,8 @@ export function useWeeklyProgress() {
             totalPercent: 0,
             changeLabel: 'No sessions yet',
             points: [0, 0, 0, 0, 0, 0, 0],
-            dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            dayLabels: WEEK_DAY_LABELS,
+            dates,
           };
         }
 
@@ -384,21 +402,38 @@ export function useWeeklyProgress() {
           )
         );
 
-        const records = results.flatMap((r) => r.attendance ?? []);
+        // Only sessions with attendance marked count (null = not held/marked yet).
+        const records = results
+          .flatMap((r) => r.attendance ?? [])
+          .filter((r) => r.status !== null);
+        const percentOf = (rows: typeof records) =>
+          rows.length > 0
+            ? Math.round((rows.filter((r) => r.status === 'present').length / rows.length) * 100)
+            : 0;
         const present = records.filter((r) => r.status === 'present').length;
-        const pct = records.length > 0 ? Math.round((present / records.length) * 100) : 0;
+
+        // Each day's point is the attendance rate over sessions held up to the end of that day.
+        const points = week.map((day) => {
+          const endOfDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+          return percentOf(
+            records.filter((r) => new Date(r.session.scheduledDate).getTime() < endOfDay)
+          );
+        });
+
         return {
-          totalPercent: pct,
+          totalPercent: percentOf(records),
           changeLabel: records.length > 0 ? `${present}/${records.length} sessions` : 'No sessions yet',
-          points: [0, 0, 0, 0, 0, 0, pct],
-          dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          points,
+          dayLabels: WEEK_DAY_LABELS,
+          dates,
         };
       } catch {
         return {
           totalPercent: 0,
           changeLabel: 'No data yet',
           points: [0, 0, 0, 0, 0, 0, 0],
-          dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          dayLabels: WEEK_DAY_LABELS,
+          dates,
         };
       }
     },
@@ -426,7 +461,7 @@ export function useLearningStreak() {
   });
 }
 // Citadel's real model only has 3 cycles (the 3-sprint investor-unlock rule)
-// — the mock's 4th placeholder sprint/phase label doesn't carry over.
+// — there is no 4th sprint/phase label.
 export const SPRINT_PHASE_LABELS = [
   'Ideation & Research',
   'Development & Prototyping',
@@ -909,8 +944,9 @@ type CalendarEntryItem = {
   timeLabel: string;
   location: string;
   date: string;
-  category: 'event';
+  category: 'event' | 'course';
   categoryLabel: string;
+  joinUrl?: string;
 };
 function eventToCalendarEntry(e: EventDto): CalendarEntryItem {
   const start = new Date(e.scheduledAt);
@@ -941,6 +977,42 @@ export function useCalendarEntries() {
       }
     },
   });
+}
+
+export function useStudentClasses() {
+  const coursesQuery = useStudentCourses();
+  const sessionQueries = useQueries({
+    queries: (coursesQuery.data ?? []).map((course) => ({
+      queryKey: ['student', 'classes', course.id],
+      queryFn: () =>
+        apiRequest<{ sessions: CourseSessionDto[] }>(`/api/courses/${course.id}/sessions`).then(
+          (response) => response.sessions
+        ),
+    })),
+  });
+  const classes = (coursesQuery.data ?? []).flatMap((course, index) =>
+    (sessionQueries[index]?.data ?? [])
+      .filter((session) => session.status !== 'cancelled')
+      .map((session): CalendarEntryItem => {
+        const start = new Date(session.scheduledDate);
+        const pad = (value: number) => String(value).padStart(2, '0');
+        return {
+          id: `class-${session.id}`,
+          title: session.topic || `Day ${session.dayNumber}`,
+          subtitle: course.name,
+          timeLabel: start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+          location: session.meetingLink ? 'Online' : session.mode === 'offline' ? 'In person' : 'Online',
+          date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+          category: 'course',
+          categoryLabel: 'Class',
+          joinUrl: session.meetingLink ?? undefined,
+        };
+      })
+  );
+  return {
+    data: classes,
+    isLoading: coursesQuery.isLoading || sessionQueries.some((query) => query.isLoading),
+  };
 }
 
 export function useCourseDetail(courseId: string | undefined) {
