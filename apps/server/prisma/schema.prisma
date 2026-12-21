@@ -137,6 +137,8 @@ enum NotificationType {
   investor_access_granted
   session_cancelled
   certificate_issued
+  batch_assigned
+  hr_message
 }
 
 enum EventType {
