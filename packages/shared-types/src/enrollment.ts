@@ -13,6 +13,7 @@ export interface EnrollmentCourseSummaryDto {
   durationDays: number;
   price: number;
   currency: string;
+  timeSpent?: string;
 }
 
 export interface EnrollmentDto {

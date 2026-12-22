@@ -86,6 +86,7 @@ function toCourseSummary(enrollment: EnrollmentDto, index: number): CourseSummar
     id: enrollment.courseId,
     name: enrollment.course?.title ?? 'Course',
     level: 'Beginner',
+    timeSpent: enrollment.course?.timeSpent,
     status: enrollmentStatusToCourseStatus(enrollment.status),
     progressPercent: enrollment.status === 'completed' ? 100 : 0,
     updatedLabel: enrollment.enrolledAt

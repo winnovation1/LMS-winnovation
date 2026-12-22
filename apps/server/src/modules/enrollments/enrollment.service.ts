@@ -12,7 +12,7 @@ import type { VerifyPaymentInput } from './enrollment.validation.js';
 
 export interface EnrollmentWithCourse {
   enrollment: Enrollment;
-  course: CourseWithSyllabus;
+ course: CourseWithSyllabus & { timeSpent?: string };
 }
 
 export interface EnrollmentWithOrder extends EnrollmentWithCourse {
@@ -114,7 +114,11 @@ export async function verifyEnrollmentPayment(
 
   return { enrollment: updated, course };
 }
-
+function formatTimeSpent(totalSeconds: number): string {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  return`${hours}h ${minutes}m`;
+}
 export async function listMyEnrollments(studentId: string): Promise<EnrollmentWithCourse[]> {
   const enrollments = await prisma.enrollment.findMany({
     where: { studentId },
@@ -124,13 +128,34 @@ export async function listMyEnrollments(studentId: string): Promise<EnrollmentWi
     where: { id: { in: enrollments.map((e) => e.courseId) } },
     include: SYLLABUS_INCLUDE,
   });
+  const progressRows = await prisma.videoProgress.findMany({
+    where: {
+      studentId,
+      courseId: { in: enrollments.map((e) => e.courseId) },
+    },
+    select: { courseId: true, lastPositionSeconds: true },
+  });
+
+  const secondsByCourse = new Map<string, number>();
+  for (const p of progressRows) {
+    secondsByCourse.set(
+      p.courseId,
+      (secondsByCourse.get(p.courseId) ?? 0) + p.lastPositionSeconds,
+    );
+  }
   const courseById = new Map(courses.map((course) => [course.id, course]));
 
   const rows: EnrollmentWithCourse[] = [];
   for (const enrollment of enrollments) {
     const course = courseById.get(enrollment.courseId);
     if (course) {
-      rows.push({ enrollment, course });
+    rows.push({
+        enrollment,
+        course: {
+          ...course,
+          timeSpent: formatTimeSpent(secondsByCourse.get(enrollment.courseId) ?? 0),
+        },
+      });
     }
   }
   return rows;
