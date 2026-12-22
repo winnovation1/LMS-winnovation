@@ -1,0 +1,77 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Student</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;color:#15213D;background:#fff}
+.page{width:1600px;height:1130px;padding:44px 52px 36px;position:relative;overflow:hidden;
+  background:radial-gradient(1200px 500px at 100% 0%,#EAF1FF 0%,rgba(234,241,255,0) 60%),linear-gradient(180deg,#FBFDFF,#F4F8FF)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:#2161F5;font-size:20px;letter-spacing:-.3px}
+.brand small{color:#8A9BB7;font-size:12px;font-weight:700;letter-spacing:1.5px}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-weight:700;font-size:15px;background:#EAF2FF;color:#2161F5;border:1px solid #D4E3FF}
+h1{font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-1px;margin-top:18px}
+h1 span{color:#2161F5}
+.lead{font-size:18px;color:#53627C;margin-top:10px;max-width:760px;line-height:1.5}
+.underline{width:140px;height:5px;border-radius:9px;background:linear-gradient(90deg,#2161F5,#7AA5FF);margin-top:16px}
+.grid{display:grid;grid-template-columns:660px 1fr;gap:34px;margin-top:24px;align-items:start}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start}
+.card{background:#fff;border:1px solid #E3EAF5;border-radius:18px;padding:16px 18px;box-shadow:0 6px 20px rgba(33,97,245,.06)}
+.card .ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#EAF2FF;color:#2161F5;margin-bottom:10px}
+.card h3{font-size:16px;font-weight:700;margin-bottom:5px}
+.card p{font-size:13.5px;color:#5B6B85;line-height:1.45}
+.shot{background:#fff;border:1px solid #DCE5F3;border-radius:18px;box-shadow:0 20px 50px rgba(21,33,61,.14);overflow:hidden}
+.shot .bar{height:30px;background:#F1F5FB;border-bottom:1px solid #E3EAF5;display:flex;align-items:center;gap:7px;padding:0 14px}
+.shot .bar i{width:10px;height:10px;border-radius:50%;background:#D5DEEB;display:block}
+.shot .bar em{margin-left:12px;font-style:normal;font-size:12px;color:#8A9BB7}
+.shot img{display:block;width:100%;height:430px;object-fit:cover;object-position:top left}
+.shot2 .shot img{height:150px}
+.shot2{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cap{font-size:12px;color:#8A9BB7;text-align:center;margin-top:6px}
+.flow{position:absolute;left:52px;right:52px;bottom:70px}
+.flow h2{font-size:17px;font-weight:800;margin-bottom:12px;color:#15213D}
+.steps{display:flex;align-items:stretch;gap:10px}
+.step{flex:1;background:#fff;border:1px solid #E3EAF5;border-radius:16px;padding:14px 16px;box-shadow:0 4px 14px rgba(33,97,245,.05)}
+.step b{display:inline-flex;width:30px;height:30px;border-radius:50%;background:#2161F5;color:#fff;align-items:center;justify-content:center;font-size:15px;margin-bottom:8px}
+.step h4{font-size:15px;margin-bottom:4px}
+.step p{font-size:12.5px;color:#5B6B85;line-height:1.4}
+.arrow{display:flex;align-items:center;color:#2161F5;font-size:26px;font-weight:300}
+.foot{position:absolute;left:52px;right:52px;bottom:24px;display:flex;justify-content:space-between;font-size:13px;color:#8A9BB7}
+.foot b{color:#53627C}
+/* platform page */
+.cols{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:30px;min-height:600px}
+.col{background:#fff;border:1px solid #E3EAF5;border-radius:20px;padding:16px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(33,97,245,.07);position:relative}
+.col .num{display:flex;align-items:center;gap:10px}
+.col .num b{width:36px;height:36px;border-radius:50%;background:#2161F5;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.col .num h3{font-size:16px;line-height:1.2}
+.col img{width:100%;border-radius:10px;border:1px solid #E3EAF5;margin:12px 0 10px;height:190px;object-fit:cover;object-position:top left}
+.col ul{list-style:none;font-size:13px;color:#33425C;line-height:1.45;flex:1}
+.col li{display:flex;gap:7px;margin-bottom:7px}
+.col li:before{content:'';flex:none;width:15px;height:15px;margin-top:2px;border-radius:50%;background:#22A06B url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='m6 12 4 4 8-8'/%3E%3C/svg%3E") center/11px no-repeat}
+.role{margin-top:10px;text-align:center;font-weight:700;font-size:13px;padding:9px;border-radius:12px;background:#EAF2FF;color:#2161F5}
+.col:not(:last-child):after{content:'›';position:absolute;right:-12px;top:22px;font-size:30px;color:#2161F5;font-weight:300}
+.roles{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:22px}
+.r{background:#15213D;color:#fff;border-radius:16px;padding:14px}
+.r h4{font-size:14px;display:flex;gap:8px;align-items:center;color:#9CC0FF}
+.r p{font-size:12.5px;line-height:1.45;color:#D7E2F5;margin-top:6px}
+.kpis{display:flex;gap:12px;margin-top:20px}
+.kpi{flex:1;background:#fff;border:1px dashed #C9D8F2;border-radius:14px;padding:12px 16px;font-size:13px;color:#53627C}
+.kpi b{display:block;font-size:15px;color:#15213D;margin-bottom:2px}
+</style></head><body>
+<div class="page">
+  <div class="top">
+    <div class="brand">FORGE <small>LMS</small></div>
+    <div class="pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 9 12 4 2 9l10 5 10-5Z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/></svg> Student</div>
+  </div>
+  <h1>Student — <span>learns, builds and gets certified</span></h1>
+  <p class="lead">Sees their batch, learns from video lessons, submits assignments, works with a mentor and earns a verifiable certificate.</p>
+  <div class="underline"></div>
+  <div class="grid">
+    <div class="cards"><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></div><h3>My Batches</h3><p>Batch, course, trainer, mentor, dates and classmates — with one-click shortcuts.</p></div><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg></div><h3>Learn</h3><p>Video lessons with real watch-time tracking; offline courses track attendance.</p></div><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></div><h3>Class content</h3><p>PDFs and links shared by the trainer, right under the course player.</p></div><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><h3>Assignments</h3><p>Submit a file, link or written answer; see score and feedback.</p></div><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15 5 11l2-3h4l6-5c2 0 3 1 3 3l-5 6v4l-3 2-4-4Z"/></svg></div><h3>Citadel &amp; mentor</h3><p>Team sprints, milestone submissions and 1-on-1 mentor sessions.</p></div><div class="card"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/></svg></div><h3>Certificates</h3><p>Download the PDF; anyone can verify it with the QR code or link.</p></div></div>
+    <div>
+      <div class="shot"><div class="bar"><i></i><i></i><i></i><em>forge-lms / student</em></div>
+        <img src="../screenshots/student-home.jpg"></div>
+      <div class="cap">Student home</div>
+      <div class="shot2"><div><div class="shot"><img src="../screenshots/student-batches.jpg"></div><div class="cap">My Batches</div></div><div><div class="shot"><img src="../screenshots/student-assignments.jpg"></div><div class="cap">Assignments</div></div></div>
+    </div>
+  </div>
+  <div class="flow"><h2>Workflow</h2><div class="steps"><div class="step"><b>1</b><h4>Log in</h4><p>Get notified: &quot;added to batch&quot;</p></div><div class="arrow">›</div><div class="step"><b>2</b><h4>Open batch</h4><p>My Batches → Open course</p></div><div class="arrow">›</div><div class="step"><b>3</b><h4>Learn</h4><p>Watch lessons, read class content</p></div><div class="arrow">›</div><div class="step"><b>4</b><h4>Submit</h4><p>Assignments → Submit</p></div><div class="arrow">›</div><div class="step"><b>5</b><h4>Certify</h4><p>Complete course → certificate + QR</p></div></div></div>
+  <div class="foot"><span>Demo login: <b>priya.nair@forgeloom.dev</b> · password <b>test1234</b></span><span>Progress, grades and attendance roll up to every dashboard</span></div>
+</div></body></html>

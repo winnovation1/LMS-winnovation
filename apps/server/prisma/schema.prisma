@@ -8,9 +8,9 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // ENUMS (one per Mongoose `enum:` field, values verbatim)
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 enum Role {
   student
@@ -87,6 +87,20 @@ enum AssessmentType {
   assignment
 }
 
+enum ClassResourceType {
+  pdf
+  link
+  assignment
+  slides
+  notes
+  video
+}
+
+enum SubmissionStatus {
+  submitted
+  graded
+}
+
 enum CohortPhase {
   activation
   bootcamp
@@ -138,6 +152,11 @@ enum NotificationType {
   session_cancelled
   certificate_issued
   hr_message
+  batch_assigned
+  resource_shared
+  assessment_graded
+  enrollment_request
+  enrollment_decided
 }
 
 enum EventType {
@@ -151,6 +170,13 @@ enum AccessRequestStatus {
   pending
   approved
   denied
+}
+
+enum TrainerEnrollmentRequestStatus {
+  pending
+  approved
+  rejected
+  paid
 }
 
 enum SpeakerTopicStatus {
@@ -172,147 +198,160 @@ enum PlacementStatus {
   placed
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // IDENTITY / PROFILES
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model User {
-  id                   String     @id @default(cuid())
-  email                String     @unique
-  passwordHash         String
-  role                 Role
-  status               UserStatus @default(active)
-  collegeId            String?
-  college              College?   @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  mfaEnabled           Boolean    @default(false)
-  refreshTokenVersion  Int        @default(0)
-  lastLoginAt          DateTime?
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
+  id                  String     @id @default(cuid())
+  email               String     @unique
+  passwordHash        String
+  role                Role
+  status              UserStatus @default(active)
+  collegeId           String?
+  college             College?   @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  mfaEnabled          Boolean    @default(false)
+  refreshTokenVersion Int        @default(0)
+  lastLoginAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
 
   // 1-1 role profiles (Cascade: profile has no purpose without the account)
-  studentProfile          StudentProfile?
-  mentorProfile           MentorProfile?
-  trainerProfile          TrainerProfile?
-  speakerProfile          SpeakerProfile?
-  hrProfile               HrProfile?
-  sponsorProfile          SponsorProfile?
-  collegeProfile          CollegeProfile?
-  communityLeaderProfile  CommunityLeaderProfile?
-  mediaPartnerProfile     MediaPartnerProfile?
-  memberProfile           MemberProfile?
-  courseAdminProfile      CourseAdminProfile?
+  studentProfile         StudentProfile?
+  mentorProfile          MentorProfile?
+  trainerProfile         TrainerProfile?
+  speakerProfile         SpeakerProfile?
+  hrProfile              HrProfile?
+  sponsorProfile         SponsorProfile?
+  collegeProfile         CollegeProfile?
+  communityLeaderProfile CommunityLeaderProfile?
+  mediaPartnerProfile    MediaPartnerProfile?
+  memberProfile          MemberProfile?
+  courseAdminProfile     CourseAdminProfile?
 
   // Reverse relations used as "actor" across the app (Restrict — see §2)
-  markedAttendance        AttendanceRecord[]      @relation("AttendanceMarkedBy")
-  attendanceAsStudent     AttendanceRecord[]      @relation("AttendanceStudent")
-  enrollments             Enrollment[]
-  videoProgress           VideoProgress[]
-  certificates            Certificate[]
-  scoreEvents             ScoreEvent[]
-  bookingsRequested       Booking[]               @relation("BookingRequester")
-  bookingsAsMentor        Booking[]               @relation("BookingMentor")
-  notifications           Notification[]
-  communityPosts          CommunityPost[]
-  eventsHosted            Event[]                 @relation("EventHost")
-  eventRegistrations      EventRegistration[]
-  accessRequestsMade      AccessRequest[]
-  speakerTopics           SpeakerTopic[]
-  bookmarks               Bookmark[]
-  interestExpressions     InterestExpression[]
-  placements              Placement[]
-  teamMemberships         TeamMember[]
-  communityMemberOf       CommunityMember[]
-  communityVolunteerOf    CommunityVolunteer[]
-  postedProblemStatements ProblemStatement[]      @relation("ProblemStatementPostedBy")
-  milestoneFeedbackGiven  MilestoneFeedback[]
-  talentShortlists        TalentShortlist[]
-  hrMessagesSent          HrMessage[]             @relation("HrMessageSender")
-  hrMessagesReceived      HrMessage[]             @relation("HrMessageRecipient")
+  markedAttendance                  AttendanceRecord[]         @relation("AttendanceMarkedBy")
+  attendanceAsStudent               AttendanceRecord[]         @relation("AttendanceStudent")
+  enrollments                       Enrollment[]
+  videoProgress                     VideoProgress[]
+  certificates                      Certificate[]
+  scoreEvents                       ScoreEvent[]
+  bookingsRequested                 Booking[]                  @relation("BookingRequester")
+  bookingsAsMentor                  Booking[]                  @relation("BookingMentor")
+  notifications                     Notification[]
+  communityPosts                    CommunityPost[]
+  eventsHosted                      Event[]                    @relation("EventHost")
+  eventRegistrations                EventRegistration[]
+  accessRequestsMade                AccessRequest[]
+  trainerEnrollmentRequestsMade     TrainerEnrollmentRequest[] @relation("EnrollmentRequestTrainer")
+  trainerEnrollmentRequestsReceived TrainerEnrollmentRequest[] @relation("EnrollmentRequestStudent")
+  trainerEnrollmentRequestsReviewed TrainerEnrollmentRequest[] @relation("EnrollmentRequestReviewer")
+  speakerTopics                     SpeakerTopic[]
+  bookmarks                         Bookmark[]
+  interestExpressions               InterestExpression[]
+  placements                        Placement[]
+  teamMemberships                   TeamMember[]
+  communityMemberOf                 CommunityMember[]
+  communityVolunteerOf              CommunityVolunteer[]
+  postedProblemStatements           ProblemStatement[]         @relation("ProblemStatementPostedBy")
+  milestoneFeedbackGiven            MilestoneFeedback[]
+  talentShortlists                  TalentShortlist[]
+  hrMessagesSent                    HrMessage[]                @relation("HrMessageSender")
+  hrMessagesReceived                HrMessage[]                @relation("HrMessageRecipient")
 
-  // Soft/nullable "assigned to" relations (SetNull — see §2)
-  coursesAsTrainer        Course[]                @relation("CourseTrainer")
-  sessionsAsTrainer       CourseSession[]         @relation("CourseSessionTrainer")
-  teamsAsMentor           Team[]                  @relation("TeamMentor")
-  teamsAsTrainer          Team[]                  @relation("TeamTrainer")
+  // Soft/nullable "assigned to" relations (SetNull â€” see Â§2)
+  coursesAsTrainer  Course[]        @relation("CourseTrainer")
+  sessionsAsTrainer CourseSession[] @relation("CourseSessionTrainer")
+  teamsAsMentor     Team[]          @relation("TeamMentor")
+  teamsAsTrainer    Team[]          @relation("TeamTrainer")
+  loginActivities   LoginActivity[]
+
+  // Batches (Cohort) and class content
+  cohortsAsTrainer      Cohort[]               @relation("CohortTrainer")
+  cohortsAsMentor       Cohort[]               @relation("CohortMentor")
+  cohortMemberships     CohortMember[]         @relation("CohortMemberStudent")
+  classResources        ClassResource[]        @relation("ClassResourceUploader")
+  assessmentSubmissions AssessmentSubmission[] @relation("SubmissionStudent")
+  submissionsGraded     AssessmentSubmission[] @relation("SubmissionGrader")
+  // Login history
 
   @@index([role])
 }
 
 model StudentProfile {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  collegeId      String?
-  college        College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  name           String
-  course         String?
-  mentorId       String?
-  mentor         MentorProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  builderScore   Int      @default(0)
-  skills         String[] @default([])
-  domain         String?
-  linkedIn       String?
-  // Gamification — cosmetic only, does not feed builderScore.
-  currentStreak  Int      @default(0)
-  xp             Int      @default(0)
-  streakHistory  Boolean[] @default([])
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String         @id @default(cuid())
+  userId        String         @unique
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId     String?
+  college       College?       @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name          String
+  course        String?
+  mentorId      String?
+  mentor        MentorProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  builderScore  Int            @default(0)
+  skills        String[]       @default([])
+  domain        String?
+  linkedIn      String?
+  // Gamification â€” cosmetic only, does not feed builderScore.
+  currentStreak Int            @default(0)
+  xp            Int            @default(0)
+  streakHistory Boolean[]      @default([])
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   teamMemberships TeamMember[]
   shortlistedBy   TalentShortlist[]
 
-  // Talent Pool scoping/filter — mirrors Mongo compound index {collegeId,domain,builderScore desc}
+  // Talent Pool scoping/filter â€” mirrors Mongo compound index {collegeId,domain,builderScore desc}
   @@index([collegeId, domain, builderScore(sort: Desc)])
 }
 
 model MentorProfile {
-  id         String   @id @default(cuid())
-  userId     String   @unique
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  collegeId  String?
-  college    College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  expertise  String[] @default([])
-  bio        String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId String?
+  college   College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  expertise String[] @default([])
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  // Derived — replaces Mongo's stored `assignedStudents[]` (see §0.3)
-  students   StudentProfile[]
+  // Derived â€” replaces Mongo's stored `assignedStudents[]` (see Â§0.3)
+  students StudentProfile[]
 
   @@index([collegeId])
 }
 
 model TrainerProfile {
-  id         String   @id @default(cuid())
-  userId     String   @unique
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  collegeId  String?
-  college    College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  expertise  String[] @default([])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  collegeId String?
+  college   College? @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  expertise String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  // NOTE: `assignedTeams[]` deliberately dropped — derive via
-  // `User.teamsAsTrainer` using this profile's `userId` (see §0.3).
+  // NOTE: `assignedTeams[]` deliberately dropped â€” derive via
+  // `User.teamsAsTrainer` using this profile's `userId` (see Â§0.3).
 
   @@index([collegeId])
 }
 
 model SpeakerProfile {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  topics        String[] @default([])
-  bio           String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  topics    String[] @default([])
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  pastSessions  SpeakerPastSession[]
+  pastSessions SpeakerPastSession[]
 }
 
-// Dormant join table (schema completeness — `pastSessions` is never read or
+// Dormant join table (schema completeness â€” `pastSessions` is never read or
 // written anywhere in the current codebase, same status as `Placement`).
 model SpeakerPastSession {
   speakerProfileId String
@@ -333,7 +372,7 @@ model HrProfile {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  placements     Placement[]
+  placements Placement[]
 }
 
 // An HR user's saved candidates from the Talent Pool. Keyed on the student
@@ -386,12 +425,12 @@ model CollegeProfile {
 }
 
 model CommunityLeaderProfile {
-  id         String   @id @default(cuid())
-  userId     String   @unique
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  orgName    String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  orgName   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   members    CommunityMember[]
   volunteers CommunityVolunteer[]
@@ -412,7 +451,7 @@ model CommunityMember {
 }
 
 // Normalizes CommunityLeaderProfile.volunteerNetwork[] (many-to-many,
-// dormant — never read/written in the current codebase; modeled for
+// dormant â€” never read/written in the current codebase; modeled for
 // schema completeness, same status as Placement).
 model CommunityVolunteer {
   communityLeaderProfileId String
@@ -454,9 +493,9 @@ model CourseAdminProfile {
   coursesCreated Course[]
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // COURSES / ENROLLMENT / SESSIONS
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model College {
   id          String             @id @default(cuid())
@@ -466,39 +505,43 @@ model College {
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
-  users            User[]
-  studentProfiles  StudentProfile[]
-  mentorProfiles   MentorProfile[]
-  trainerProfiles  TrainerProfile[]
-  collegeProfiles  CollegeProfile[]
-  cohorts          Cohort[]
-  teams            Team[]
-  events           Event[]
+  users                     User[]
+  studentProfiles           StudentProfile[]
+  mentorProfiles            MentorProfile[]
+  trainerProfiles           TrainerProfile[]
+  collegeProfiles           CollegeProfile[]
+  cohorts                   Cohort[]
+  teams                     Team[]
+  events                    Event[]
+  trainerEnrollmentRequests TrainerEnrollmentRequest[]
 }
 
 model Course {
-  id           String             @id @default(cuid())
-  title        String
-  description  String?
-  createdBy    String
-  courseAdmin  CourseAdminProfile @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  deliveryMode CourseDeliveryMode
+  id            String             @id @default(cuid())
+  title         String
+  description   String?
+  createdBy     String
+  courseAdmin   CourseAdminProfile @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  deliveryMode  CourseDeliveryMode
   durationHours Int
   durationDays  Int
-  price        Decimal            @db.Decimal(10, 2)
-  currency     String             @default("INR")
-  status       CourseStatus       @default(draft)
-  trainerId    String?
-  trainer      User?              @relation("CourseTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  price         Decimal            @db.Decimal(10, 2)
+  currency      String             @default("INR")
+  status        CourseStatus       @default(draft)
+  trainerId     String?
+  trainer       User?              @relation("CourseTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
-  syllabus     SyllabusDay[]
-  sessions     CourseSession[]
-  enrollments  Enrollment[]
-  assessments  Assessment[]
-  videoProgress VideoProgress[]
-  certificates Certificate[]
+  syllabus                  SyllabusDay[]
+  sessions                  CourseSession[]
+  enrollments               Enrollment[]
+  trainerEnrollmentRequests TrainerEnrollmentRequest[]
+  assessments               Assessment[]
+  videoProgress             VideoProgress[]
+  certificates              Certificate[]
+  cohorts                   Cohort[]
+  classResources            ClassResource[]
 
   @@index([createdBy])
   @@index([trainerId])
@@ -507,30 +550,30 @@ model Course {
 
 // Normalizes Course.syllabus[] (embedded subdocs).
 model SyllabusDay {
-  id              String  @id @default(cuid())
-  courseId        String
-  course          Course  @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  dayNumber       Int
-  title           String
-  description     String?
-  youtubeVideoId  String?
+  id             String  @id @default(cuid())
+  courseId       String
+  course         Course  @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  dayNumber      Int
+  title          String
+  description    String?
+  youtubeVideoId String?
 
   @@unique([courseId, dayNumber])
 }
 
 model CourseSession {
-  id            String               @id @default(cuid())
+  id            String              @id @default(cuid())
   courseId      String
-  course        Course               @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  course        Course              @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   dayNumber     Int
   scheduledDate DateTime
   mode          CourseSessionMode
-  status        CourseSessionStatus  @default(scheduled)
+  status        CourseSessionStatus @default(scheduled)
   cancelReason  String?
   trainerId     String?
-  trainer       User?                @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
+  trainer       User?               @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   attendanceRecords AttendanceRecord[]
 
@@ -538,38 +581,67 @@ model CourseSession {
 }
 
 model Enrollment {
-  id              String            @id @default(cuid())
+  id              String           @id @default(cuid())
   studentId       String
-  student         User              @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  student         User             @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   courseId        String
-  course          Course            @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  status          EnrollmentStatus  @default(pending_payment)
+  course          Course           @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  status          EnrollmentStatus @default(pending_payment)
   razorpayOrderId String?
   paymentRef      String?
-  paymentAmount   Decimal           @db.Decimal(10, 2)
-  enrolledAt      DateTime          @default(now())
+  paymentAmount   Decimal          @db.Decimal(10, 2)
+  enrolledAt      DateTime         @default(now())
   completedAt     DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
-  certificate     Certificate?
+  certificate Certificate?
 
   @@index([courseId])
   @@index([studentId, createdAt(sort: Desc)])
 }
 
-model AttendanceRecord {
-  id        String            @id @default(cuid())
-  sessionId String
-  session   CourseSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+model TrainerEnrollmentRequest {
+  id String @id @default(cuid())
+
+  trainerId String
+  trainer   User   @relation("EnrollmentRequestTrainer", fields: [trainerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
   studentId String
-  student   User              @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  student   User   @relation("EnrollmentRequestStudent", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  collegeId String
+  college   College @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  reviewerId String?
+  reviewer   User?   @relation("EnrollmentRequestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  status      TrainerEnrollmentRequestStatus @default(pending)
+  requestedAt DateTime                       @default(now())
+  decidedAt   DateTime?
+  createdAt   DateTime                       @default(now())
+  updatedAt   DateTime                       @updatedAt
+
+  @@unique([studentId, courseId])
+  @@index([collegeId, status, requestedAt])
+  @@index([trainerId, requestedAt])
+}
+
+model AttendanceRecord {
+  id        String           @id @default(cuid())
+  sessionId String
+  session   CourseSession    @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  studentId String
+  student   User             @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   status    AttendanceStatus
-  markedAt  DateTime          @default(now())
+  markedAt  DateTime         @default(now())
   markedBy  String
-  marker    User              @relation("AttendanceMarkedBy", fields: [markedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  marker    User             @relation("AttendanceMarkedBy", fields: [markedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
   @@unique([sessionId, studentId])
   @@index([studentId, markedAt(sort: Desc)])
@@ -596,70 +668,154 @@ model Assessment {
   id            String         @id @default(cuid())
   courseId      String
   course        Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cohortId      String?
+  cohort        Cohort?        @relation(fields: [cohortId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   title         String
   type          AssessmentType
+  instructions  String?
+  maxScore      Int            @default(100)
+  attachmentUrl String?
   scheduledDate DateTime
+  dueDate       DateTime?
+  createdById   String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
+  submissions AssessmentSubmission[]
+
   @@index([courseId])
+  @@index([cohortId])
 }
 
 model Certificate {
-  id            String     @id @default(cuid())
-  studentId     String
-  student       User       @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  courseId      String
-  course        Course     @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  enrollmentId  String     @unique
-  enrollment    Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  courseTitle   String
-  issuingBody   String
-  token         String     @unique
-  pdfKey        String
-  issuedAt      DateTime   @default(now())
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  id           String     @id @default(cuid())
+  studentId    String
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseId     String
+  course       Course     @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  enrollmentId String     @unique
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseTitle  String
+  issuingBody  String
+  token        String     @unique
+  pdfKey       String
+  issuedAt     DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   @@index([studentId])
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // CITADEL
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model Cohort {
-  id        String      @id @default(cuid())
-  collegeId String
-  college   College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  name      String
-  startDate DateTime
-  endDate   DateTime
-  phase     CohortPhase @default(activation)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id          String      @id @default(cuid())
+  collegeId   String
+  college     College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name        String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  phase       CohortPhase @default(activation)
+  // Batch assignments — one course, one primary trainer and one primary
+  // mentor per batch (Super Admin proposal §4). All optional so existing
+  // phase-only cohorts keep working.
+  courseId    String?
+  course      Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  trainerId   String?
+  trainer     User?       @relation("CohortTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  mentorId    String?
+  mentor      User?       @relation("CohortMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  members     CohortMember[]
+  resources   ClassResource[]
+  assessments Assessment[]
 
   @@index([collegeId])
+  @@index([courseId])
+  @@index([trainerId])
+  @@index([mentorId])
+}
+
+// Student <-> batch membership. Adding a member to a batch that has a course
+// also gives the student an active Enrollment on that course (cohort.service).
+model CohortMember {
+  cohortId  String
+  cohort    Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentId String
+  student   User     @relation("CohortMemberStudent", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  addedById String?
+  createdAt DateTime @default(now())
+
+  @@id([cohortId, studentId])
+  @@index([studentId])
+}
+
+// Class content a trainer / course admin shares with the students of a
+// course, optionally scoped to one batch.
+model ClassResource {
+  id           String            @id @default(cuid())
+  courseId     String
+  course       Course            @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  cohortId     String?
+  cohort       Cohort?           @relation(fields: [cohortId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  uploadedById String?
+  uploadedBy   User?             @relation("ClassResourceUploader", fields: [uploadedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  title        String
+  description  String?
+  type         ClassResourceType
+  url          String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([courseId, createdAt(sort: Desc)])
+  @@index([cohortId])
+}
+
+model AssessmentSubmission {
+  id           String           @id @default(cuid())
+  assessmentId String
+  assessment   Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentId    String
+  student      User             @relation("SubmissionStudent", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  responseUrl  String?
+  notes        String?
+  status       SubmissionStatus @default(submitted)
+  score        Int?
+  feedback     String?
+  submittedAt  DateTime         @default(now())
+  gradedAt     DateTime?
+  gradedById   String?
+  gradedBy     User?            @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
 }
 
 model Team {
-  id                 String   @id @default(cuid())
+  id                 String            @id @default(cuid())
   name               String
   collegeId          String
-  college            College  @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  college            College           @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   mentorId           String?
-  mentor             User?    @relation("TeamMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  mentor             User?             @relation("TeamMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   trainerId          String?
-  trainer            User?    @relation("TeamTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  // Real FK now — Mongo declared no `ref` here despite conceptually pointing
+  trainer            User?             @relation("TeamTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  // Real FK now â€” Mongo declared no `ref` here despite conceptually pointing
   // at ProblemStatement (a pre-existing inconsistency this migration fixes).
   problemStatementId String?
   problemStatement   ProblemStatement? @relation(fields: [problemStatementId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
-  members            TeamMember[]
-  sprints            Sprint[]
+  members              TeamMember[]
+  sprints              Sprint[]
   milestoneSubmissions MilestoneSubmission[]
   investorAccessGrant  InvestorAccessGrant?
 
@@ -667,36 +823,36 @@ model Team {
 }
 
 // Normalizes Team.memberStudentIds[] (many-to-many, no derivable singular
-// FK on the other side — genuine join table, unlike assignedStudents/Teams).
+// FK on the other side â€” genuine join table, unlike assignedStudents/Teams).
 model TeamMember {
-  teamId        String
-  team          Team           @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  studentUserId String
-  student       User           @relation(fields: [studentUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  teamId           String
+  team             Team            @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  studentUserId    String
+  student          User            @relation(fields: [studentUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   studentProfileId String?
   studentProfile   StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt     DateTime       @default(now())
+  createdAt        DateTime        @default(now())
 
   @@id([teamId, studentUserId])
 }
 
 model ProblemStatement {
-  id             String                     @id @default(cuid())
-  title          String
-  description    String
-  overview       String?
-  source         ProblemStatementSource
-  domain         String
-  tags           String[]                   @default([])
-  teamSize       Int
-  durationWeeks  Int
-  difficulty     ProblemStatementDifficulty
-  status         ProblemStatementStatus     @default(open)
-  featured       Boolean                    @default(false)
-  postedBy       String?
-  postedByUser   User?                      @relation("ProblemStatementPostedBy", fields: [postedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt      DateTime                   @default(now())
-  updatedAt      DateTime                   @updatedAt
+  id            String                     @id @default(cuid())
+  title         String
+  description   String
+  overview      String?
+  source        ProblemStatementSource
+  domain        String
+  tags          String[]                   @default([])
+  teamSize      Int
+  durationWeeks Int
+  difficulty    ProblemStatementDifficulty
+  status        ProblemStatementStatus     @default(open)
+  featured      Boolean                    @default(false)
+  postedBy      String?
+  postedByUser  User?                      @relation("ProblemStatementPostedBy", fields: [postedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
 
   deliverables        ProblemStatementDeliverable[]
   teams               Team[]
@@ -707,8 +863,8 @@ model ProblemStatement {
 }
 
 // Normalizes ProblemStatement.deliverables[] (embedded subdocs). No natural
-// order column existed in Mongo — `order` is added and populated from array
-// index at migration time (see §0.5).
+// order column existed in Mongo â€” `order` is added and populated from array
+// index at migration time (see Â§0.5).
 model ProblemStatementDeliverable {
   id                 String           @id @default(cuid())
   problemStatementId String
@@ -730,13 +886,13 @@ model Sprint {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  tasks               SprintTask[]
+  tasks                SprintTask[]
   milestoneSubmissions MilestoneSubmission[]
 
   @@unique([teamId, cycleNumber])
 }
 
-// Normalizes Sprint.tasks[] (embedded subdocs). `order` added (see §0.5).
+// Normalizes Sprint.tasks[] (embedded subdocs). `order` added (see Â§0.5).
 model SprintTask {
   id       String           @id @default(cuid())
   sprintId String
@@ -764,7 +920,7 @@ model MilestoneSubmission {
 }
 
 // Normalizes MilestoneSubmission.mentorFeedback[] (embedded subdocs,
-// append-only — ordered naturally by createdAt, no extra `order` needed).
+// append-only â€” ordered naturally by createdAt, no extra `order` needed).
 model MilestoneFeedback {
   id                    String              @id @default(cuid())
   milestoneSubmissionId String
@@ -807,11 +963,11 @@ model InterestExpression {
   @@id([userId, problemStatementId])
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // SCORING
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-// Append-only, no updatedAt. No HTTP route — written by sprint.service.ts
+// Append-only, no updatedAt. No HTTP route â€” written by sprint.service.ts
 // and the BullMQ score-recompute worker only.
 model ScoreEvent {
   id        String        @id @default(cuid())
@@ -826,19 +982,22 @@ model ScoreEvent {
   @@index([studentId, category])
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // ENGAGEMENT
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model Booking {
   id              String        @id @default(cuid())
   requesterId     String
   requester       User          @relation("BookingRequester", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   // Field name kept as `mentorId` for historical reasons though it now means
-  // "the other party" for any role pairing — renaming is out of scope for a
+  // "the other party" for any role pairing â€” renaming is out of scope for a
   // persistence-layer-only migration.
   mentorId        String
   mentor          User          @relation("BookingMentor", fields: [mentorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // For group mentor sessions, stores all invited student user IDs while
+  // `requesterId` remains the primary student (preserving 1:1 compatibility).
+  attendeeIds     String[]      @default([])
   title           String
   scheduledAt     DateTime
   durationMinutes Int           @default(30)
@@ -897,8 +1056,8 @@ model Event {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  registrations   EventRegistration[]
-  accessRequests  AccessRequest[]
+  registrations  EventRegistration[]
+  accessRequests AccessRequest[]
 
   @@index([scheduledAt])
 }
@@ -918,40 +1077,39 @@ model EventRegistration {
 // because accessRequest.service.ts looks these up via findById(requestId).
 // No updatedAt.
 model AccessRequest {
-  id          String               @id @default(cuid())
+  id          String              @id @default(cuid())
   requesterId String
-  requester   User                 @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  requester   User                @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   eventId     String
-  event       Event                @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  status      AccessRequestStatus  @default(pending)
-  requestedAt DateTime             @default(now())
+  event       Event               @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status      AccessRequestStatus @default(pending)
+  requestedAt DateTime            @default(now())
   decidedAt   DateTime?
 
   @@unique([requesterId, eventId])
 }
 
 model SpeakerTopic {
-  id          String              @id @default(cuid())
+  id          String             @id @default(cuid())
   speakerId   String
-  speaker     User                @relation(fields: [speakerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  speaker     User               @relation(fields: [speakerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   title       String
   description String?
-  status      SpeakerTopicStatus  @default(proposed)
+  status      SpeakerTopicStatus @default(proposed)
   scheduledAt DateTime?
   venue       String?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   @@index([speakerId])
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // ADMIN / DORMANT
-// ─────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-// Registered-but-fully-dormant — zero controllers/routes/services reference
-// this today. Table exists for schema completeness only; the data migration
-// script gets an empty no-op step for it (no source data exists).
+// Placement writes and the HR workflow remain unimplemented. Existing placed
+// rows are read by the college dashboard's aggregate placement statistics.
 model Placement {
   id        String          @id @default(cuid())
   studentId String
@@ -965,4 +1123,14 @@ model Placement {
   updatedAt DateTime        @updatedAt
 
   @@index([studentId])
+}
+
+model LoginActivity {
+  id      String   @id @default(cuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  loginAt DateTime @default(now())
+
+  @@index([userId, loginAt(sort: Desc)])
+  @@index([loginAt(sort: Desc)])
 }

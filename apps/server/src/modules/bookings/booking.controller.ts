@@ -1,6 +1,10 @@
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
-import { createBookingSchema, updateBookingSchema } from './booking.validation.js';
+import {
+  createBookingSchema,
+  sendBookingMessageSchema,
+  updateBookingSchema,
+} from './booking.validation.js';
 import * as bookingService from './booking.service.js';
 import { toBookingDto } from './booking.mapper.js';
 
@@ -37,4 +41,11 @@ export async function update(req: Request, res: Response): Promise<void> {
   const input = updateBookingSchema.parse(req.body);
   const booking = await bookingService.updateBooking(requireParam(req, 'id'), user, input);
   res.json({ booking: await toBookingDto(booking) });
+}
+
+export async function sendMessage(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = sendBookingMessageSchema.parse(req.body);
+  const result = await bookingService.sendBookingMessage(requireParam(req, 'id'), user, input);
+  res.status(201).json(result);
 }

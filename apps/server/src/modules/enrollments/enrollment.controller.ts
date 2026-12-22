@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import type { CreateEnrollmentResponseDto } from '@forge-loom/shared-types';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createEnrollmentSchema, verifyPaymentSchema } from './enrollment.validation.js';
@@ -27,15 +28,14 @@ export async function create(req: Request, res: Response): Promise<void> {
     user.userId,
     courseId
   );
-  res.status(201).json({
+  const body: CreateEnrollmentResponseDto = {
     enrollment: toEnrollmentDto(enrollment, course),
-    razorpay: {
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: env.razorpay.keyId,
-    },
-  });
+    // null = free course, already active; the client skips checkout.
+    razorpay: order
+      ? { orderId: order.id, amount: order.amount, currency: order.currency, keyId: env.razorpay.keyId }
+      : null,
+  };
+  res.status(201).json(body);
 }
 
 export async function verifyPayment(req: Request, res: Response): Promise<void> {

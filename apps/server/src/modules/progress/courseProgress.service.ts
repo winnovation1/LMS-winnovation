@@ -2,6 +2,7 @@ import type { Assessment } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { isCourseAdminOwner, isCourseTrainer, requireCourse } from '../courses/courseAccess.js';
+import { loadCompletion } from './courseCompletion.js';
 
 interface Viewer {
   userId: string;
@@ -37,29 +38,17 @@ export async function getStudentCourseProgress(
     throw new ApiError(403, 'You do not have access to this progress data');
   }
 
-  const modulesTotal = course.syllabus.length;
-  let modulesCompleted = 0;
+  const completion = await loadCompletion(course, studentId);
+
   let nextSession: { dayNumber: number; scheduledDate: Date } | null = null;
-
   if (course.deliveryMode === 'offline') {
-    const sessions = await prisma.courseSession.findMany({ where: { courseId } });
-    const records = await prisma.attendanceRecord.findMany({
-      where: { studentId, sessionId: { in: sessions.map((s) => s.id) } },
+    const upcoming = await prisma.courseSession.findFirst({
+      where: { courseId, status: 'scheduled' },
+      orderBy: { scheduledDate: 'asc' },
     });
-    const creditedSessionIds = new Set(
-      records.filter((r) => r.status === 'present' || r.status === 'excused').map((r) => r.sessionId)
-    );
-    modulesCompleted = sessions.filter((s) => creditedSessionIds.has(s.id)).length;
-
-    const upcoming = sessions
-      .filter((s) => s.status === 'scheduled')
-      .sort((a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime())[0];
     if (upcoming) {
       nextSession = { dayNumber: upcoming.dayNumber, scheduledDate: upcoming.scheduledDate };
     }
-  } else {
-    const progress = await prisma.videoProgress.findMany({ where: { studentId, courseId } });
-    modulesCompleted = progress.filter((p) => p.completed).length;
   }
 
   const nextAssessment = await prisma.assessment.findFirst({
@@ -69,9 +58,10 @@ export async function getStudentCourseProgress(
 
   return {
     courseId,
-    overallPercent: modulesTotal > 0 ? Math.round((modulesCompleted / modulesTotal) * 100) : 0,
-    modulesCompleted,
-    modulesTotal,
+    // Shared with the roster and certificate eligibility (courseCompletion.ts).
+    overallPercent: completion.percent,
+    modulesCompleted: completion.modulesCompleted,
+    modulesTotal: completion.modulesTotal,
     nextSession,
     nextAssessment,
   };

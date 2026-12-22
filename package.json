@@ -10,6 +10,7 @@
     "dev": "npm run build --workspace=packages/shared-types && concurrently -n server,client -c cyan,magenta \"npm run dev --workspace=apps/server\" \"npm run dev --workspace=apps/client\"",
     "dev:server": "npm run build --workspace=packages/shared-types && npm run dev --workspace=apps/server",
     "dev:client": "npm run dev --workspace=apps/client",
+    "db:migrate": "npm run prisma:deploy --workspace=apps/server && npm run prisma:generate --workspace=apps/server",
     "seed": "npm run build --workspace=packages/shared-types && npm run seed --workspace=apps/server",
     "build": "npm run build --workspace=packages/shared-types && npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

@@ -3,17 +3,25 @@ import type { Booking } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 
 export async function toBookingDto(booking: Booking): Promise<BookingDto> {
-  const [requester, mentor] = await Promise.all([
-    prisma.user.findUnique({ where: { id: booking.requesterId } }),
-    prisma.user.findUnique({ where: { id: booking.mentorId } }),
-  ]);
+  const allStudentIds = Array.from(new Set([booking.requesterId, ...booking.attendeeIds]));
+  const users = await prisma.user.findMany({
+    where: { id: { in: [...allStudentIds, booking.mentorId] } },
+    select: { id: true, email: true },
+  });
+  const emailById = new Map(users.map((u) => [u.id, u.email]));
+
+  const attendeeEmails = allStudentIds
+    .map((id) => emailById.get(id))
+    .filter((email): email is string => Boolean(email));
 
   return {
     id: booking.id,
     requesterId: booking.requesterId,
-    requesterEmail: requester?.email ?? '',
+    requesterEmail: emailById.get(booking.requesterId) ?? '',
+    attendeeIds: allStudentIds,
+    attendeeEmails,
     mentorId: booking.mentorId,
-    mentorEmail: mentor?.email ?? '',
+    mentorEmail: emailById.get(booking.mentorId) ?? '',
     title: booking.title,
     scheduledAt: booking.scheduledAt.toISOString(),
     durationMinutes: booking.durationMinutes,

@@ -11,7 +11,7 @@ const REFRESH_COOKIE = 'forgeloom_refresh';
 const refreshCookieOptions: CookieOptions = {
   httpOnly: true,
   secure: env.nodeEnv === 'production',
-  sameSite: 'lax',
+  sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
   path: '/api/auth',
 };
 
@@ -50,7 +50,7 @@ export async function logout(req: Request, res: Response): Promise<void> {
     }
   }
 
-  res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
+  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
   res.status(204).send();
 }
 

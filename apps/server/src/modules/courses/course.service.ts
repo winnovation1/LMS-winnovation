@@ -1,6 +1,8 @@
-import { Role } from '@forge-loom/shared-types';
+import { coursePriceProblem, Role } from '@forge-loom/shared-types';
 import { Prisma, type Role as PrismaRole } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
+import { buildCatalogQuery, catalogWhere, encodeCatalogCursor } from './catalogQuery.js';
+import { PUBLIC_INFO_INCLUDE, type CourseWithPublicInfo } from './coursePublicInfo.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import type {
@@ -8,7 +10,12 @@ import type {
   ListCoursesQuery,
   UpdateCourseInput,
 } from './course.validation.js';
-import { canViewCourse, isCourseAdminOwner, type CourseWithSyllabus } from './courseAccess.js';
+import {
+  canAccessLessonContent,
+  resolveCourseViewerAccess,
+  type CourseViewerAccess,
+  type CourseWithSyllabus,
+} from './courseAccess.js';
 
 type CourseStatus = 'draft' | 'published' | 'archived';
 
@@ -26,10 +33,18 @@ const SYLLABUS_INCLUDE = { syllabus: { orderBy: { dayNumber: 'asc' as const } } 
 
 async function getOwnCourseAdminProfile(userId: string) {
   const profile = await prisma.courseAdminProfile.findUnique({ where: { userId } });
-  if (!profile) {
-    throw new ApiError(404, 'Course admin profile not found');
+  if (profile) {
+    return profile;
   }
-  return profile;
+  // Super Admin (forge_admin) authors courses through the same editor. Courses
+  // are owned by a CourseAdminProfile, so the admin gets one on first use.
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (user?.role === 'forge_admin') {
+    return prisma.courseAdminProfile.create({
+      data: { userId, name: 'Forge Super Admin', department: 'Forge Operations' },
+    });
+  }
+  throw new ApiError(404, 'Course admin profile not found');
 }
 
 async function getOwnedCourse(
@@ -44,6 +59,14 @@ async function getOwnedCourse(
     throw new ApiError(403, 'You do not have access to this course');
   }
   return course;
+}
+
+/** 0 = free; otherwise at least the payment gateway's minimum for the currency. */
+export function assertChargeablePrice(price: number, currency: string): void {
+  const problem = coursePriceProblem(price, currency);
+  if (problem) {
+    throw new ApiError(400, problem);
+  }
 }
 
 async function resolveTrainerId(trainerEmail: string): Promise<string> {
@@ -64,6 +87,7 @@ export async function createCourse(
   input: CreateCourseInput
 ): Promise<CourseWithSyllabus> {
   const profile = await getOwnCourseAdminProfile(userId);
+  assertChargeablePrice(input.price, input.currency ?? 'INR');
 
   const syllabus = (input.syllabus ?? []).map((day) => ({
     dayNumber: day.dayNumber,
@@ -164,6 +188,12 @@ export async function updateCourse(
   // there's no way back to draft, so the content is frozen.
   if (course.status === 'archived') {
     throw new ApiError(400, "Archived courses can't be edited.");
+  }
+
+  // Check the price that will be stored: a currency change alone can make an
+  // existing price invalid, and vice versa.
+  if (input.price !== undefined || input.currency !== undefined) {
+    assertChargeablePrice(input.price ?? course.price.toNumber(), input.currency ?? course.currency);
   }
 
   const trainerId =
@@ -384,6 +414,11 @@ export async function updateCourseStatus(
   if (nextStatus === 'published' && course.syllabus.length === 0) {
     throw new ApiError(400, 'Add at least one syllabus day before publishing this course.');
   }
+  // Courses saved before the minimum was enforced can't reach the catalog
+  // with a price students can't pay.
+  if (nextStatus === 'published') {
+    assertChargeablePrice(course.price.toNumber(), course.currency);
+  }
 
   return prisma.course.update({
     where: { id: courseId },
@@ -474,56 +509,70 @@ export async function listTeachingCourses(trainerUserId: string): Promise<Course
 }
 
 export interface CourseListPage {
-  courses: CourseWithSyllabus[];
+  courses: CourseWithPublicInfo[];
   nextCursor: string | null;
+  total: number;
 }
 
 export async function listPublishedCourses(query: ListCoursesQuery): Promise<CourseListPage> {
-  const limit = query.limit ?? 20;
+  const args = buildCatalogQuery(query);
 
-  const rows = await prisma.course.findMany({
-    where: {
-      status: 'published',
-      ...(query.deliveryMode && { deliveryMode: query.deliveryMode }),
-      ...(query.cursor && { createdAt: { lt: new Date(query.cursor) } }),
-    },
-    orderBy: { createdAt: 'desc' },
-    take: limit + 1,
-    include: SYLLABUS_INCLUDE,
-  });
+  const [rows, total] = await Promise.all([
+    prisma.course.findMany({
+      where: args.where,
+      orderBy: args.orderBy,
+      take: args.take,
+      include: { ...SYLLABUS_INCLUDE, ...PUBLIC_INFO_INCLUDE },
+    }),
+    prisma.course.count({ where: catalogWhere(query) }),
+  ]);
 
-  const hasMore = rows.length > limit;
-  const courses = hasMore ? rows.slice(0, limit) : rows;
+  const hasMore = rows.length > args.limit;
+  const courses = hasMore ? rows.slice(0, args.limit) : rows;
   const last = courses[courses.length - 1];
 
   return {
     courses,
-    nextCursor: hasMore && last ? last.createdAt.toISOString() : null,
+    nextCursor: hasMore && last ? encodeCatalogCursor(args.sort, last) : null,
+    total,
   };
+}
+
+export interface ViewedCourse {
+  course: CourseWithPublicInfo;
+  /** Decides whether the response may include playable lesson content. */
+  access: CourseViewerAccess;
 }
 
 export async function getCourseById(
   courseId: string,
   viewer: { userId: string; role: string }
-): Promise<CourseWithSyllabus> {
-  const course = await prisma.course.findUnique({ where: { id: courseId }, include: SYLLABUS_INCLUDE });
+): Promise<ViewedCourse> {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    include: { ...SYLLABUS_INCLUDE, ...PUBLIC_INFO_INCLUDE },
+  });
   if (!course) {
     throw new ApiError(404, 'Course not found');
   }
 
+  const access = await resolveCourseViewerAccess(course, viewer.userId);
+
+  // Published courses are browsable by anyone signed in (as a preview —
+  // the controller withholds lesson videos unless `access` allows them).
   if (course.status === 'published') {
-    return course;
+    return { course, access };
   }
 
   // Archiving takes a course off the catalog, but the people already in it
-  // (enrolled students, its trainer) keep access to the material.
-  if (course.status === 'archived' && (await canViewCourse(course, viewer))) {
-    return course;
+  // (enrolled students, its trainer, its owner) keep access to the material.
+  if (course.status === 'archived' && canAccessLessonContent(access)) {
+    return { course, access };
   }
 
   // Drafts are only visible to the course_admin who owns them.
-  if (await isCourseAdminOwner(course, viewer.userId)) {
-    return course;
+  if (access === 'owner') {
+    return { course, access };
   }
 
   throw new ApiError(404, 'Course not found');

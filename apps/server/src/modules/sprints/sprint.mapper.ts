@@ -50,6 +50,7 @@ export function toTeamSprintsDto(view: TeamSprintsView): TeamSprintsDto {
       trainerEmail: view.trainerEmail,
       mentorEmail: view.mentorEmail,
       memberCount: view.team.members.length,
+      members: view.members,
     },
     sprints: view.sprints.map(toSprintDto),
     submissionsBySprintId,

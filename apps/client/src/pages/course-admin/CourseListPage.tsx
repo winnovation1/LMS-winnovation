@@ -1,209 +1,347 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Plus, Search, UserRound } from 'lucide-react';
-import type { CourseAdminCourseDto, CourseStatus } from '@forge-loom/shared-types';
-import { useMyCourses } from '../../features/course-admin/hooks';
-import { Card } from '../../components/ui/Card';
-import { Badge } from '../../components/ui/Badge';
-import { Tabs } from '../../components/ui/Tabs';
-import { PageLoading } from '../../components/ui/PageLoading';
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  Plus,
+  RotateCcw,
+  Search,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext';
+import { useCourseAdminProfile, useMyCourses } from '../../features/course-admin/hooks';
+import {
+  coursesWithStudents,
+  filterCourses,
+  formatRevenue,
+  greeting,
+  recentlyUpdated,
+  summarizeCourses,
+  type StatusFilter,
+} from '../../features/course-admin/dashboard/dashboardStats';
+import {
+  KpiCard,
+  QuickActions,
+  RecentCourses,
+  RosterShortcuts,
+  StatusBar,
+} from '../../features/course-admin/dashboard/DashboardWidgets';
+import { CourseRow } from '../../features/course-admin/dashboard/CourseRow';
+import { Skeleton, StatCardSkeleton } from '../../components/ui/Skeleton';
+import { apiErrorMessage } from '../../lib/apiErrorMessage';
 import { useUrlSearchQuery } from '../../lib/useUrlSearchQuery';
 
-type TabValue = 'all' | CourseStatus;
-
-const TABS: { value: TabValue; label: string }[] = [
+const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'draft', label: 'Draft' },
   { value: 'published', label: 'Published' },
   { value: 'archived', label: 'Archived' },
 ];
 
-const STATUS_BADGE: Record<CourseStatus, { tone: 'slate' | 'green' | 'blue'; label: string }> = {
-  draft: { tone: 'slate', label: 'Draft' },
-  published: { tone: 'green', label: 'Published' },
-  archived: { tone: 'blue', label: 'Archived' },
-};
+const RECENT_LIMIT = 3;
 
-// Currency is free text on a course, so fall back gracefully on unknown codes.
-function formatMoney(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toLocaleString()}`;
-  }
-}
+const PRIMARY_BUTTON =
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2161F5] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(33,97,245,0.6)] transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2161F5] focus-visible:ring-offset-2';
 
-function revenueByCurrency(courses: CourseAdminCourseDto[]): string {
-  const totals = new Map<string, number>();
-  for (const course of courses) {
-    const key = course.currency.toUpperCase();
-    totals.set(key, (totals.get(key) ?? 0) + course.stats.revenue);
-  }
-  if (totals.size === 0) return formatMoney(0, 'INR');
-  return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ');
-}
-
+/**
+ * The course admin's home: a welcome header, KPIs, the course list (tabs,
+ * search, per-course actions) and side panels. Every figure comes from
+ * GET /api/courses/mine; nothing is estimated or invented.
+ */
 export function CourseListPage() {
-  const { data: courses, isLoading } = useMyCourses();
-  const [tab, setTab] = useState<TabValue>('all');
+  const { user } = useAuth();
+  const { data: profile } = useCourseAdminProfile();
+  const { data: courses, isLoading, error, refetch, isFetching } = useMyCourses();
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useUrlSearchQuery();
+  const listRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const filtered = useMemo(() => {
-    if (!courses) return [];
-    const byTab = tab === 'all' ? courses : courses.filter((c) => c.status === tab);
-    const q = search.trim().toLowerCase();
-    if (!q) return byTab;
-    return byTab.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        (c.description ?? '').toLowerCase().includes(q) ||
-        (c.trainerEmail ?? '').toLowerCase().includes(q)
-    );
-  }, [courses, tab, search]);
+  const summary = useMemo(() => summarizeCourses(courses ?? []), [courses]);
+  const filtered = useMemo(
+    () => filterCourses(courses ?? [], filter, search),
+    [courses, filter, search]
+  );
+  const recent = useMemo(() => recentlyUpdated(courses ?? [], RECENT_LIMIT), [courses]);
+  const rosters = useMemo(() => coursesWithStudents(courses ?? []), [courses]);
 
-  const summary = useMemo(() => {
-    const list = courses ?? [];
-    return {
-      total: list.length,
-      published: list.filter((c) => c.status === 'published').length,
-      enrolled: list.reduce((sum, c) => sum + c.stats.enrolledCount, 0),
-      completed: list.reduce((sum, c) => sum + c.stats.completedCount, 0),
-      revenue: revenueByCurrency(list),
-    };
-  }, [courses]);
+  // The profile name when it has loaded; the account handle meanwhile.
+  const name = profile?.name?.trim() || user?.email.split('@')[0] || 'there';
+
+  function goToCourseList() {
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    searchRef.current?.focus({ preventScroll: true });
+  }
+
+  const header = (
+    <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#2161F5]">
+          Curriculum studio
+        </p>
+        <h1 className="mt-0.5 text-[26px] font-extrabold tracking-tight text-[#15213D] sm:text-[32px]">
+          {greeting()}, <span className="break-words">{name}</span>
+        </h1>
+        <p className="mt-1 text-[14px] text-[#617594]">
+          Build courses, track enrollments and issue certificates — all in one place.
+        </p>
+      </div>
+      <Link to="/course-admin/courses/new" className={`${PRIMARY_BUTTON} shrink-0`}>
+        <Plus size={17} aria-hidden /> Create new course
+      </Link>
+    </section>
+  );
 
   if (isLoading) {
-    return <PageLoading />;
+    return (
+      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-6">
+        {header}
+        <DashboardSkeleton />
+      </div>
+    );
   }
 
-  return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">My Courses</h1>
-          <p className="text-sm text-slate-500">Create and manage your courses.</p>
-        </div>
-        <Link
-          to="/course-admin/courses/new"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+  if (error && !courses) {
+    return (
+      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-6">
+        {header}
+        <section
+          role="alert"
+          className="forge-dashboard-card mx-auto flex w-full max-w-xl flex-col items-center px-6 py-10 text-center"
         >
-          <Plus size={16} /> New Course
-        </Link>
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+            <AlertTriangle size={22} aria-hidden />
+          </span>
+          <h2 className="mt-3 text-lg font-bold text-[#15213D]">Couldn&apos;t load your courses</h2>
+          <p className="mt-1 max-w-md text-sm text-[#617594]">
+            {apiErrorMessage(error, 'Something went wrong. Please try again.')}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            className={`${PRIMARY_BUTTON} mt-5 disabled:opacity-60`}
+          >
+            <RotateCcw size={15} aria-hidden /> {isFetching ? 'Retrying…' : 'Try again'}
+          </button>
+        </section>
       </div>
+    );
+  }
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <SummaryTile
-          label="Courses"
+  const hasCourses = summary.total > 0;
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-6">
+      {header}
+
+      <section
+        aria-label="Course statistics"
+        className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4"
+      >
+        <KpiCard
+          tone="blue"
+          icon={<BookOpen size={19} />}
+          label="Total courses"
           value={String(summary.total)}
-          hint={`${summary.published} published`}
+          hint={`${summary.byStatus.published} published · ${summary.byStatus.draft} draft · ${summary.byStatus.archived} archived`}
+          footer={<StatusBar summary={summary} />}
         />
-        <SummaryTile
+        <KpiCard
+          tone="violet"
+          icon={<Users size={19} />}
           label="Students enrolled"
           value={String(summary.enrolled)}
-          hint="Active + completed"
+          hint="Active and completed enrollments"
         />
-        <SummaryTile
-          label="Completions"
+        <KpiCard
+          tone="emerald"
+          icon={<Award size={19} />}
+          label="Course completions"
           value={String(summary.completed)}
           hint={
-            summary.enrolled > 0
-              ? `${Math.round((summary.completed / summary.enrolled) * 100)}% of enrolled`
-              : 'No enrollments yet'
+            summary.completionRate === null
+              ? 'No enrollments yet'
+              : `${summary.completionRate}% of enrolled students`
+          }
+          footer={
+            summary.completionRate !== null ? (
+              <div
+                className="h-1.5 overflow-hidden rounded-full bg-emerald-100/70"
+                role="img"
+                aria-label={`${summary.completionRate}% of enrolled students completed`}
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-500"
+                  style={{ width: `${summary.completionRate}%` }}
+                />
+              </div>
+            ) : undefined
           }
         />
-        <SummaryTile label="Revenue" value={summary.revenue} hint="From paid enrollments" />
-      </div>
+        <KpiCard
+          tone="amber"
+          icon={<Wallet size={19} />}
+          label="Revenue"
+          value={formatRevenue(summary.revenue)}
+          hint="From paid enrollments"
+        />
+      </section>
 
-      <Card className="p-0">
-        <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-2">
-          <Tabs tabs={TABS} value={tab} onChange={setTab} />
-          <div className="relative mb-2 w-full sm:w-64">
-            <Search
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by title or trainer"
-              aria-label="Search courses"
-              className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-        <div className="flex flex-col divide-y divide-slate-100 p-4">
-          {filtered.length === 0 && (
-            <p className="py-8 text-center text-sm text-slate-400">
-              {search.trim()
-                ? `No courses match “${search.trim()}”.`
-                : 'No courses in this category yet.'}
-            </p>
-          )}
-          {filtered.map((course) => {
-            const badge = STATUS_BADGE[course.status];
-            const { stats } = course;
-            return (
-              <Link
-                key={course.id}
-                to={`/course-admin/courses/${course.id}/edit`}
-                className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0 hover:bg-slate-50 sm:flex-nowrap"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                  <BookOpen size={18} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">{course.title}</p>
-                  <p className="text-xs text-slate-500">
-                    {course.deliveryMode} · {course.durationDays} days · {course.syllabus.length}{' '}
-                    syllabus days · {formatMoney(course.price, course.currency)}
-                  </p>
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
-                    <UserRound size={12} />
-                    {course.trainerEmail ?? 'No trainer assigned'}
-                  </p>
+      {!hasCourses ? (
+        <EmptyDashboard />
+      ) : (
+        // items-start: each column keeps its natural height, so a short course
+        // list isn't stretched to the side column's height (no empty panel).
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_330px]">
+          <section
+            ref={listRef}
+            aria-labelledby="my-courses-heading"
+            className="forge-dashboard-card min-w-0 scroll-mt-6 p-5 sm:p-6"
+          >
+            <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+                <h2 id="my-courses-heading" className="text-[18px] font-bold text-[#15213D]">
+                  My courses
+                </h2>
+                <div
+                  role="group"
+                  aria-label="Filter by status"
+                  className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-slate-200/80 bg-slate-50/80 p-1"
+                >
+                  {FILTERS.map((option) => {
+                    const count =
+                      option.value === 'all' ? summary.total : summary.byStatus[option.value];
+                    const active = filter === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFilter(option.value)}
+                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2161F5] ${
+                          active
+                            ? 'bg-white text-[#2161F5] shadow-sm ring-1 ring-blue-100'
+                            : 'text-[#617594] hover:text-[#15213D]'
+                        }`}
+                      >
+                        {option.label} <span className="tabular-nums">({count})</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="flex shrink-0 gap-5 text-right">
-                  <Stat label="Enrolled" value={String(stats.enrolledCount)} />
-                  <Stat
-                    label="Completed"
-                    value={
-                      stats.enrolledCount > 0
-                        ? `${Math.round((stats.completedCount / stats.enrolledCount) * 100)}%`
-                        : '—'
-                    }
-                  />
-                  <Stat label="Revenue" value={formatMoney(stats.revenue, course.currency)} />
-                </div>
-                <Badge tone={badge.tone}>{badge.label}</Badge>
-              </Link>
-            );
-          })}
+              </div>
+              <div className="relative w-full lg:w-64">
+                <Search
+                  size={15}
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by title or trainer"
+                  aria-label="Search courses by title, description or trainer"
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-[#15213D] placeholder:text-slate-400 focus:border-[#2161F5] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            </div>
+
+            {filtered.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center">
+                <p className="text-sm font-medium text-[#15213D]">
+                  {search.trim()
+                    ? `No courses match “${search.trim()}”.`
+                    : `No ${filter === 'all' ? '' : `${filter} `}courses yet.`}
+                </p>
+                {(search.trim() || filter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setFilter('all');
+                    }}
+                    className="mt-2 rounded text-sm font-medium text-[#2161F5] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2161F5]"
+                  >
+                    Show all courses
+                  </button>
+                )}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-3" aria-label={`${filtered.length} courses`}>
+                {filtered.map((course) => (
+                  <CourseRow key={course.id} course={course} />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Side-by-side on tablets, a sticky column on wide screens. */}
+          <aside
+            className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 xl:sticky xl:top-6 xl:grid-cols-1"
+            aria-label="Dashboard shortcuts"
+          >
+            <QuickActions onManageCourses={goToCourseList} />
+            <RosterShortcuts courses={rosters} />
+            {/* With 3 or fewer courses the list already shows them all. */}
+            {summary.total > RECENT_LIMIT && <RecentCourses courses={recent} />}
+          </aside>
         </div>
-      </Card>
+      )}
     </div>
   );
 }
 
-function SummaryTile({ label, value, hint }: { label: string; value: string; hint: string }) {
+function EmptyDashboard() {
   return (
-    <Card>
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-slate-900">{value}</p>
-      <p className="text-xs text-slate-400">{hint}</p>
-    </Card>
+    <section className="forge-dashboard-card flex flex-col items-center px-6 py-14 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#EAF2FF] to-[#DDE9FF] text-[#2161F5]">
+        <BookOpen size={26} aria-hidden />
+      </span>
+      <h2 className="mt-4 text-lg font-bold text-[#15213D]">Create your first course</h2>
+      <p className="mx-auto mt-1 max-w-md text-sm text-[#617594]">
+        Add the details and a day-by-day syllabus. It stays a private draft until you publish it to
+        the student catalog.
+      </p>
+      <Link to="/course-admin/courses/new" className={`${PRIMARY_BUTTON} mt-6`}>
+        <Plus size={17} aria-hidden /> Create new course
+      </Link>
+    </section>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function DashboardSkeleton() {
   return (
-    <div>
-      <p className="text-sm font-semibold text-slate-900">{value}</p>
-      <p className="text-[11px] text-slate-400">{label}</p>
+    <div aria-busy="true" aria-label="Loading your dashboard" className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+        <StatCardSkeleton />
+        <StatCardSkeleton />
+        <StatCardSkeleton />
+        <StatCardSkeleton />
+      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="forge-dashboard-card flex flex-col gap-4 p-6">
+          <Skeleton className="h-6 w-48 rounded-md" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="h-11 w-11 rounded-xl" />
+              <div className="flex-1">
+                <Skeleton className="h-4 w-1/2 rounded-md" />
+                <Skeleton className="mt-2 h-3 w-1/3 rounded-md" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="forge-dashboard-card hidden flex-col gap-3 p-6 xl:flex">
+          <Skeleton className="h-5 w-32 rounded-md" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+        </div>
+      </div>
     </div>
   );
 }

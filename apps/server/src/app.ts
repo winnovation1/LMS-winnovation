@@ -29,13 +29,27 @@ import { hrProfileRouter } from './modules/hrProfile/hrProfile.routes.js';
 import { courseAdminProfileRouter } from './modules/courseAdminProfile/courseAdminProfile.routes.js';
 import { communityMemberRouter } from './modules/communityMembers/communityMember.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { uploadRouter } from './modules/uploads/upload.routes.js';
+import { classResourceRouter } from './modules/classResources/classResource.routes.js';
+import { assessmentRouter } from './modules/assessments/assessment.routes.js';
+import { mentorStudentRouter } from './modules/mentorStudents/mentorStudent.routes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet());
-  app.use(cors({ origin: env.clientOrigin, credentials: true }));
+  app.use(
+    cors({
+      origin: env.clientOrigins,
+      credentials: true,
+      exposedHeaders: ['Content-Disposition'],
+    })
+  );
+  // Before the app-wide JSON parser: uploads carry base64 file bodies larger
+  // than its 100 KB default (the router sets its own limit).
+  app.use('/api/uploads', uploadRouter);
   app.use(express.json());
   app.use(cookieParser());
 
@@ -73,6 +87,9 @@ export function createApp(): Express {
   app.use('/api/course-admin-profile', courseAdminProfileRouter);
   app.use('/api/community-members', communityMemberRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/class-resources', classResourceRouter);
+  app.use('/api/assessments', assessmentRouter);
+  app.use('/api/mentor', mentorStudentRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

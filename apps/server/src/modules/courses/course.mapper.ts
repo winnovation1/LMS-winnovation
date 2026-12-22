@@ -1,7 +1,18 @@
-import type { CourseDto } from '@forge-loom/shared-types';
+import type { CourseDto, CourseViewerAccess } from '@forge-loom/shared-types';
 import type { CourseWithSyllabus } from './courseAccess.js';
 
-export function toCourseDto(course: CourseWithSyllabus): CourseDto {
+export interface CourseDtoOptions {
+  /**
+   * 'include' only for viewers allowed to play lessons (owner, assigned
+   * trainer, enrolled student). Required on every call so leaking video ids
+   * is never the default.
+   */
+  lessonVideos: 'include' | 'withhold';
+  viewerAccess?: CourseViewerAccess;
+}
+
+export function toCourseDto(course: CourseWithSyllabus, options: CourseDtoOptions): CourseDto {
+  const includeVideos = options.lessonVideos === 'include';
   return {
     id: course.id,
     title: course.title,
@@ -17,10 +28,12 @@ export function toCourseDto(course: CourseWithSyllabus): CourseDto {
       dayNumber: day.dayNumber,
       title: day.title,
       description: day.description ?? undefined,
-      youtubeVideoId: day.youtubeVideoId ?? undefined,
+      hasVideo: Boolean(day.youtubeVideoId),
+      ...(includeVideos && day.youtubeVideoId ? { youtubeVideoId: day.youtubeVideoId } : {}),
     })),
     trainerId: course.trainerId ?? null,
     createdAt: course.createdAt.toISOString(),
     updatedAt: course.updatedAt.toISOString(),
+    ...(options.viewerAccess && { viewerAccess: options.viewerAccess }),
   };
 }

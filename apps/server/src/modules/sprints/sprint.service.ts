@@ -1,8 +1,9 @@
-import { Role } from '@forge-loom/shared-types';
+import { Role, type TeamMemberSummaryDto } from '@forge-loom/shared-types';
 import type { MilestoneFeedback, MilestoneSubmission, Sprint, SprintTask } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { enqueueInvestorUnlockCheck } from '../../jobs/citadelQueue.js';
+import { checkInvestorUnlock } from '../../jobs/citadelWorker.js';
 import { recordScoreEvent } from '../scoring/scoreEvent.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import type { TeamWithMembers } from '../teams/team.service.js';
@@ -11,6 +12,7 @@ import type {
   AddFeedbackInput,
   ReplaceTasksInput,
   SubmitMilestoneInput,
+  UpdateMilestoneInput,
 } from './sprint.validation.js';
 
 export type SprintWithTasks = Sprint & { tasks: SprintTask[] };
@@ -94,6 +96,7 @@ export interface TeamSprintsView {
   problemStatementTitle: string | null;
   trainerEmail: string | null;
   mentorEmail: string | null;
+  members: TeamMemberSummaryDto[];
   investorAccessGranted: boolean;
 }
 
@@ -123,6 +126,7 @@ export async function getTeamSprintsView(
     submissionsBySprintId.set(submission.sprintId, bucket);
   }
 
+  const memberUserIds = team.members.map((m) => m.studentUserId);
   const [problemStatement, trainer, mentor, investorGrant] = await Promise.all([
     team.problemStatementId
       ? prisma.problemStatement.findUnique({ where: { id: team.problemStatementId } })
@@ -132,6 +136,25 @@ export async function getTeamSprintsView(
     prisma.investorAccessGrant.findUnique({ where: { teamId } }),
   ]);
 
+  const memberProfiles =
+    memberUserIds.length > 0
+      ? await prisma.studentProfile.findMany({
+          where: { userId: { in: memberUserIds } },
+          include: { user: { select: { email: true } } },
+        })
+      : [];
+
+  const profileByUserId = new Map(memberProfiles.map((p) => [p.userId, p]));
+  const members: TeamMemberSummaryDto[] = team.members
+    .map((m) => profileByUserId.get(m.studentUserId))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .map((p) => ({
+      studentId: p.userId,
+      name: p.name,
+      email: p.user.email,
+      domain: p.domain,
+    }));
+
   return {
     team,
     sprints,
@@ -139,6 +162,7 @@ export async function getTeamSprintsView(
     problemStatementTitle: problemStatement?.title ?? null,
     trainerEmail: trainer?.email ?? null,
     mentorEmail: mentor?.email ?? null,
+    members,
     investorAccessGranted: Boolean(investorGrant),
   };
 }
@@ -214,6 +238,39 @@ export async function submitMilestone(
   return submission;
 }
 
+export async function updateMilestoneSubmission(
+  sprintId: string,
+  submissionId: string,
+  viewer: AuthenticatedUser,
+  input: UpdateMilestoneInput
+): Promise<MilestoneSubmissionWithFeedback> {
+  const { sprint, team } = await getOwnedSprint(sprintId);
+  if (!isTeamMember(team, viewer.userId)) {
+    throw new ApiError(403, 'Only team members can edit milestone deliverables');
+  }
+  if (sprint.status !== 'submitted' && sprint.status !== 'in_progress') {
+    throw new ApiError(400, `Cannot edit deliverables once a sprint is "${sprint.status}"`);
+  }
+
+  const existing = await prisma.milestoneSubmission.findFirst({
+    where: { id: submissionId, sprintId: sprint.id },
+  });
+  if (!existing) {
+    throw new ApiError(404, 'Milestone submission not found');
+  }
+
+  return prisma.milestoneSubmission.update({
+    where: { id: existing.id },
+    data: {
+      artifactUrls: input.artifactUrls,
+      ...(input.demoDate !== undefined && {
+        demoDate: input.demoDate ? new Date(input.demoDate) : null,
+      }),
+    },
+    include: { mentorFeedback: true },
+  });
+}
+
 export async function addFeedback(
   sprintId: string,
   viewer: AuthenticatedUser,
@@ -254,8 +311,8 @@ export async function addFeedback(
     team.members.map(async (member) => {
       const id = member.studentUserId;
       if (input.rating !== undefined) {
-        // Ratings average, rather than sum, into the Mentor category — see
-        // scoreWorker.ts's `average()` for why.
+        // Stored as rating*20; scoreCalculator spreads the sum over all 3
+        // cycles, so each reviewed cycle is worth up to 1/3 of the Mentor category.
         await recordScoreEvent(
           id,
           'mentor',
@@ -288,11 +345,17 @@ export async function completeSprint(
     throw new ApiError(400, `Cannot complete a sprint in "${sprint.status}" status`);
   }
 
-  const updated = await prisma.sprint.update({
-    where: { id: sprintId },
-    data: { status: 'complete' },
-    include: TASKS_INCLUDE,
-  });
+  const [, updated] = await prisma.$transaction([
+    prisma.sprintTask.updateMany({
+      where: { sprintId, status: { not: 'completed' } },
+      data: { status: 'completed' },
+    }),
+    prisma.sprint.update({
+      where: { id: sprintId },
+      data: { status: 'complete', progressPercent: 100 },
+      include: TASKS_INCLUDE,
+    }),
+  ]);
 
   const nextSprint = await prisma.sprint.findUnique({
     where: { teamId_cycleNumber: { teamId: team.id, cycleNumber: sprint.cycleNumber + 1 } },
@@ -315,9 +378,14 @@ export async function completeSprint(
     )
   );
 
-  // Async, off the request path — the worker re-checks all 3 cycles and
-  // grants investor access exactly once, idempotently.
-  await enqueueInvestorUnlockCheck(team.id);
+  // Run synchronously so Investor Access unlocks immediately even without Redis/BullMQ,
+  // then enqueue idempotent worker check on a best-effort basis.
+  await checkInvestorUnlock(team.id);
+  try {
+    await enqueueInvestorUnlockCheck(team.id);
+  } catch {
+    // Queue is optional in single-process / local demo environments.
+  }
 
   return updated;
 }

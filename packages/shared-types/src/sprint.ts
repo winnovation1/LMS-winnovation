@@ -34,6 +34,13 @@ export interface SprintDto {
   progressPercent: number;
 }
 
+export interface TeamMemberSummaryDto {
+  studentId: string;
+  name: string;
+  email?: string;
+  domain?: string | null;
+}
+
 export interface TeamSprintsDto {
   team: {
     id: string;
@@ -42,6 +49,7 @@ export interface TeamSprintsDto {
     trainerEmail: string | null;
     mentorEmail: string | null;
     memberCount: number;
+    members?: TeamMemberSummaryDto[];
   };
   sprints: SprintDto[];
   submissionsBySprintId: Record<string, MilestoneSubmissionDto[]>;

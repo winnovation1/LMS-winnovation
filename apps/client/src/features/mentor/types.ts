@@ -1,3 +1,5 @@
+import type { MilestoneSubmissionDto, SprintDto } from '@forge-loom/shared-types';
+
 export interface MentorTeamViewStats {
   studentsAssigned: number;
   teamsMentoring: number;
@@ -28,6 +30,7 @@ export interface TeamSummary {
   letter: string;
   memberCount: number;
   progressPercent: number;
+  hasPendingSubmission?: boolean;
 }
 
 export interface AtRiskStudent {
@@ -47,6 +50,9 @@ export interface ProgressSnapshot {
 export interface NotificationItem {
   id: string;
   title: string;
+  body?: string;
+  read?: boolean;
+  createdAt?: string;
   timeLabel: string;
 }
 
@@ -65,9 +71,16 @@ export type StudentStatus = 'on_track' | 'at_risk' | 'not_started';
 export interface AssignedStudent {
   id: string;
   name: string;
+  email?: string;
   team: string;
   course: string;
+  courseProgressPercent?: number;
   score: number;
+  skills?: string[];
+  domain?: string | null;
+  linkedIn?: string | null;
+  attendancePresentCount?: number;
+  attendanceSessionCount?: number;
   lastActivityLabel: string;
   status: StudentStatus;
 }
@@ -81,12 +94,28 @@ export interface StudentFeedbackEntry {
   dateLabel: string;
   note: string;
   rating: number;
+  source?: 'milestone' | 'session';
+}
+
+export interface ScoreBreakdown {
+  events: number;
+  project: number;
+  mentor: number;
+  team: number;
 }
 
 export interface StudentProfileDetail {
   id: string;
   name: string;
+  email?: string;
   team: string;
+  builderScore?: number;
+  scoreBreakdown?: ScoreBreakdown;
+  skills?: string[];
+  domain?: string | null;
+  linkedIn?: string | null;
+  attendancePresentCount?: number;
+  attendanceSessionCount?: number;
   courses: StudentCourseProgress[];
   upcomingSessionLabel: string;
   feedbackHistory: StudentFeedbackEntry[];
@@ -117,6 +146,9 @@ export interface TeamDetail {
   currentSprintStatus: 'in_progress' | 'submitted' | 'reviewed' | null;
   members: TeamMember[];
   latestSubmission?: TeamSubmissionArtifact | null;
+  sprints: SprintDto[];
+  submissionsBySprintId: Record<string, MilestoneSubmissionDto[]>;
+  investorAccessGranted: boolean;
 }
 
 export type MentorSessionStatus = 'Upcoming' | 'Completed';
@@ -135,5 +167,6 @@ export interface MentorSession {
   agenda: string[];
   note?: string;
   requesterEmail?: string;
+  attendeeEmails?: string[];
   meetingLink?: string;
 }

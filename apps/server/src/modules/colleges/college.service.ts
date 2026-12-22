@@ -1,13 +1,10 @@
-
+import { nameFromEmail } from '../users/displayName.js';
 import { Role } from '@forge-loom/shared-types';
 import type { College, Role as PrismaRole } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import type { CreateCollegeInput } from './college.validation.js';
-import type {
-  CollegeFacultyMemberDto,
-  CollegeProgramDto,
-} from '@forge-loom/shared-types';
+import type { CollegeFacultyMemberDto, CollegeProgramDto } from '@forge-loom/shared-types';
 
 export async function createCollege(input: CreateCollegeInput): Promise<College> {
   return prisma.college.create({
@@ -26,9 +23,7 @@ export async function listColleges(): Promise<College[]> {
 }
 
 // College Programs
-export async function getCollegePrograms(
-  collegeId: string
-): Promise<CollegeProgramDto[]> {
+export async function getCollegePrograms(collegeId: string): Promise<CollegeProgramDto[]> {
   const students = await prisma.studentProfile.findMany({
     where: { collegeId },
     select: { userId: true },
@@ -56,10 +51,7 @@ export async function getCollegePrograms(
   });
 
   const countByCourseId = new Map(
-    enrollments.map((enrollment) => [
-      enrollment.courseId,
-      enrollment._count._all,
-    ])
+    enrollments.map((enrollment) => [enrollment.courseId, enrollment._count._all])
   );
 
   return courses.map((course) => ({
@@ -106,16 +98,10 @@ export async function listPartnerColleges(): Promise<PartnerCollegeRow[]> {
   ]);
 
   const studentCountByCollege = new Map(
-    studentCounts.map((row) => [
-      row.collegeId as string,
-      row._count._all,
-    ])
+    studentCounts.map((row) => [row.collegeId as string, row._count._all])
   );
 
-  const latestPhaseByCollege = new Map<
-    string,
-    'activation' | 'bootcamp' | 'citadel'
-  >();
+  const latestPhaseByCollege = new Map<string, 'activation' | 'bootcamp' | 'citadel'>();
 
   for (const cohort of latestCohorts) {
     if (!latestPhaseByCollege.has(cohort.collegeId)) {
@@ -124,9 +110,7 @@ export async function listPartnerColleges(): Promise<PartnerCollegeRow[]> {
   }
 
   const contactEmailByCollege = new Map(
-    collegeAdmins
-      .filter((admin) => admin.collegeId)
-      .map((admin) => [admin.collegeId!, admin.email])
+    collegeAdmins.filter((admin) => admin.collegeId).map((admin) => [admin.collegeId!, admin.email])
   );
 
   return colleges.map((college) => ({
@@ -138,9 +122,7 @@ export async function listPartnerColleges(): Promise<PartnerCollegeRow[]> {
 }
 
 // College Faculty
-export async function getCollegeFaculty(
-  collegeId: string
-): Promise<CollegeFacultyMemberDto[]> {
+export async function getCollegeFaculty(collegeId: string): Promise<CollegeFacultyMemberDto[]> {
   const [trainers, mentors] = await Promise.all([
     prisma.trainerProfile.findMany({
       where: { collegeId },
@@ -162,9 +144,7 @@ export async function getCollegeFaculty(
       })
     : [];
 
-  const emailByUserId = new Map(
-    users.map((user) => [user.id, user.email])
-  );
+  const emailByUserId = new Map(users.map((user) => [user.id, user.email]));
 
   const [trainerWorkloads, mentorWorkloads] = await Promise.all([
     Promise.all(
@@ -187,6 +167,7 @@ export async function getCollegeFaculty(
   return [
     ...trainers.map((trainer, index) => ({
       userId: trainer.userId,
+      name: nameFromEmail(emailByUserId.get(trainer.userId) ?? ''),
       email: emailByUserId.get(trainer.userId) ?? '',
       role: 'trainer' as const,
       workload: trainerWorkloads[index] ?? 0,
@@ -194,6 +175,7 @@ export async function getCollegeFaculty(
 
     ...mentors.map((mentor, index) => ({
       userId: mentor.userId,
+      name: nameFromEmail(emailByUserId.get(mentor.userId) ?? ''),
       email: emailByUserId.get(mentor.userId) ?? '',
       role: 'mentor' as const,
       workload: mentorWorkloads[index] ?? 0,
@@ -211,9 +193,7 @@ export interface CollegeStatisticsDto {
   totalMentors: number;
 }
 
-export async function getCollegeStatistics(
-  collegeId: string
-): Promise<CollegeStatisticsDto> {
+export async function getCollegeStatistics(collegeId: string): Promise<CollegeStatisticsDto> {
   const [students, totalTrainers, totalMentors] = await Promise.all([
     prisma.studentProfile.findMany({
       where: { collegeId },
@@ -252,4 +232,182 @@ export async function getCollegeStatistics(
     totalTrainers,
     totalMentors,
   };
+}
+// College Course-wise Attendance Report
+export interface CollegeCourseAttendanceDto {
+  courseId: string;
+  courseTitle: string;
+  studentsEnrolled: number;
+  present: number;
+  absent: number;
+  excused: number;
+  totalRecords: number;
+  deliveryMode: 'online' | 'offline';
+  /** present / (present + absent); null when nothing recorded or online. */
+  attendancePercentage: number | null;
+}
+
+export async function getCollegeAttendanceReport(
+  collegeId: string
+): Promise<CollegeCourseAttendanceDto[]> {
+  // Get students belonging to this college
+  const students = await prisma.studentProfile.findMany({
+    where: { collegeId },
+    select: { userId: true },
+  });
+
+  const studentIds = students.map((student) => student.userId);
+
+  if (studentIds.length === 0) {
+    return [];
+  }
+
+  // Get active and completed course enrollments
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentIds },
+      status: { in: ['active', 'completed'] },
+    },
+    select: {
+      courseId: true,
+      studentId: true,
+      course: {
+        select: {
+          title: true,
+          deliveryMode: true,
+        },
+      },
+    },
+  });
+
+  if (enrollments.length === 0) {
+    return [];
+  }
+
+  // Count unique enrolled students per course
+  const courseMap = new Map<
+    string,
+    {
+      courseTitle: string;
+      deliveryMode: 'online' | 'offline';
+      studentIds: Set<string>;
+      present: number;
+      absent: number;
+      excused: number;
+    }
+  >();
+
+  for (const enrollment of enrollments) {
+    if (!courseMap.has(enrollment.courseId)) {
+      courseMap.set(enrollment.courseId, {
+        courseTitle: enrollment.course.title,
+        deliveryMode: enrollment.course.deliveryMode,
+        studentIds: new Set<string>(),
+        present: 0,
+        absent: 0,
+        excused: 0,
+      });
+    }
+
+    courseMap.get(enrollment.courseId)!.studentIds.add(enrollment.studentId);
+  }
+
+  const courseIds = Array.from(courseMap.keys());
+
+  // Read existing trainer attendance records
+  const attendanceRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: studentIds },
+      session: {
+        courseId: { in: courseIds },
+      },
+    },
+    select: {
+      status: true,
+      session: {
+        select: {
+          courseId: true,
+        },
+      },
+    },
+  });
+
+  // Aggregate attendance course-wise
+  for (const record of attendanceRecords) {
+    const course = courseMap.get(record.session.courseId);
+
+    if (!course) continue;
+
+    if (record.status === 'present') {
+      course.present++;
+    } else if (record.status === 'absent') {
+      course.absent++;
+    } else if (record.status === 'excused') {
+      course.excused++;
+    }
+  }
+
+  return Array.from(courseMap.entries()).map(([courseId, course]) => {
+    const totalRecords = course.present + course.absent + course.excused;
+
+    const attendancePercentage =
+      course.deliveryMode === 'offline' && course.present + course.absent > 0
+        ? Number(((course.present / (course.present + course.absent)) * 100).toFixed(2))
+        : null;
+
+    return {
+      courseId,
+      courseTitle: course.courseTitle,
+      studentsEnrolled: course.studentIds.size,
+      present: course.present,
+      absent: course.absent,
+      excused: course.excused,
+      totalRecords,
+      deliveryMode: course.deliveryMode,
+      attendancePercentage,
+    };
+  });
+}
+
+export interface CollegePlacementStat {
+  domain: string;
+  placements: number;
+}
+
+export async function getCollegePlacements(collegeId: string): Promise<CollegePlacementStat[]> {
+  const students = await prisma.studentProfile.findMany({
+    where: { collegeId },
+    select: { userId: true, domain: true },
+  });
+
+  if (students.length === 0) {
+    return [];
+  }
+
+  const domainByStudentId = new Map(
+    students.map(({ userId, domain }) => [userId, domain?.trim() || 'Unspecified'])
+  );
+
+  const placements = await prisma.placement.groupBy({
+    by: ['studentId'],
+    where: {
+      studentId: { in: students.map(({ userId }) => userId) },
+      status: 'placed',
+    },
+    _count: { _all: true },
+  });
+
+  const countByDomain = new Map<string, number>();
+
+  for (const placement of placements) {
+    const domain = domainByStudentId.get(placement.studentId);
+    if (!domain) continue;
+
+    countByDomain.set(domain, (countByDomain.get(domain) ?? 0) + placement._count._all);
+  }
+
+  return Array.from(countByDomain, ([domain, count]) => ({
+    domain,
+    placements: count,
+  })).sort((a, b) => a.domain.localeCompare(b.domain));
 }

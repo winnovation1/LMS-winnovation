@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
-import { upsertVideoProgressSchema } from './videoProgress.validation.js';
+import { markLessonReadSchema, upsertVideoProgressSchema } from './videoProgress.validation.js';
 import * as videoProgressService from './videoProgress.service.js';
 import { toVideoProgressDto } from './videoProgress.mapper.js';
 
@@ -15,6 +15,13 @@ export async function upsert(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
   const input = upsertVideoProgressSchema.parse(req.body);
   const progress = await videoProgressService.upsertVideoProgress(user.userId, input);
+  res.json({ progress: toVideoProgressDto(progress) });
+}
+
+export async function markRead(req: Request, res: Response): Promise<void> {
+  const user = requireUser(req);
+  const input = markLessonReadSchema.parse(req.body);
+  const progress = await videoProgressService.markLessonRead(user.userId, input);
   res.json({ progress: toVideoProgressDto(progress) });
 }
 

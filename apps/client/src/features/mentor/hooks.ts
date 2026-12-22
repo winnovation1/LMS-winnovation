@@ -15,10 +15,8 @@ import type {
   TodaySession,
   UpcomingSessionHighlight,
 } from './types';
-// Thin useQuery wrappers around static mock data — same pattern as the
-// Student feature. Swapping to the real API later means changing each
-// queryFn, not the pages that consume these hooks. `useMentorTeams` and
-// `useTeamDetails` below are the ones already swapped over, by Phase 7.
+// Thin useQuery wrappers around the real API (teams, sprints, bookings,
+// notifications, /api/teams/my-students). Pages consume these hooks only.
 
 const SPRINT_PHASE_LABELS = [
   'Ideation & Research',
@@ -33,10 +31,11 @@ interface MentorTeamRow {
   view: TeamSprintsDto;
 }
 
-async function fetchMentorTeamsWithDetails(): Promise<MentorTeamRow[]> {
-  const { teams } = await apiRequest<{ teams: TeamDto[] }>('/api/teams');
+async function fetchMentorTeamsWithDetails(signal?: AbortSignal): Promise<MentorTeamRow[]> {
+  const { teams } = await apiRequest<{ teams: TeamDto[] }>('/api/teams', { signal });
+  if (signal?.aborted) return [];
   const views = await Promise.all(
-    teams.map((team) => apiRequest<TeamSprintsDto>(`/api/teams/${team.id}/sprints`))
+    teams.map((team) => apiRequest<TeamSprintsDto>(`/api/teams/${team.id}/sprints`, { signal }))
   );
   return teams.map((team, index) => ({ team, view: views[index]! }));
 }
@@ -54,30 +53,48 @@ export function useMentorTeamStats() {
   const { data: students } = useAssignedStudents();
   const { data: todaySessions } = useTodaySessions();
 
+  const pendingAssignments = teams?.filter((team) => team.hasPendingSubmission).length ?? 0;
+
   return useQuery({
-    queryKey: ['mentor', 'team-stats', teams?.length, students?.length, todaySessions?.length],
+    queryKey: [
+      'mentor',
+      'team-stats',
+      teams?.length,
+      students?.length,
+      todaySessions?.length,
+      pendingAssignments,
+    ],
     queryFn: () => ({
       studentsAssigned: students?.length ?? 0,
       teamsMentoring: teams?.length ?? 0,
       sessionsToday: todaySessions?.length ?? 0,
-      pendingAssignments: 0,
+      pendingAssignments,
     }),
   });
 }
 
 export function useMentorMenteeStats() {
   const { data: students } = useAssignedStudents();
+  const { data: profiles } = useStudentProfiles();
   const { data: sessions } = useMentorSessions();
 
+  const allRatings = Object.values(profiles ?? {}).flatMap((profile) =>
+    profile.feedbackHistory.map((entry) => entry.rating)
+  );
+  const averageRating =
+    allRatings.length > 0
+      ? Number((allRatings.reduce((sum, rating) => sum + rating, 0) / allRatings.length).toFixed(1))
+      : 5.0;
+
   return useQuery({
-    queryKey: ['mentor', 'mentee-stats', students?.length, sessions?.length],
+    queryKey: ['mentor', 'mentee-stats', students?.length, sessions?.length, averageRating],
     queryFn: () => {
       const all = sessions ?? [];
       return {
         activeMentees: students?.length ?? 0,
         upcomingSessions: all.filter((s) => s.status === 'Upcoming').length,
         sessionsCompleted: all.filter((s) => s.status === 'Completed').length,
-        averageRating: 5.0,
+        averageRating,
       };
     },
   });
@@ -98,11 +115,19 @@ function toMentorSideSession(booking: BookingDto): MentorSession {
   const end = new Date(start.getTime() + booking.durationMinutes * 60_000);
   const isPast = end.getTime() < Date.now();
   const isCompleted = booking.status === 'completed' || isPast;
+  const attendeeEmails =
+    booking.attendeeEmails && booking.attendeeEmails.length > 0
+      ? booking.attendeeEmails
+      : [booking.requesterEmail];
+  const attendeeLabel =
+    attendeeEmails.length > 1
+      ? `${attendeeEmails[0]} + ${attendeeEmails.length - 1} others`
+      : attendeeEmails[0] ?? booking.requesterEmail;
 
   return {
     id: booking.id,
     title: booking.title,
-    team: booking.requesterEmail,
+    team: attendeeLabel,
     dayLabel: start.getDate().toString().padStart(2, '0'),
     monthLabel: start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
     dateLabel: start.toLocaleDateString('en-US', {
@@ -118,6 +143,7 @@ function toMentorSideSession(booking: BookingDto): MentorSession {
     meetingLink: booking.meetingLink ?? 'https://meet.google.com/forgeloom-mentor-1',
     note: booking.note ?? undefined,
     requesterEmail: booking.requesterEmail,
+    attendeeEmails,
   };
 }
 
@@ -156,7 +182,8 @@ export function useTodaySessions() {
 export function useMentorTeams() {
   return useQuery({
     queryKey: TEAMS_WITH_DETAILS_KEY,
-    queryFn: fetchMentorTeamsWithDetails,
+    queryFn: ({ signal }) => fetchMentorTeamsWithDetails(signal),
+    refetchInterval: 8000,
     select: (rows): TeamSummary[] =>
       rows.map(({ team, view }) => ({
         id: team.id,
@@ -164,6 +191,7 @@ export function useMentorTeams() {
         letter: team.name.charAt(0).toUpperCase(),
         memberCount: team.members.length,
         progressPercent: averageProgress(view),
+        hasPendingSubmission: view.sprints.some((sprint) => sprint.status === 'submitted'),
       })),
   });
 }
@@ -225,6 +253,9 @@ export function useMentorNotifications() {
         r.notifications.map((n) => ({
           id: n.id,
           title: n.title,
+          body: n.body,
+          read: n.read,
+          createdAt: n.createdAt,
           timeLabel: formatNotificationTimeLabel(n.createdAt),
         }))
       ),
@@ -279,11 +310,13 @@ export function useStudentProfiles() {
 export function useTeamDetails() {
   return useQuery({
     queryKey: TEAMS_WITH_DETAILS_KEY,
-    queryFn: fetchMentorTeamsWithDetails,
+    queryFn: ({ signal }) => fetchMentorTeamsWithDetails(signal),
+    refetchInterval: 8000,
     select: (rows): Record<string, TeamDetail> => {
       const result: Record<string, TeamDetail> = {};
       for (const { team, view } of rows) {
-        const current = view.sprints.find(
+        const orderedSprints = [...view.sprints].sort((a, b) => a.cycleNumber - b.cycleNumber);
+        const current = orderedSprints.find(
           (sprint) =>
             sprint.status === 'in_progress' ||
             sprint.status === 'submitted' ||
@@ -314,6 +347,9 @@ export function useTeamDetails() {
                 createdAt: latest.createdAt,
               }
             : null,
+          sprints: orderedSprints,
+          submissionsBySprintId: view.submissionsBySprintId,
+          investorAccessGranted: view.investorAccessGranted,
         };
       }
       return result;
@@ -339,6 +375,8 @@ export function useAddSprintFeedback() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: TEAMS_WITH_DETAILS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
     },
   });
 }
@@ -350,6 +388,8 @@ export function useCompleteSprint() {
       apiRequest(`/api/sprints/${sprintId}/complete`, { method: 'PATCH' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: TEAMS_WITH_DETAILS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
     },
   });
 }
@@ -366,22 +406,37 @@ export function useScheduleSession() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: {
-      studentEmail: string;
+      studentEmail?: string;
+      studentEmails?: string[];
       title: string;
       scheduledAt: string;
       agenda?: string[];
-    }) =>
-      apiRequest<{ booking: BookingDto }>('/api/bookings', {
+    }) => {
+      const emails =
+        input.studentEmails && input.studentEmails.length > 0
+          ? input.studentEmails
+          : input.studentEmail
+            ? [input.studentEmail]
+            : [];
+      return apiRequest<{ booking: BookingDto }>('/api/bookings', {
         method: 'POST',
         body: {
-          counterpartEmail: input.studentEmail,
+          ...(emails.length > 1
+            ? { counterpartEmails: emails }
+            : { counterpartEmail: emails[0], counterpartEmails: emails }),
           title: input.title,
           scheduledAt: input.scheduledAt,
           ...(input.agenda && input.agenda.length > 0 && { agenda: input.agenda }),
         },
-      }).then((r) => r.booking),
+      }).then((r) => r.booking);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_BOOKINGS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }
@@ -410,6 +465,11 @@ export function useUpdateBookingSession() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MENTOR_BOOKINGS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'assigned-students'] });
+      void queryClient.invalidateQueries({ queryKey: ['mentor', 'student-profiles'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['student', 'mentor'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'mine'] });
     },
   });
 }

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { PublicUser } from '@forge-loom/shared-types';
 import { refreshAccessToken } from '../lib/apiClient';
 import {
@@ -23,6 +24,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<PublicUser | null>(null);
 
@@ -56,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(payload: LoginPayload): Promise<PublicUser> {
+    queryClient.clear();
     const loggedInUser = await loginRequest(payload);
     setUser(loggedInUser);
     setStatus('authenticated');
@@ -63,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function register(payload: RegisterPayload): Promise<PublicUser> {
+    queryClient.clear();
     const registeredUser = await registerRequest(payload);
     setUser(registeredUser);
     setStatus('authenticated');
@@ -70,9 +74,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout(): Promise<void> {
-    await logoutRequest().catch(() => undefined);
+    // Unmount protected trees and cancel/clear React Query before clearing tokens
+    // so background refetch intervals do not emit post-logout 401s.
     setUser(null);
     setStatus('unauthenticated');
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await logoutRequest().catch(() => undefined);
   }
 
   return (

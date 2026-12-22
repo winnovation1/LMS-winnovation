@@ -34,3 +34,14 @@ export interface RazorpayCheckoutDto {
   currency: string;
   keyId: string;
 }
+
+/** POST /api/enrollments */
+export interface CreateEnrollmentResponseDto {
+  enrollment: EnrollmentDto;
+  /**
+   * Checkout details for a paid course (enrollment is pending_payment until
+   * verify-payment succeeds). null for a free course: the enrollment is
+   * already active and there is nothing to pay.
+   */
+  razorpay: RazorpayCheckoutDto | null;
+}

@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  CheckCircle2,
   Clock,
   Flame,
-  TrendingUp,
   Code2,
   Palette,
   Layers,
@@ -17,17 +15,46 @@ import {
   Check,
   Sparkles,
 } from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext';
 import {
   useLearningStreak,
   useStudentCourses,
   useStudentStats,
+  useCourseProgress,
+  useVideoProgress,
   useWeeklyProgress,
 } from '../../features/student/hooks';
-import { PageLoading } from '../../components/ui/PageLoading';
 import { ProgressChart } from '../../components/charts/ProgressChart';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
+function CourseVideoStat({ courseId }: { courseId: string }) {
+  const { data } = useVideoProgress(courseId);
+  const videos = data ?? [];
+  const completed = videos.filter((v) => v.completed).length;
+  const avg = videos.length > 0 ? Math.round(videos.reduce((sum, v) => sum + v.percentWatched, 0) / videos.length) : 0;
+  if (videos.length === 0) return
+  <span className="text-slate-500
+  text-xs">No videos yet</span>;
+  return <span className="text-slate-500 text-xs">Videos: {completed} completed, avg {avg}%</span>;
+}
+function CourseProgressBar({ courseId }: { courseId: string }) {
+  const { user } = useAuth();
+  const { data } = useCourseProgress(user?.id, courseId);
+  const percent = data?.overallPercent ?? 0;
+  return (
+    <div className="flex flex-1 items-center gap-3 max-w-md">
+      <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
+        <div
+          className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
+        {percent}%
+      </span>
+    </div>
+  );
+}
 export function TrackerPage() {
   const { data: stats, isLoading: statsLoading } = useStudentStats();
   const { data: weekly, isLoading: weeklyLoading } = useWeeklyProgress();
@@ -41,7 +68,16 @@ export function TrackerPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   if (statsLoading || weeklyLoading || streakLoading || coursesLoading) {
-    return <PageLoading />;
+    return (
+      <div className="p-6">
+        <div className="mb-6 h-8 w-64 animate-pulse rounded bg-slate-200" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="h-72 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-72 animate-pulse rounded-xl bg-slate-200" />
+        </div>
+        <div className="mt-6 h-48 animate-pulse rounded-xl bg-slate-200" />
+      </div>
+    );
   }
 
   const handleSaveGoal = (e: React.FormEvent) => {
@@ -122,7 +158,11 @@ export function TrackerPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden stat-icon">
-                        <img src="/images/dashboard/tasks.svg" alt="Tasks Completed" className="h-full w-full object-contain" />
+                        <img
+                          src="/images/dashboard/tasks.svg"
+                          alt="Tasks Completed"
+                          className="h-full w-full object-contain"
+                        />
                       </div>
                       <div>
                         <div className="text-2xl font-extrabold text-slate-900">
@@ -151,15 +191,17 @@ export function TrackerPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden stat-icon">
-                        <img src="/images/dashboard/clock.svg" alt="Weekly Goal" className="h-full w-full object-contain" />
+                        <img
+                          src="/images/dashboard/clock.svg"
+                          alt="Weekly Goal"
+                          className="h-full w-full object-contain"
+                        />
                       </div>
                       <div>
                         <div className="text-2xl font-extrabold text-slate-900">
                           {weeklyGoalInput}%
                         </div>
-                        <div className="text-[11px] font-medium text-slate-400">
-                          Weekly Goal
-                        </div>
+                        <div className="text-[11px] font-medium text-slate-400">Weekly Goal</div>
                       </div>
                     </div>
 
@@ -180,15 +222,17 @@ export function TrackerPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden stat-icon">
-                        <img src="/images/dashboard/streak.svg" alt="Day Streak" className="h-full w-full object-contain" />
+                        <img
+                          src="/images/dashboard/streak.svg"
+                          alt="Day Streak"
+                          className="h-full w-full object-contain"
+                        />
                       </div>
                       <div>
                         <div className="text-2xl font-extrabold text-slate-900">
                           {streak?.days ?? 7}
                         </div>
-                        <div className="text-[11px] font-medium text-slate-400">
-                          Day Streak
-                        </div>
+                        <div className="text-[11px] font-medium text-slate-400">Day Streak</div>
                       </div>
                     </div>
 
@@ -209,15 +253,17 @@ export function TrackerPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden stat-icon">
-                        <img src="/images/dashboard/xp.svg" alt="XP Earned" className="h-full w-full object-contain" />
+                        <img
+                          src="/images/dashboard/xp.svg"
+                          alt="XP Earned"
+                          className="h-full w-full object-contain"
+                        />
                       </div>
                       <div>
                         <div className="text-2xl font-extrabold text-slate-900">
                           {stats?.xpEarned ?? 1250}
                         </div>
-                        <div className="text-[11px] font-medium text-slate-400">
-                          XP Earned
-                        </div>
+                        <div className="text-[11px] font-medium text-slate-400">XP Earned</div>
                       </div>
                     </div>
 
@@ -255,11 +301,10 @@ export function TrackerPage() {
                           (active, index) => (
                             <span
                               key={index}
-                              className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
-                                active
-                                  ? 'bg-[#2161F5] text-white shadow-xs'
-                                  : 'bg-slate-200/80 text-slate-400'
-                              }`}
+                              className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition-all ${active
+                                ? 'bg-[#2161F5] text-white shadow-xs'
+                                : 'bg-slate-200/80 text-slate-400'
+                                }`}
                             >
                               {WEEKDAY_LETTERS[index]}
                             </span>
@@ -275,7 +320,9 @@ export function TrackerPage() {
                       “
                     </span>
                     <p className="text-xs font-medium text-slate-500 leading-snug">
-                      Small steps daily<br />lead to big results.
+                      Small steps daily
+                      <br />
+                      lead to big results.
                     </p>
                   </div>
                 </div>
@@ -290,7 +337,7 @@ export function TrackerPage() {
             <div>
               {/* Header */}
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-base font-bold text-slate-900">Weekly Progress</h2>
+                <h2 className="text-base font-bold text-slate-900">Weekly Progress<span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"></span></h2>
                 <div className="flex items-center gap-2">
                   <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 border border-emerald-100">
                     {weekly?.changeLabel ?? '↑ +12% from last week'}
@@ -318,7 +365,7 @@ export function TrackerPage() {
                 <ProgressChart
                   points={weekly?.points ?? [38, 55, 65, 78, 66, 72, 85]}
                   labels={weekly?.dayLabels}
-                  initialActiveIndex={3}
+                  dates={weekly?.dates}
                 />
               </div>
             </div>
@@ -329,7 +376,7 @@ export function TrackerPage() {
       {/* FULL WIDTH: Subject Progress Card */}
       <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white/80 p-5 sm:p-6 shadow-xs backdrop-blur-xl transition-all duration-300 hover:shadow-md animate-tracker-fade-3">
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-base font-bold text-slate-900">Subject Progress</h2>
+          <h2 className="text-base font-bold text-slate-900">Subject Progress<span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"></span></h2>
           <NavLink
             to="/student/courses"
             className="group flex items-center gap-1 text-xs font-semibold text-[#2161F5] hover:text-blue-700 transition-colors"
@@ -344,7 +391,7 @@ export function TrackerPage() {
 
         {/* 4 Course Progress Rows */}
         <div className="flex flex-col gap-3">
-          {(courses?.slice(0, 4) ?? []).map((course, idx) => {
+          {(courses?.slice(0, 10) ?? []).map((course, idx) => {
             // Pick corresponding subject icon and container color
             const iconRender =
               idx === 0 ? (
@@ -365,10 +412,7 @@ export function TrackerPage() {
                 </div>
               );
 
-            const lessonsCount = course.lessonsCompleted ?? (idx === 0 ? 12 : idx === 1 ? 9 : idx === 2 ? 14 : 5);
-            const totalLessons = course.totalLessons ?? (idx === 0 ? 15 : idx === 1 ? 20 : idx === 2 ? 22 : 18);
-            const timeSpent = course.timeSpent ?? (idx === 0 ? '4h 30m' : idx === 1 ? '3h 10m' : idx === 2 ? '5h 15m' : '2h 40m');
-
+            const timeSpent = course.timeSpent ?? 'N/A';
             return (
               <div
                 key={course.id}
@@ -385,24 +429,15 @@ export function TrackerPage() {
                 </div>
 
                 {/* Progress Bar & Percentage */}
-                <div className="flex flex-1 items-center gap-3 max-w-md">
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-[#2161F5] animate-progress-fill"
-                      style={{ width: `${course.progressPercent}%` }}
-                    />
-                  </div>
-                  <span className="text-xs font-bold text-slate-800 min-w-[36px] text-right">
-                    {course.progressPercent}%
-                  </span>
-                </div>
-
+                <CourseProgressBar courseId={course.id} />
                 {/* Lessons & Learning Time Metadata */}
                 <div className="flex items-center justify-between md:justify-end gap-5 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
                     <FileText size={13} className="text-slate-400" />
                     <span>
-                      {lessonsCount}/{totalLessons} Lessons
+                      <CourseLessonStat courseId={course.id} />Lessons
+                      <CourseVideoStat
+                        courseId={course.id} />
                     </span>
                   </span>
 
@@ -451,9 +486,7 @@ export function TrackerPage() {
               <Target size={24} strokeWidth={2} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Stay consistent. Go further.
-              </h3>
+              <h3 className="text-base font-bold text-slate-900">Stay consistent. Go further.</h3>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Track your progress, complete your goals, and build the future you want.
               </p>
@@ -558,4 +591,11 @@ export function TrackerPage() {
       )}
     </div>
   );
+}
+
+function CourseLessonStat({ courseId }: { courseId: string }) {
+  const { user } = useAuth();
+  const { data: progress } = useCourseProgress(user?.id, courseId);
+  if (!progress) return <span>…</span>;
+  return <span>{`${progress.modulesCompleted}/${progress.modulesTotal}`}</span>;
 }
