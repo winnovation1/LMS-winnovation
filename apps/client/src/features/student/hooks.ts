@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../auth/AuthContext';
+import { useInfiniteQuery, useMutation, useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
   AttendanceHistoryEntryDto,
@@ -114,7 +115,9 @@ function onePerCourse(enrollments: EnrollmentDto[]): EnrollmentDto[] {
 }
 
 export function useStudentCourses() {
-  return useQuery({
+ const { user } = useAuth();
+ const studentId = user?.id;
+ const query = useQuery({
     queryKey: ['student', 'courses'],
     queryFn: async () => {
       try {
@@ -126,6 +129,24 @@ export function useStudentCourses() {
       }
     },
   });
+  const courses = query.data ?? [];
+  const progressQueries = useQueries({
+    queries: courses.map((course) => ({
+      queryKey: ['student', 'course-progress', studentId, course.id],
+      queryFn: () =>
+        apiRequest<{ progress: CourseProgressDto }>(
+        `/api/students/${studentId}/course-progress?courseId=${course.id}`, 
+        ).then((r) => r.progress),
+      enabled: Boolean(studentId),
+    })),
+  });
+  return {
+    ...query,
+    data: courses.map((course, i) => ({
+      ...course,
+      progressPercent: progressQueries[i]?.data?.overallPercent ?? 0,
+    })),
+  };
 }
 
 export const CATALOG_PAGE_SIZE = 12;
