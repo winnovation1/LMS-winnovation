@@ -83,7 +83,7 @@ export function ProgressChart({
 
   const activeCoord = coords[activeIndex] ?? coords[0];
   const activeDateSubtitle = activeCoord
-  ? `${activeCoord.label}, ${formatDayDate(activeIndex)}`
+  ? ` ${formatDayDate(activeIndex)}`
   : '';
 
   const yAxisTicks = [
