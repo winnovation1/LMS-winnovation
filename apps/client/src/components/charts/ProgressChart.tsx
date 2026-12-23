@@ -3,24 +3,23 @@ import { useState, useId } from 'react';
 interface ProgressChartProps {
   points: number[];
   labels?: string[];
-  /** Local date (YYYY-MM-DD) of each point, shown in the tooltip. */
-  dates?: string[];
   initialActiveIndex?: number;
 }
-
-/** "Thu, Dec 11" from a YYYY-MM-DD key, read as a local date. */
-function formatDateKey(key: string | undefined, fallback: string): string {
-  if (!key) return fallback;
-  const d = new Date(`${key}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return fallback;
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+function formatDayDate(index: number): string {
+  const today = new Date();
+  const mondayOffset = (today.getDay() + 6) % 7;
+  const date = new Date(today);
+  date.setDate(today.getDate() - mondayOffset + index);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 }
-
 export function ProgressChart({
   points,
   labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-  dates,
-  initialActiveIndex = (new Date().getDay() + 6) % 7, // today, with Monday first
+  initialActiveIndex = 3, // Thursday
 }: ProgressChartProps) {
   const [activeIndex, setActiveIndex] = useState<number>(initialActiveIndex);
   const gradientId = useId();
@@ -83,10 +82,9 @@ export function ProgressChart({
       : '';
 
   const activeCoord = coords[activeIndex] ?? coords[0];
-  const activeDateSubtitle = formatDateKey(
-    dates?.[activeIndex] ?? dates?.[0],
-    activeCoord?.label ?? ''
-  );
+  const activeDateSubtitle = activeCoord
+  ? `${activeCoord.label}, ${formatDayDate(activeIndex)}`
+  : '';
 
   const yAxisTicks = [
     { value: 100, label: '100%' },
