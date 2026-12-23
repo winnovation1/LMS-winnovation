@@ -401,10 +401,11 @@ export function useWeeklyProgress() {
           )
         );
 
-        // Only sessions with attendance marked count (null = not held/marked yet).
-        const records = results
-          .flatMap((r) => r.attendance ?? [])
-          .filter((r) => r.status !== null);
+       // Count completed sessions. A completed session with no marked attendance
+// (null) counts as absent, so it lowers the percentage.
+const records = results
+  .flatMap((r) => r.attendance ?? [])
+  .filter((r) => r.status !== null || r.session.status === 'completed');
         const percentOf = (rows: typeof records) =>
           rows.length > 0
             ? Math.round((rows.filter((r) => r.status === 'present').length / rows.length) * 100)
