@@ -27,8 +27,10 @@ import {
   useCourseProgress,
 } from '../../features/student/hooks';
 function CourseProgressFill({ courseId }: { courseId: string }) {
-  const { data } = useCourseProgress(courseId);
-  const percent = data?.progress.overallPercent ?? 0;
+  const { user } = useAuth();
+  const { data } =
+  useCourseProgress(user?.id,courseId);
+  const percent = data?.overallPercent ?? 0;
   return (
     <div
       className="h-full bg-[#2161F5] rounded-full transition-all duration-500"
@@ -38,8 +40,9 @@ function CourseProgressFill({ courseId }: { courseId: string }) {
 }
 
 function CourseProgressPercent({ courseId }: { courseId: string }) {
-  const { data } = useCourseProgress(courseId);
-  return <>{data?.progress.overallPercent ?? 0}</>;
+  const { user } = useAuth();
+  const { data } = useCourseProgress(user?.id,courseId);
+  return <>{data?.overallPercent ?? 0}</>;
 }
 export function HomePage() {
   const { user } = useAuth();
@@ -109,9 +112,7 @@ export function HomePage() {
       timeLocation: e.timeLabel + ' - ' + e.location,
       icon: Video,
     }));
-  const featuredEventIds = new Set(
-    (allEvents ?? []).filter((e) => e.featured).map((e) => e.id),
-  );
+  const featuredEventIds = new Set<string>();
   const featuredToday = new Date().toISOString().slice(0, 10);
   const featuredCandidates = (calendarData ?? [])
     .filter((e) => e.category === 'event' && e.date >= featuredToday)
