@@ -39,8 +39,13 @@ describe('College Admin reports and enrollment decisions', () => {
     const adminA = await inCollege(Role.CollegeAdmin, a.id);
     const adminB = await inCollege(Role.CollegeAdmin, b.id);
     const trainer = await inCollege(Role.Trainer, a.id);
+    const trainerB = await inCollege(Role.Trainer, b.id);
+    const mentor = await inCollege(Role.Mentor, a.id);
+    await prisma.mentorProfile.create({
+      data: { userId: mentor.user.id, collegeId: a.id, expertise: [] },
+    });
     const student = await inCollege(Role.Student, a.id, 'Asha Student');
-    await inCollege(Role.Student, b.id, 'Other College Student');
+    const otherStudent = await inCollege(Role.Student, b.id, 'Other College Student');
 
     const owner = await createTestUser(Role.CourseAdmin);
     const profile = await prisma.courseAdminProfile.create({ data: { userId: owner.user.id, name: 'Owner' } });
@@ -60,6 +65,44 @@ describe('College Admin reports and enrollment decisions', () => {
 
     const tokenA = await login(adminA.email);
     const tokenB = await login(adminB.email);
+
+    const facultyA = await request(app)
+      .get('/api/colleges/mine/faculty-details')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(facultyA.status).toBe(200);
+    expect(facultyA.body.faculty.map((member: { userId: string }) => member.userId).sort()).toEqual(
+      [trainer.user.id, mentor.user.id].sort()
+    );
+    const facultyB = await request(app)
+      .get('/api/colleges/mine/faculty-details')
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(facultyB.body.faculty.map((member: { userId: string }) => member.userId)).toEqual([
+      trainerB.user.id,
+    ]);
+    const cannotMutateFaculty = await request(app)
+      .patch('/api/colleges/mine/faculty-details')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ status: 'suspended' });
+    expect(cannotMutateFaculty.status).toBe(404);
+    const cannotCreateOrEditFaculty = await request(app)
+      .post('/api/admin/people')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ role: 'trainer', email: 'new-trainer@example.test' });
+    expect(cannotCreateOrEditFaculty.status).toBe(403);
+    const cannotEditAdminDirectory = await request(app)
+      .patch(`/api/admin/people/${trainer.user.id}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ status: 'suspended' });
+    expect(cannotEditAdminDirectory.status).toBe(403);
+    const cannotChangeAccountStatus = await request(app)
+      .patch(`/api/admin/users/${trainer.user.id}/status`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ status: 'suspended' });
+    expect(cannotChangeAccountStatus.status).toBe(403);
+    const cannotDeleteFaculty = await request(app)
+      .delete(`/api/admin/people/${trainer.user.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(cannotDeleteFaculty.status).toBe(404);
 
     const studentsA = await request(app).get('/api/colleges/mine/students?q=asha').set('Authorization', `Bearer ${tokenA}`);
     expect(studentsA.status).toBe(200);
@@ -111,6 +154,52 @@ describe('College Admin reports and enrollment decisions', () => {
 
     const summary = await request(app).get('/api/colleges/mine/summary').set('Authorization', `Bearer ${tokenA}`);
     expect(summary.body.summary).toMatchObject({ students: 1, courses: 1, pendingRequests: 0, attendancePercent: null });
+
+    await prisma.enrollment.create({
+      data: {
+        studentId: otherStudent.user.id,
+        courseId: course.id,
+        status: 'active',
+        paymentAmount: 0,
+      },
+    });
+    const session = await prisma.courseSession.create({
+      data: {
+        courseId: course.id,
+        dayNumber: 99,
+        title: 'Integration held class',
+        scheduledDate: new Date('2026-09-10T10:00:00.000Z'),
+        mode: 'offline',
+      },
+    });
+    const marked = await request(app)
+      .post(`/api/sessions/${session.id}/attendance`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        records: [
+          { studentId: student.user.id, status: 'present' },
+          { studentId: otherStudent.user.id, status: 'absent' },
+        ],
+      });
+    expect(marked.status).toBe(200);
+    const studentToken = await login(student.email);
+    const studentAttendance = await request(app)
+      .get(`/api/students/me/attendance?courseId=${course.id}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentAttendance.body.attendance).toContainEqual(
+      expect.objectContaining({ session: expect.objectContaining({ id: session.id }), status: 'present' })
+    );
+    const collegeAttendance = await request(app)
+      .get(`/api/colleges/mine/attendance/courses/${course.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(collegeAttendance.status).toBe(200);
+    expect(collegeAttendance.body.report).toMatchObject({
+      sessions: [{ id: session.id }],
+      students: [{ studentId: student.user.id, attendanceBySession: { [session.id]: 'present' } }],
+    });
+    expect(collegeAttendance.body.report.students.map((row: { studentId: string }) => row.studentId)).not.toContain(
+      otherStudent.user.id
+    );
 
     // College admins read batches but cannot change their members.
     const batch = await prisma.cohort.create({

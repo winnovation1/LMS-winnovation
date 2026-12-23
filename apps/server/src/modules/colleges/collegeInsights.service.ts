@@ -1,7 +1,9 @@
 import type {
   CollegeAttendanceStudentRowDto,
   CollegeCertificateRowDto,
+  CollegeClassActivityDto,
   CollegeCourseOverviewDto,
+  CollegeCourseAttendanceDetailDto,
   CollegeDashboardSummaryDto,
   CollegeFacultyDetailDto,
   CollegeProgressRowDto,
@@ -12,6 +14,7 @@ import type {
 } from '@forge-loom/shared-types';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
+import { ApiError } from '../../utils/ApiError.js';
 import { fromPrismaEnum } from '../../utils/prismaEnum.js';
 import { loadCompletions, type CourseCompletion } from '../progress/courseCompletion.js';
 import type { CourseWithSyllabus } from '../courses/courseAccess.js';
@@ -39,6 +42,7 @@ interface EnrollmentRow {
   studentId: string;
   courseId: string;
   status: 'active' | 'completed';
+  enrolledAt: Date;
 }
 
 /** One row per (student, course): the strongest access-granting enrollment. */
@@ -50,14 +54,20 @@ async function loadEnrollments(studentIds: string[], courseId?: string): Promise
       status: { in: [...ACCESS] },
       ...(courseId && { courseId }),
     },
-    select: { studentId: true, courseId: true, status: true },
+    select: { studentId: true, courseId: true, status: true, enrolledAt: true },
+    orderBy: { enrolledAt: 'asc' },
   });
   const byKey = new Map<string, EnrollmentRow>();
   for (const r of rows) {
     const key = `${r.studentId}:${r.courseId}`;
     const prev = byKey.get(key);
     if (!prev || r.status === 'completed') {
-      byKey.set(key, { studentId: r.studentId, courseId: r.courseId, status: r.status as 'active' | 'completed' });
+      byKey.set(key, {
+        studentId: r.studentId,
+        courseId: r.courseId,
+        status: r.status as 'active' | 'completed',
+        enrolledAt: r.enrolledAt,
+      });
     }
   }
   return [...byKey.values()];
@@ -65,9 +75,10 @@ async function loadEnrollments(studentIds: string[], courseId?: string): Promise
 
 /** Completion per (course, student) for the given enrollments. */
 async function loadCompletionIndex(
-  enrollments: EnrollmentRow[]
+  enrollments: EnrollmentRow[],
+  additionalCourseIds: string[] = []
 ): Promise<{ courses: Map<string, CourseWithSyllabus>; completion: Map<string, CourseCompletion> }> {
-  const courseIds = [...new Set(enrollments.map((e) => e.courseId))];
+  const courseIds = [...new Set([...enrollments.map((e) => e.courseId), ...additionalCourseIds])];
   const courses = courseIds.length
     ? await prisma.course.findMany({
         where: { id: { in: courseIds } },
@@ -88,10 +99,18 @@ async function batchMembership(collegeId: string, studentIds: string[]) {
   const rows = studentIds.length
     ? await prisma.cohortMember.findMany({
         where: { studentId: { in: studentIds }, cohort: { collegeId } },
-        select: { studentId: true, cohort: { select: { id: true, name: true, courseId: true } } },
+        select: {
+          studentId: true,
+          cohort: {
+            select: { id: true, name: true, courseId: true, trainerId: true, mentorId: true },
+          },
+        },
       })
     : [];
-  const byStudent = new Map<string, { id: string; name: string; courseId: string | null }[]>();
+  const byStudent = new Map<
+    string,
+    { id: string; name: string; courseId: string | null; trainerId: string | null; mentorId: string | null }[]
+  >();
   for (const r of rows) {
     byStudent.set(r.studentId, [...(byStudent.get(r.studentId) ?? []), r.cohort]);
   }
@@ -266,14 +285,35 @@ export async function listCollegeFacultyDetails(collegeId: string): Promise<Coll
 
 export async function listCollegeCourses(collegeId: string): Promise<CollegeCourseOverviewDto[]> {
   const studentIds = await collegeStudentIds(collegeId);
-  const enrollments = await loadEnrollments(studentIds);
-  const { courses, completion } = await loadCompletionIndex(enrollments);
-  const batchCounts = await prisma.cohort.groupBy({
-    by: ['courseId'],
-    where: { collegeId, courseId: { not: null } },
-    _count: { _all: true },
-  });
+  const [enrollments, collegeBatches] = await Promise.all([
+    loadEnrollments(studentIds),
+    prisma.cohort.findMany({
+      where: { collegeId, courseId: { not: null } },
+      select: { courseId: true },
+    }),
+  ]);
+  const cohortCourseIds = collegeBatches
+    .map((batch) => batch.courseId)
+    .filter((courseId): courseId is string => Boolean(courseId));
+  const { courses, completion } = await loadCompletionIndex(enrollments, cohortCourseIds);
+  if (courses.size === 0) return [];
+  const courseIds = [...courses.keys()];
+  const [batchCounts, heldCounts] = await Promise.all([
+    prisma.cohort.groupBy({
+      by: ['courseId'],
+      where: { collegeId, courseId: { in: courseIds } },
+      _count: { _all: true },
+    }),
+    courseIds.length
+      ? prisma.courseSession.groupBy({
+          by: ['courseId'],
+          where: { courseId: { in: courseIds }, status: 'completed' },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+  ]);
   const batchesByCourse = new Map(batchCounts.map((b) => [b.courseId, b._count._all]));
+  const heldByCourse = new Map(heldCounts.map((s) => [s.courseId, s._count._all]));
   const trainers = await loadNamedUsers(
     [...courses.values()].map((c) => c.trainerId).filter((id): id is string => Boolean(id))
   );
@@ -285,6 +325,9 @@ export async function listCollegeCourses(collegeId: string): Promise<CollegeCour
       return {
         courseId: course.id,
         title: course.title,
+        description: course.description,
+        durationHours: course.durationHours,
+        durationDays: course.durationDays,
         deliveryMode: course.deliveryMode,
         status: course.status,
         trainer: course.trainerId ? (trainers.get(course.trainerId) ?? null) : null,
@@ -296,6 +339,7 @@ export async function listCollegeCourses(collegeId: string): Promise<CollegeCour
           ? Math.round(percents.reduce((a, b) => a + b, 0) / percents.length)
           : 0,
         batches: batchesByCourse.get(course.id) ?? 0,
+        totalClassesHeld: heldByCourse.get(course.id) ?? 0,
       };
     })
     .sort((a, b) => b.studentsEnrolled - a.studentsEnrolled);
@@ -308,7 +352,11 @@ export async function listCollegeCourses(collegeId: string): Promise<CollegeCour
 async function scopedStudentIds(collegeId: string, batchId?: string): Promise<string[]> {
   if (!batchId) return collegeStudentIds(collegeId);
   const members = await prisma.cohortMember.findMany({
-    where: { cohortId: batchId, cohort: { collegeId } },
+    where: {
+      cohortId: batchId,
+      cohort: { collegeId },
+      student: { collegeId, role: 'student' },
+    },
     select: { studentId: true },
   });
   return members.map((m) => m.studentId);
@@ -337,7 +385,10 @@ export async function listStudentAttendance(
       _count: { _all: true },
     }),
     prisma.attendanceRecord.findMany({
-      where: { studentId: { in: studentIds }, session: { courseId: { in: [...offlineIds] } } },
+      where: {
+        studentId: { in: studentIds },
+        session: { courseId: { in: [...offlineIds] }, status: 'completed' },
+      },
       select: { studentId: true, status: true, session: { select: { courseId: true } } },
     }),
     loadNamedUsers(studentIds),
@@ -373,6 +424,362 @@ export async function listStudentAttendance(
     .sort((a, b) => a.courseTitle.localeCompare(b.courseTitle) || a.name.localeCompare(b.name));
 }
 
+export async function getCollegeCourseAttendanceDetails(
+  collegeId: string,
+  courseId: string,
+  batchId?: string
+): Promise<CollegeCourseAttendanceDetailDto> {
+  if (batchId) {
+    const batch = await prisma.cohort.findFirst({
+      where: { id: batchId, collegeId, OR: [{ courseId: null }, { courseId }] },
+      select: { id: true },
+    });
+    if (!batch) {
+      throw new ApiError(404, 'Course attendance report not found');
+    }
+  }
+
+  const studentIds = await scopedStudentIds(collegeId, batchId);
+  const [course, college] = await Promise.all([
+    prisma.course.findFirst({
+      where: {
+        id: courseId,
+        OR: [
+          ...(studentIds.length
+            ? [
+                {
+                  enrollments: {
+                    some: { studentId: { in: studentIds }, status: { in: [...ACCESS] } },
+                  },
+                },
+              ]
+            : []),
+          { cohorts: { some: { collegeId } } },
+        ],
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        durationHours: true,
+        durationDays: true,
+        deliveryMode: true,
+        status: true,
+      },
+    }),
+    prisma.college.findUnique({
+      where: { id: collegeId },
+      select: { name: true },
+    }),
+  ]);
+  if (!course || !college) {
+    throw new ApiError(404, 'Course attendance report not found');
+  }
+
+  const enrollments = studentIds.length
+    ? await prisma.enrollment.findMany({
+        where: {
+          courseId,
+          studentId: { in: studentIds },
+          status: { in: [...ACCESS] },
+        },
+        select: {
+          studentId: true,
+          enrolledAt: true,
+          student: {
+            select: {
+              email: true,
+              studentProfile: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { enrolledAt: 'asc' },
+      })
+    : [];
+
+  const studentById = new Map<
+    string,
+    { studentId: string; name: string; email: string; enrolledAt: Date }
+  >();
+  for (const enrollment of enrollments) {
+    if (!studentById.has(enrollment.studentId)) {
+      studentById.set(enrollment.studentId, {
+        studentId: enrollment.studentId,
+        name: enrollment.student.studentProfile?.name || 'Student',
+        email: enrollment.student.email,
+        enrolledAt: enrollment.enrolledAt,
+      });
+    }
+  }
+  const enrolledStudentIds = [...studentById.keys()];
+  const sessions = await prisma.courseSession.findMany({
+    where: { courseId, status: 'completed' },
+    orderBy: [{ scheduledDate: 'asc' }, { dayNumber: 'asc' }],
+    select: { id: true, dayNumber: true, title: true, scheduledDate: true },
+  });
+  const records = sessions.length
+    ? await prisma.attendanceRecord.findMany({
+        where: {
+          sessionId: { in: sessions.map((session) => session.id) },
+          studentId: { in: enrolledStudentIds },
+        },
+        select: { sessionId: true, studentId: true, status: true },
+      })
+    : [];
+  const recordByKey = new Map(records.map((record) => [`${record.studentId}:${record.sessionId}`, record.status]));
+
+  let present = 0;
+  let absent = 0;
+  let excused = 0;
+  let notMarked = 0;
+  const students = [...studentById.values()]
+    .map((student) => {
+      const attendanceBySession: Record<
+        string,
+        CollegeCourseAttendanceDetailDto['students'][number]['attendanceBySession'][string]
+      > = {};
+      let studentPresent = 0;
+      let studentAbsent = 0;
+      let studentExcused = 0;
+      let studentNotMarked = 0;
+      for (const session of sessions) {
+        const status = recordByKey.get(`${student.studentId}:${session.id}`);
+        if (status === 'present') studentPresent += 1;
+        else if (status === 'absent') studentAbsent += 1;
+        else if (status === 'excused') studentExcused += 1;
+        else studentNotMarked += 1;
+        attendanceBySession[session.id] = status ?? 'not_marked';
+      }
+      present += studentPresent;
+      absent += studentAbsent;
+      excused += studentExcused;
+      notMarked += studentNotMarked;
+      const counted = studentPresent + studentAbsent;
+      return {
+        ...student,
+        enrolledAt: student.enrolledAt.toISOString(),
+        attendanceBySession,
+        present: studentPresent,
+        absent: studentAbsent,
+        excused: studentExcused,
+        notMarked: studentNotMarked,
+        attendancePercent: counted ? Math.round((studentPresent / counted) * 100) : null,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
+  const counted = present + absent;
+
+  return {
+    collegeName: college.name,
+    course,
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      dayNumber: session.dayNumber,
+      title: session.title,
+      scheduledDate: session.scheduledDate.toISOString(),
+    })),
+    studentsEnrolled: students.length,
+    present,
+    absent,
+    excused,
+    notMarked,
+    attendancePercent: counted ? Math.round((present / counted) * 100) : null,
+    students,
+  };
+}
+
+export async function listCollegeClassActivity(
+  collegeId: string,
+  filter: { courseId?: string; batchId?: string }
+): Promise<CollegeClassActivityDto[]> {
+  const studentIds = await scopedStudentIds(collegeId, filter.batchId);
+  const enrollments = await loadEnrollments(studentIds, filter.courseId);
+  const courseIds = [...new Set(enrollments.map((enrollment) => enrollment.courseId))];
+  if (courseIds.length === 0) return [];
+
+  const [courses, sessions] = await Promise.all([
+    prisma.course.findMany({
+      where: { id: { in: courseIds } },
+      select: { id: true, title: true },
+    }),
+    prisma.courseSession.findMany({
+      where: { courseId: { in: courseIds }, status: 'completed' },
+      orderBy: [{ courseId: 'asc' }, { dayNumber: 'asc' }],
+      select: {
+        id: true,
+        courseId: true,
+        dayNumber: true,
+        title: true,
+        description: true,
+        scheduledDate: true,
+        endsAt: true,
+        meetingLink: true,
+      },
+    }),
+  ]);
+  if (sessions.length === 0) {
+    return courses.map((course) => ({ courseId: course.id, courseTitle: course.title, sessions: [] }));
+  }
+
+  const sessionIds = sessions.map((session) => session.id);
+  const [attendance, assessments, memberships] = await Promise.all([
+    prisma.attendanceRecord.findMany({
+      where: { sessionId: { in: sessionIds }, studentId: { in: studentIds } },
+      select: { sessionId: true, studentId: true, status: true, markedAt: true },
+      orderBy: { markedAt: 'asc' },
+    }),
+    prisma.assessment.findMany({
+      where: {
+        courseSessionId: { in: sessionIds },
+        OR: [
+          { cohortId: null },
+          { cohort: { collegeId, OR: [{ courseId: { in: courseIds } }, { courseId: null }] } },
+        ],
+      },
+      select: {
+        id: true,
+        courseId: true,
+        courseSessionId: true,
+        cohortId: true,
+        title: true,
+        maxScore: true,
+        attachmentUrl: true,
+        dueDate: true,
+        instructions: true,
+        submissions: {
+          where: { studentId: { in: studentIds } },
+          select: {
+            id: true,
+            studentId: true,
+            status: true,
+            score: true,
+            submittedAt: true,
+            responseUrl: true,
+            notes: true,
+            feedback: true,
+          },
+          orderBy: { submittedAt: 'desc' },
+        },
+      },
+    }),
+    batchMembership(collegeId, studentIds),
+  ]);
+
+  const enrolledByCourse = new Map<string, Set<string>>();
+  for (const enrollment of enrollments) {
+    const enrolled = enrolledByCourse.get(enrollment.courseId) ?? new Set<string>();
+    enrolled.add(enrollment.studentId);
+    enrolledByCourse.set(enrollment.courseId, enrolled);
+  }
+  const sessionById = new Map(sessions.map((session) => [session.id, session]));
+  const recordsBySession = new Map<string, typeof attendance>();
+  for (const record of attendance) {
+    const session = sessionById.get(record.sessionId);
+    if (!session || !enrolledByCourse.get(session.courseId)?.has(record.studentId)) continue;
+    recordsBySession.set(record.sessionId, [...(recordsBySession.get(record.sessionId) ?? []), record]);
+  }
+  const worksBySession = new Map<string, typeof assessments>();
+  for (const assessment of assessments) {
+    const sessionId = assessment.courseSessionId;
+    if (!sessionId) continue;
+    const session = sessionById.get(sessionId);
+    if (!session || session.courseId !== assessment.courseId) continue;
+    if (
+      assessment.cohortId &&
+      !studentIds.some((studentId) =>
+        memberships.get(studentId)?.some((batch) => batch.id === assessment.cohortId)
+      )
+    ) {
+      continue;
+    }
+    worksBySession.set(
+      sessionId,
+      [...(worksBySession.get(sessionId) ?? []), assessment]
+    );
+  }
+
+  const includedStudentIds = [
+    ...new Set([
+      ...[...recordsBySession.values()].flat().map((record) => record.studentId),
+      ...[...worksBySession.values()]
+        .flat()
+        .flatMap((work) =>
+          work.submissions
+            .filter(
+              (submission) =>
+                enrolledByCourse.get(work.courseId)?.has(submission.studentId) &&
+                (!work.cohortId ||
+                  memberships.get(submission.studentId)?.some((batch) => batch.id === work.cohortId))
+            )
+            .map((submission) => submission.studentId)
+        ),
+    ]),
+  ];
+  const names = await loadNamedUsers(includedStudentIds);
+  const activityByCourse = new Map<string, CollegeClassActivityDto['sessions']>();
+
+  for (const session of sessions) {
+    const records = (recordsBySession.get(session.id) ?? []).map((record) => ({
+      studentId: record.studentId,
+      studentName: names.get(record.studentId)?.name ?? 'Student',
+      studentEmail: names.get(record.studentId)?.email ?? '',
+      status: record.status,
+      markedAt: record.markedAt.toISOString(),
+    }));
+    const classWorks = (worksBySession.get(session.id) ?? []).map((work) => ({
+      id: work.id,
+      title: work.title,
+      maxScore: work.maxScore,
+      attachmentUrl: work.attachmentUrl,
+      dueDate: work.dueDate?.toISOString() ?? null,
+      instructions: work.instructions,
+      submissions: work.submissions
+        .filter(
+          (submission) =>
+            enrolledByCourse.get(work.courseId)?.has(submission.studentId) &&
+            (!work.cohortId ||
+              memberships.get(submission.studentId)?.some((batch) => batch.id === work.cohortId))
+        )
+        .map((submission) => ({
+          id: submission.id,
+          studentName: names.get(submission.studentId)?.name ?? 'Student',
+          studentEmail: names.get(submission.studentId)?.email ?? '',
+          status: submission.status,
+          score: submission.score,
+          submittedAt: submission.submittedAt.toISOString(),
+          responseUrl: submission.responseUrl,
+          notes: submission.notes,
+          feedback: submission.feedback,
+        })),
+    }));
+    const entry: CollegeClassActivityDto['sessions'][number] = {
+      session: {
+        id: session.id,
+        dayNumber: session.dayNumber,
+        title: session.title,
+        description: session.description,
+        scheduledDate: session.scheduledDate.toISOString(),
+        endsAt: session.endsAt?.toISOString() ?? null,
+        meetingLink: session.meetingLink,
+      },
+      attendance: {
+        present: records.filter((record) => record.status === 'present').length,
+        absent: records.filter((record) => record.status === 'absent').length,
+        excused: records.filter((record) => record.status === 'excused').length,
+        records,
+      },
+      classWorks,
+    };
+    activityByCourse.set(session.courseId, [...(activityByCourse.get(session.courseId) ?? []), entry]);
+  }
+
+  return courses.map((course) => ({
+    courseId: course.id,
+    courseTitle: course.title,
+    sessions: activityByCourse.get(course.id) ?? [],
+  }));
+}
+
 export async function listProgress(
   collegeId: string,
   filter: { courseId?: string; batchId?: string }
@@ -380,15 +787,57 @@ export async function listProgress(
   const studentIds = await scopedStudentIds(collegeId, filter.batchId);
   const enrollments = await loadEnrollments(studentIds, filter.courseId);
   const { courses, completion } = await loadCompletionIndex(enrollments);
-  const [batches, names, certificates] = await Promise.all([
+  if (enrollments.length === 0) return [];
+  const courseIds = [...courses.keys()];
+  const [batches, certificates, assessments, attendance] = await Promise.all([
     batchMembership(collegeId, studentIds),
-    loadNamedUsers(studentIds),
     prisma.certificate.findMany({
-      where: { studentId: { in: studentIds } },
+      where: { studentId: { in: studentIds }, courseId: { in: courseIds } },
       select: { studentId: true, courseId: true },
     }),
+    prisma.assessment.findMany({
+      where: {
+        courseId: { in: courseIds },
+        OR: [{ cohortId: null }, { cohort: { collegeId } }],
+      },
+      select: { id: true, courseId: true, cohortId: true, type: true, maxScore: true },
+    }),
+    prisma.attendanceRecord.findMany({
+      where: {
+        studentId: { in: studentIds },
+        session: { courseId: { in: courseIds }, status: 'completed' },
+      },
+      select: { studentId: true, status: true, session: { select: { courseId: true } } },
+    }),
   ]);
+  const assessmentIds = assessments.map((assessment) => assessment.id);
+  const assessmentSubmissions = assessmentIds.length
+    ? await prisma.assessmentSubmission.findMany({
+        where: { assessmentId: { in: assessmentIds }, studentId: { in: studentIds } },
+        select: { assessmentId: true, studentId: true, status: true, score: true },
+      })
+    : [];
+  const personIds = new Set([
+    ...studentIds,
+    ...[...courses.values()].map((course) => course.trainerId).filter((id): id is string => Boolean(id)),
+    ...[...batches.values()].flat().flatMap((batch) => [batch.trainerId, batch.mentorId])
+      .filter((id): id is string => Boolean(id)),
+  ]);
+  const names = await loadNamedUsers([...personIds]);
   const certified = new Set(certificates.map((c) => `${c.courseId}:${c.studentId}`));
+  const submissionByKey = new Map(
+    assessmentSubmissions.map((submission) => [
+      `${submission.studentId}:${submission.assessmentId}`,
+      submission,
+    ])
+  );
+  const attendanceByKey = new Map<string, { present: number; absent: number; excused: number }>();
+  for (const record of attendance) {
+    const key = `${record.session.courseId}:${record.studentId}`;
+    const counts = attendanceByKey.get(key) ?? { present: 0, absent: 0, excused: 0 };
+    counts[record.status] += 1;
+    attendanceByKey.set(key, counts);
+  }
 
   return enrollments
     .flatMap((e): CollegeProgressRowDto[] => {
@@ -396,6 +845,42 @@ export async function listProgress(
       if (!course) return [];
       const c = completion.get(`${e.courseId}:${e.studentId}`);
       const person = names.get(e.studentId);
+      const studentBatches = batches.get(e.studentId) ?? [];
+      const courseBatches = studentBatches.filter(
+        (batch) => batch.courseId === course.id || batch.courseId === null
+      );
+      const assignedAssessments = assessments.filter(
+        (assessment) =>
+          assessment.courseId === course.id &&
+          (assessment.cohortId === null ||
+            studentBatches.some(
+              (batch) =>
+                batch.id === assessment.cohortId &&
+                (batch.courseId === null || batch.courseId === course.id)
+            ))
+      );
+      const assignmentAssessments = assignedAssessments.filter((assessment) => assessment.type === 'assignment');
+      const scoredAssessments = assignedAssessments.filter(
+        (assessment) => assessment.type === 'quiz' || assessment.type === 'exam'
+      );
+      const assignmentSubmissions = assignmentAssessments.filter((assessment) =>
+        submissionByKey.has(`${e.studentId}:${assessment.id}`)
+      );
+      const attendanceCounts = attendanceByKey.get(`${course.id}:${e.studentId}`) ?? {
+        present: 0,
+        absent: 0,
+        excused: 0,
+      };
+      const attendanceCounted = attendanceCounts.present + attendanceCounts.absent;
+      const batchTrainer = courseBatches.find((batch) => batch.trainerId)?.trainerId;
+      const batchMentor = courseBatches.find((batch) => batch.mentorId)?.mentorId;
+      const trainerId = batchTrainer ?? course.trainerId;
+      const assessmentPercentages = scoredAssessments.flatMap((assessment) => {
+        const submission = submissionByKey.get(`${e.studentId}:${assessment.id}`);
+        return submission?.score !== null && submission?.score !== undefined && assessment.maxScore > 0
+          ? [(submission.score / assessment.maxScore) * 100]
+          : [];
+      });
       return [
         {
           studentId: e.studentId,
@@ -404,14 +889,33 @@ export async function listProgress(
           courseId: course.id,
           courseTitle: course.title,
           deliveryMode: course.deliveryMode,
-          batchNames: (batches.get(e.studentId) ?? [])
-            .filter((b) => b.courseId === course.id)
-            .map((b) => b.name),
+          enrolledAt: e.enrolledAt.toISOString(),
+          batchIds: courseBatches.map((batch) => batch.id),
+          batchNames: courseBatches.map((batch) => batch.name),
           progressPercent: c?.percent ?? 0,
           modulesCompleted: c?.modulesCompleted ?? 0,
           modulesTotal: c?.modulesTotal ?? course.syllabus.length,
           isComplete: e.status === 'completed' || (c?.isComplete ?? false),
           certificateIssued: certified.has(`${course.id}:${e.studentId}`),
+          attendancePresent: attendanceCounts.present,
+          attendanceAbsent: attendanceCounts.absent,
+          attendanceExcused: attendanceCounts.excused,
+          attendancePercent: attendanceCounted
+            ? Math.round((attendanceCounts.present / attendanceCounted) * 100)
+            : null,
+          assignmentsSubmitted: assignmentSubmissions.length,
+          assignmentsPending: assignmentAssessments.length - assignmentSubmissions.length,
+          assessmentsSubmitted: scoredAssessments.filter((assessment) =>
+            submissionByKey.has(`${e.studentId}:${assessment.id}`)
+          ).length,
+          assessmentsTotal: scoredAssessments.length,
+          averageAssessmentPercent: assessmentPercentages.length
+            ? Math.round(
+                (assessmentPercentages.reduce((sum, score) => sum + score, 0) / assessmentPercentages.length) * 10
+              ) / 10
+            : null,
+          trainerName: trainerId ? names.get(trainerId)?.name ?? null : null,
+          mentorName: batchMentor ? names.get(batchMentor)?.name ?? null : null,
         },
       ];
     })

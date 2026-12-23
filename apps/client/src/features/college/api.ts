@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   CollegeAttendanceStudentRowDto,
   CollegeCertificateRowDto,
+  CollegeClassActivityDto,
+  CollegeCourseAttendanceDetailDto,
   CollegeCourseOverviewDto,
   CollegeDashboardSummaryDto,
   CollegeFacultyDetailDto,
@@ -69,13 +71,42 @@ export function useCollegeStudentAttendance(filter: ReportFilter) {
   });
 }
 
-export function useCollegeProgress(filter: ReportFilter) {
+export function useCollegeClassActivity(filter: ReportFilter, enabled = true) {
+  return useQuery({
+    queryKey: ['college', 'attendance-activity', filter],
+    queryFn: () =>
+      apiRequest<{ courses: CollegeClassActivityDto[] }>(
+        `/api/colleges/mine/attendance/activity${qs({ ...filter })}`
+      ).then((r) => r.courses),
+    enabled,
+  });
+}
+
+export function useCollegeCourseAttendanceDetails(courseId: string | null, filter: ReportFilter = {}) {
+  return useQuery({
+    queryKey: ['college', 'attendance-course-details', courseId, filter.batchId],
+    queryFn: () => {
+      if (!courseId) {
+        throw new Error('A course is required to load attendance details.');
+      }
+      return apiRequest<{ report: CollegeCourseAttendanceDetailDto }>(
+        `/api/colleges/mine/attendance/courses/${encodeURIComponent(courseId)}${qs({
+          batchId: filter.batchId,
+        })}`
+      ).then((r) => r.report);
+    },
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useCollegeProgress(filter: ReportFilter, enabled = true) {
   return useQuery({
     queryKey: ['college', 'progress', filter],
     queryFn: () =>
       apiRequest<{ rows: CollegeProgressRowDto[] }>(`/api/colleges/mine/progress${qs({ ...filter })}`).then(
         (r) => r.rows
       ),
+    enabled,
   });
 }
 

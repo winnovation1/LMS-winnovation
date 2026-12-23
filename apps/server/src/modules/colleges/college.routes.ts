@@ -16,6 +16,7 @@ import {
   myPrograms,
   myStatistics,
   myAttendanceReport,
+  myAttendanceActivity,
   myPlacements,
   partners,
   mySummary,
@@ -23,6 +24,7 @@ import {
   myFacultyDetails,
   myCourses,
   myStudentAttendance,
+  myCourseAttendanceDetails,
   myProgress,
   myCertificates,
 } from './college.controller.js';
@@ -101,5 +103,11 @@ collegeRouter.get('/mine/students', ...collegeAdminOnly, asyncHandler(myStudents
 collegeRouter.get('/mine/faculty-details', ...collegeAdminOnly, asyncHandler(myFacultyDetails));
 collegeRouter.get('/mine/courses', ...collegeAdminOnly, asyncHandler(myCourses));
 collegeRouter.get('/mine/attendance/students', ...collegeAdminOnly, asyncHandler(myStudentAttendance));
+collegeRouter.get(
+  '/mine/attendance/courses/:courseId',
+  ...collegeAdminOnly,
+  asyncHandler(myCourseAttendanceDetails)
+);
+collegeRouter.get('/mine/attendance/activity', ...collegeAdminOnly, asyncHandler(myAttendanceActivity));
 collegeRouter.get('/mine/progress', ...collegeAdminOnly, asyncHandler(myProgress));
 collegeRouter.get('/mine/certificates', ...collegeAdminOnly, asyncHandler(myCertificates));

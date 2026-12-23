@@ -146,3 +146,27 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **Requested:** Diagnose and quickly fix the student dashboard error shown in the screenshot.
 **Delivered:** Removed an orphaned `useFeaturedEvent()` invocation from `apps/client/src/pages/student/HomePage.tsx`; the event card already derives its data from calendar/events hooks. This invocation caused `ReferenceError: useFeaturedEvent is not defined`, preventing the shared student layout from rendering. Client TypeScript and production build pass; frontend route and API health endpoint return HTTP 200.
 **Open questions / next steps:** Refresh the browser tab to load the updated HMR module.
+
+## 2026-12-23 — Run project
+
+**Requested:** Run the project properly.
+**Delivered:** Confirmed the existing Vite client (`http://localhost:5173`) and Express API (`http://localhost:4000/health`) were running and returned HTTP 200; confirmed a read-only Prisma query connects to the configured Neon database; `npm run typecheck` passed across all workspaces. No application source files were changed or database rows modified.
+**Open questions / next steps:** File uploads still need Cloudinary configuration; external services and authenticated user flows were not exercised in this startup check.
+
+## 2026-12-23 — College Admin faculty, attendance, and progress update
+
+**Requested:** Implement the supplied College Admin faculty, attendance, and progress prompt and ZIP pack.
+**Delivered:** Kept faculty read-only; enhanced attendance and progress report UX/Excel exports; added a college-scoped read-only class activity/submission API (`GET /api/colleges/mine/attendance/activity`) and DTO; applied batch and completed-session scoping to attendance reports. No database schema changes or migration. Validation: workspace typecheck passed; focused server unit tests passed (7/7); client export tests passed (3/3); client production build passed. Added integration assertions for faculty scope/read-only routes, but did not run database integration tests.
+**Open questions / next steps:** Run `apps/server/src/__tests__/college.test.ts` against a separately configured test database and manually verify the College Admin screens with seeded course/session/submission data.
+
+## 2026-12-23 — App runtime check
+
+**Requested:** Run the app fully.
+**Delivered:** Confirmed the existing Vite client and Express API are running on localhost ports 5173 and 4000. Client returned HTTP 200; `/health` returned HTTP 200 with `{"status":"ok"}`; College attendance activity route returned 401 unauthenticated, confirming it is mounted and enforcing auth. Server startup waits for Prisma to connect before listening.
+**Open questions / next steps:** Sign in with an application account for role-based UI verification; authenticated/manual flows were not exercised in this check.
+
+## 2026-12-23 — College Admin attendance and progress reports
+
+**Requested:** Complete the College Admin attendance, faculty directory, and progress report implementation.
+**Delivered:** Added day-wise, completed-session attendance detail and export; expanded course/batch progress details with persisted assignment, assessment, enrollment, and faculty-mapping data; scoped class activity and submissions to the College Admin's college/course/batch. Added `GET /api/colleges/mine/attendance/courses/:courseId?batchId=`. No database schema changes or migrations. Validation: workspace typecheck passed; server unit suite 284/284; client unit suite 89/89; client production build passed; frontend and API returned HTTP 200 and protected attendance API returned 401 unauthenticated.
+**Open questions / next steps:** Database integration tests were not run because no isolated test database was confirmed; perform an authenticated seeded-data browser check.

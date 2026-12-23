@@ -73,12 +73,17 @@ export interface CollegeCourseAttendanceDto {
   attendancePercentage: number | null;
 }
 
-export function useCollegeAttendanceReport() {
+export function useCollegeAttendanceReport(filter: { courseId?: string; batchId?: string } = {}) {
+  const search = new URLSearchParams(
+    Object.entries(filter)
+      .filter(([, value]) => Boolean(value))
+      .map(([key, value]) => [key, value as string])
+  ).toString();
   return useQuery({
-    queryKey: ['college', 'attendance-report'],
+    queryKey: ['college', 'attendance-report', filter],
     queryFn: () =>
       apiRequest<{ attendanceReport: CollegeCourseAttendanceDto[] }>(
-        '/api/colleges/mine/attendance'
+        `/api/colleges/mine/attendance${search ? `?${search}` : ''}`
       ).then((response) => response.attendanceReport),
   });
 }

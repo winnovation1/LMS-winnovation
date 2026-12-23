@@ -25,6 +25,9 @@ export function FacultyPage() {
     <div>
       <PageHeader title="Trainers & Mentors" subtitle="Faculty at your college with their courses, batches and student load." />
       <Card>
+        <p className="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+          Read-only directory. College Admins can view faculty information but cannot edit profiles or manage accounts here.
+        </p>
         <Tabs<Tab> tabs={[{ value: 'all', label: `All (${count('all')})` }, { value: 'trainer', label: `Trainers (${count('trainer')})` }, { value: 'mentor', label: `Mentors (${count('mentor')})` }]} value={tab} onChange={setTab} />
         <div className="relative my-4">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

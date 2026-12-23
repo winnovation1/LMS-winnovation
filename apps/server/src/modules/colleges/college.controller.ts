@@ -67,8 +67,8 @@ export async function partners(_req: Request, res: Response): Promise<void> {
 // College Course-wise Attendance Report
 export async function myAttendanceReport(req: Request, res: Response): Promise<void> {
   const collegeId = requireOwnCollegeId(req);
-
-  const attendanceReport = await collegeService.getCollegeAttendanceReport(collegeId);
+  const filter = reportFilterSchema.parse(req.query);
+  const attendanceReport = await collegeService.getCollegeAttendanceReport(collegeId, filter);
 
   res.json({
     attendanceReport,
@@ -115,6 +115,22 @@ export async function myCourses(req: Request, res: Response): Promise<void> {
 export async function myStudentAttendance(req: Request, res: Response): Promise<void> {
   const filter = reportFilterSchema.parse(req.query);
   res.json({ rows: await insights.listStudentAttendance(requireOwnCollegeId(req), filter) });
+}
+
+export async function myCourseAttendanceDetails(req: Request, res: Response): Promise<void> {
+  const courseId = z.string().min(1).parse(req.params.courseId);
+  const filter = z.object({ batchId: z.string().min(1).optional() }).parse(req.query);
+  const report = await insights.getCollegeCourseAttendanceDetails(
+    requireOwnCollegeId(req),
+    courseId,
+    filter.batchId
+  );
+  res.json({ report });
+}
+
+export async function myAttendanceActivity(req: Request, res: Response): Promise<void> {
+  const filter = reportFilterSchema.parse(req.query);
+  res.json({ courses: await insights.listCollegeClassActivity(requireOwnCollegeId(req), filter) });
 }
 
 export async function myProgress(req: Request, res: Response): Promise<void> {
