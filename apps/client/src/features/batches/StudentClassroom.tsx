@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, ClipboardCheck, ExternalLink, FolderOpen, Link2, Upload } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck,GraduationCap, ExternalLink, FolderOpen, Link2, Upload } from 'lucide-react';
 import type { StudentAssessmentDto } from '@forge-loom/shared-types';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -38,14 +38,20 @@ export function StudentAssignmentsList({ courseId }: { courseId?: string }) {
       <div className="divide-y divide-slate-100">
         {items.map((a) => {
           const st = assignmentState(a);
+          const dueMs = a.dueDate ? new Date(a.dueDate).getTime() - Date.now() : null;
+const nearDue = dueMs !== null &&
+ dueMs > 0 && dueMs <= 48 * 60 * 60 * 1000 && !a.submission;
+ const submitted = !!a.submission;
           return (
-            <div key={a.id} className="py-3">
+            <div key={a.id} className={`py-3 ${submitted? 'rounded-lg bg-green-50 px-3' : nearDue ?'rounded-lg bg-amber-50 px-3' :''}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-slate-800">{a.title}</p>
                     <Badge tone="purple">{a.type}</Badge>
                     <Badge tone={st.tone}>{st.label}</Badge>
+                    {nearDue && <Badge tone="amber">Due soon</Badge>}
+                   {submitted && <GraduationCap size={16} className="text-green-600" />} 
                   </div>
                   <p className="text-xs text-slate-500">
                     {!courseId && `${a.courseTitle} · `}
