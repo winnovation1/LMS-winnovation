@@ -26,6 +26,7 @@ import {
   useCalendarEntries,
   useCourseProgress,
 } from '../../features/student/hooks';
+import { AchieversSlider } from '../../components/home/AchieversSlider';
 function CourseProgressFill({ courseId }: { courseId: string }) {
   const { user } = useAuth();
   const { data } =
@@ -351,80 +352,7 @@ export function HomePage() {
       {/* ================= RIGHT INFORMATION COLUMN ================= */}
       <div className="w-full xl:w-[390px] shrink-0 flex flex-col gap-6">
         {/* 1. CITADEL 2.0 FEATURED EVENT CARD */}
-        <div className="citadel-card rounded-[22px] p-6 text-white relative overflow-hidden flex flex-col justify-between shadow-lg">
-          {/* 2D subtle decorative curves */}
-          <svg
-            className="absolute -right-12 -bottom-10 w-64 h-64 pointer-events-none opacity-25 text-white stroke-current fill-none"
-            viewBox="0 0 200 200"
-          >
-            <circle cx="120" cy="120" r="80" strokeWidth="2" />
-            <circle cx="120" cy="120" r="60" strokeWidth="1" strokeDasharray="4 6" />
-          </svg>
-
-          <div>
-            {/* Tag + Menu */}
-            <div className="relative z-10 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md border border-white/25 shadow-xs">
-                <Star size={12} className="fill-white" />
-                Featured Event
-              </span>
-              <button
-                type="button"
-                className="text-white/70 hover:text-white transition-colors cursor-pointer"
-                aria-label="Event actions"
-              >
-                <MoreHorizontal size={18} />
-              </button>
-            </div>
-
-            {/* Title & Description */}
-            <div className="relative z-10 mt-5">
-              <h2 className="text-[26px] font-black tracking-tight text-white leading-tight">
-                {featuredEvent?.title ?? 'No upcoming events'}
-              </h2>
-              <p className="text-[13.5px] font-semibold text-blue-100 mt-1">
-                {featuredEvent?.subtitle ?? 'Check the calendar for events'}
-              </p>
-            </div>
-
-            {/* 2x2 Details Grid */}
-            <div className="relative z-10 mt-5 grid grid-cols-2 gap-y-3.5 gap-x-2 border-t border-white/20 pt-4 text-xs">
-              <div className="flex flex-col">
-                <span className="flex items-center gap-1.5 font-bold text-white text-[12.5px]">
-                  <Calendar size={13} className="text-blue-200" />
-                  {featuredEvent?.date ?? '-'}
-                </span>
-                <span className="text-[11px] text-blue-200/80 mt-0.5 ml-4.5">Date</span>
-              </div>
-
-              <div className="flex flex-col">
-                <span className="flex items-center gap-1.5 font-bold text-white text-[12.5px]">
-                  <Clock size={13} className="text-blue-200" />
-                  {featuredEvent?.timeLabel ?? '-'}
-                </span>
-                <span className="text-[11px] text-blue-200/80 mt-0.5 ml-4.5">Time</span>
-              </div>
-
-              <div className="flex flex-col">
-                <span className="flex items-center gap-1.5 font-bold text-white text-[12.5px]">
-                  <MapPin size={13} className="text-blue-200" />
-                  {featuredEvent?.location ?? '-'}
-                </span>
-                <span className="text-[11px] text-blue-200/80 mt-0.5 ml-4.5">Venue</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Button */}
-          <button
-            type="button"
-            onClick={() => setRegistered(!registered)}
-            className="relative z-10 mt-6 w-full h-11 bg-white hover:bg-blue-50 text-[#1748C7] font-bold text-[13.5px] rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all duration-200 hover:scale-[1.01] cursor-pointer"
-          >
-            <span>{registered ? 'Registered' : 'Register Now'}</span>
-            {!registered && <ArrowRight size={15} strokeWidth={2.2} />}
-          </button>
-        </div>
+      <AchieversSlider />
 
                 {/* 3. BOTTOM MOTIVATIONAL CARD */}
         <div className="forge-dashboard-card p-4 sm:p-5 flex items-center justify-between gap-3 group hover:shadow-md transition-shadow">
