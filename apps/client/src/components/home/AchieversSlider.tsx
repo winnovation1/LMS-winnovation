@@ -31,7 +31,7 @@ export function AchieversSlider() {
   const current = ACHIEVERS[index];
   if (!current) return null;
   return (
-    <div className="rounded-2xl bg-white/10 p-5 text-white">
+    <div className="rounded-2xl bg-slate-700 p-5 text-white shadow-lg">
       <p className="text-[11px] font-bold uppercase tracking-wider">Our Achievers</p>
       <div className="mt-3 flex items-center gap-4">
         <div className="h-16 w-16 shrink-0 rounded-full bg-white/20" />
