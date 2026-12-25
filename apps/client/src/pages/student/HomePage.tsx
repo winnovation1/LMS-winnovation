@@ -257,7 +257,25 @@ export function HomePage() {
             </svg>
           </div>
         </section>
-
+{/* 3. RECENT COURSES (My Courses removal approved by Rahul sir) */}
+      <section className="forge-dashboard-card p-6 sm:p-7">
+        <h2 className="mb-4 text-[18px] font-bold text-[#15213D]">Recent Courses</h2>
+        {allCourseCards.length === 0 ? (
+          <p className="text-[13px] text-[#617594]">Abhi koi course nahi hai.</p>
+        ) : (
+          <div className="flex flex-col divide-y divide-slate-100">
+            {allCourseCards.slice(0, 4).map((c) => (
+              <div key={c.id} className="flex items-center justify-between py-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-[#15213D]">{c.title}</p>
+                  <p className="text-[12px] text-[#617594]">{c.status}</p>
+                </div>
+                <span className="text-[12px] font-semibold text-[#2161F5]">{c.progress ?? 0}%</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
                {/* 4. UPCOMING EVENTS SECTION WITH GLASS FILTER TABS */}
         <section className="forge-dashboard-card p-6 sm:p-7">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
