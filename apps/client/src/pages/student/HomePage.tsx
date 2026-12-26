@@ -1,3 +1,4 @@
+import { LiveEventsList } from '../../components/home/LiveEventsList';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -102,7 +103,6 @@ export function HomePage() {
   const upcomingEvents = (calendarData ?? [])
     .filter((e) => e.date >= new Date().toISOString().slice(0, 10))
     .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 3)
     .map((e) => ({
       id: e.id,
       month: new Date(e.date + 'T00:00:00')
@@ -316,8 +316,8 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="flex flex-col divide-y divide-slate-100">
-            {upcomingEvents.map((evt) => (
+         <LiveEventsList events={upcomingEvents}>
+{(evt) => (
               <div
                 key={evt.id}
                 className="flex items-center justify-between py-3.5 first:pt-1 last:pb-1 group hover:bg-slate-50/50 rounded-xl px-2 -mx-2 transition-colors"
@@ -362,8 +362,8 @@ export function HomePage() {
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          </LiveEventsList>
         </section>
       </div>
 
