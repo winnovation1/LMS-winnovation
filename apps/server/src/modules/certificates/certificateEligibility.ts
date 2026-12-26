@@ -19,11 +19,8 @@ import {
  *  - Already issued → "issued" (never a second one).
  *  - Enrollment must grant access (active or completed): no pending payments,
  *    no refunds.
- *  - Online: every lesson on the current syllabus complete (videos by
- *    verified watching, text lessons by "mark as read").
- *  - Offline: the attendance policy (courseCompletion.offlineAttendance) —
- *    at least OFFLINE_MIN_ATTENDANCE_PERCENT of held sessions attended
- *    (present/excused), at least one held, none still scheduled.
+ *  - Online courses: at least 80% of current syllabus lessons completed.
+ *  - Offline courses: at least 80% of held sessions attended (present/excused).
  *  - Assessments are not considered: there's no grade/result model to check.
  */
 export interface EligibilityInput {
@@ -49,13 +46,11 @@ export function evaluateEligibility(input: EligibilityInput): CertificateEligibi
   }
 
   if (policy === 'online_all_lessons') {
-    const { modulesCompleted, modulesTotal, isComplete } = input.completion;
+    const { modulesCompleted, modulesTotal, percent } = input.completion;
     if (modulesTotal === 0) {
       reasons.push('This course has no lessons yet.');
-    } else if (!isComplete) {
-      reasons.push(
-        `${modulesCompleted} of ${modulesTotal} lessons completed — every lesson must be finished first.`
-      );
+    } else if (percent < 80) {
+      reasons.push(`${modulesCompleted} of ${modulesTotal} lessons completed (${percent}%) - at least 80% course progress is required.`);
     }
   } else {
     reasons.push(...offlineReasons(input.completion));
@@ -72,14 +67,9 @@ function offlineReasons(completion: CourseCompletion): string[] {
     return ['No sessions have been held yet.'];
   }
   const reasons: string[] = [];
-  if (attendance.remaining > 0) {
+  if (attendance.attended * 100 < 80 * attendance.held) {
     reasons.push(
-      `${attendance.remaining} ${attendance.remaining === 1 ? 'session is' : 'sessions are'} still scheduled — eligibility is decided once every session has been held or cancelled.`
-    );
-  }
-  if (attendance.attended * 100 < OFFLINE_MIN_ATTENDANCE_PERCENT * attendance.held) {
-    reasons.push(
-      `Attended ${attendance.attended} of ${attendance.held} held sessions (${attendance.percent}%) — at least ${OFFLINE_MIN_ATTENDANCE_PERCENT}% is required.`
+      `Attended ${attendance.attended} of ${attendance.held} held sessions (${attendance.percent}%) - at least 80% course progress is required.`
     );
   }
   return reasons;

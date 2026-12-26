@@ -26,6 +26,7 @@ import {
   PenTool,
   ClipboardCheck,
   CalendarCheck,
+  UserPlus,
   FolderOpen,
   type LucideIcon,
 } from 'lucide-react';
@@ -118,5 +119,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Course Content', path: '/course-admin/content', icon: FolderOpen },
     { label: 'Assessments', path: '/course-admin/assessments', icon: ClipboardCheck },
     { label: 'Progress & Certificates', path: '/course-admin/progress', icon: Award },
+    { label: 'Student Enrollment', path: '/course-admin/enrollment', icon: UserPlus, end: true },
+    { label: 'Class Scheduling', path: '/course-admin/scheduling', icon: CalendarClock, end: true },
   ],
 };

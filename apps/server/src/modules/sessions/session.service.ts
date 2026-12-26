@@ -1,11 +1,13 @@
 
 import type { AttendanceRecord, CourseSession, Prisma } from '@prisma/client';
+import { Role } from '@forge-loom/shared-types';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createNotification, type NotificationType } from '../notifications/notification.service.js';
 import type { RosterEntryDto } from '@forge-loom/shared-types';
 import { loadEnrollmentEligibility } from '../certificates/certificateEligibility.js';
 import { tryRecordCourseCompletions } from '../progress/courseCompletion.js';
+import { issueEligibleCertificatesForProgress } from '../certificates/certificate.service.js';
 import {
   canManageCourseContent,
   canViewCourse,
@@ -19,6 +21,7 @@ import type {
   MarkAttendanceInput,
   UpdateSessionInput,
 } from './session.validation.js';
+import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 
 // Create sessions for offline courses.
 // This operation is idempotent.
@@ -107,11 +110,14 @@ function buildClassNotificationBody(
   return [
     `Course: ${courseTitle}`,
     `Class: ${title}`,
+    session.topic ? `Topic: ${session.topic}` : undefined,
     `Schedule: ${time}`,
     session.description ? `Description: ${session.description}` : undefined,
+    session.meetingPlatform ? `Platform: ${session.meetingPlatform}` : undefined,
     includeJoinLink && session.meetingLink
       ? `Join link: ${session.meetingLink}`
       : undefined,
+    session.instructions ? `Instructions: ${session.instructions}` : undefined,
     extraLine,
   ]
     .filter(Boolean)
@@ -122,22 +128,20 @@ async function notifyEnrolledStudents(
   courseId: string,
   type: NotificationType,
   title: string,
-  body: string
+  body: string,
+  cohortId?: string | null
 ): Promise<void> {
-  const enrollments = await prisma.enrollment.findMany({
-    where: {
-      courseId,
-      status: 'active',
-    },
-    select: { studentId: true },
-  });
-
+  const enrollments = cohortId
+    ? await prisma.cohortMember.findMany({ where: { cohortId }, select: { studentId: true } })
+    : await prisma.enrollment.findMany({
+        where: { courseId, status: { in: ['active', 'completed'] } },
+        select: { studentId: true },
+      });
   const studentIds = [...new Set(enrollments.map((item) => item.studentId))];
-  await Promise.all(
-    studentIds.map((studentId) =>
-      createNotification(studentId, type, title, body)
-    )
-  );
+  const results = await Promise.allSettled(studentIds.map((studentId) => createNotification(studentId, type, title, body)));
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') console.error(`Class notification failed for student ${studentIds[index]}:`, result.reason);
+  });
 }
 
 /**
@@ -148,23 +152,57 @@ async function notifyEnrolledStudents(
  */
 export async function createCourseSession(
   courseId: string,
-  trainerUserId: string,
+  viewer: AuthenticatedUser,
   input: CreateSessionInput
 ): Promise<CourseSession> {
   const course = await requireCourse(courseId);
-
-  if (!isCourseTrainer(course, trainerUserId)) {
+  const isOwner = viewer.role === Role.CourseAdmin && (await canManageCourseContent(course, viewer.userId));
+  const isTrainer = isCourseTrainer(course, viewer.userId);
+  if (!isOwner && !isTrainer) {
     throw new ApiError(403, 'You do not have access to this course');
   }
 
+  if (input.cohortId) {
+    const cohort = await prisma.cohort.findFirst({ where: { id: input.cohortId, courseId } });
+    if (!cohort) throw new ApiError(400, 'Selected batch does not belong to this course');
+  } else if (isOwner) {
+    throw new ApiError(400, 'Select a batch for this class');
+  }
+  const trainerId = input.trainerId ?? (input.cohortId
+    ? (await prisma.cohort.findUnique({ where: { id: input.cohortId }, select: { trainerId: true } }))?.trainerId
+    : course.trainerId);
+  if (!trainerId) throw new ApiError(400, 'Select a trainer assigned to this course or batch');
+  const trainerAssigned = input.cohortId
+    ? await prisma.cohort.count({ where: { id: input.cohortId, OR: [{ trainerId }, { course: { trainerId } }] } })
+    : await prisma.course.count({ where: { id: courseId, trainerId } });
+  if (trainerAssigned === 0) throw new ApiError(400, 'Selected trainer is not assigned to this course or batch');
+
   const scheduledDate = new Date(input.scheduledDate);
   const endsAt = input.endsAt ? new Date(input.endsAt) : null;
+  if (scheduledDate.getTime() <= Date.now()) throw new ApiError(400, 'Class date and time must be in the future');
   if (endsAt && endsAt.getTime() <= scheduledDate.getTime()) {
     throw new ApiError(400, 'Class end time must be after its start time');
   }
   if (input.mode === 'live_online' && !input.meetingLink) {
     throw new ApiError(400, 'A meeting link is required for an online class');
   }
+
+  const conflict = await prisma.courseSession.findFirst({
+    where: {
+      status: 'scheduled',
+      scheduledDate: { lt: endsAt ?? new Date(scheduledDate.getTime() + 60 * 60 * 1000) },
+      OR: [
+        { trainerId, endsAt: { gt: scheduledDate } },
+        { trainerId, endsAt: null, scheduledDate: { gte: scheduledDate } },
+        ...(input.cohortId ? [
+          { cohortId: input.cohortId, endsAt: { gt: scheduledDate } },
+          { cohortId: input.cohortId, endsAt: null, scheduledDate: { gte: scheduledDate } },
+        ] : []),
+      ],
+    },
+    select: { id: true },
+  });
+  if (conflict) throw new ApiError(409, 'The selected trainer already has a class during this time');
 
   const aggregate = await prisma.courseSession.aggregate({
     where: { courseId },
@@ -175,16 +213,20 @@ export async function createCourseSession(
   const session = await prisma.courseSession.create({
     data: {
       courseId,
+      cohortId: input.cohortId ?? null,
       dayNumber,
       scheduledDate,
       endsAt,
       title: input.title,
       description: input.description ?? null,
+      topic: input.topic ?? null,
+      instructions: input.instructions ?? null,
       meetingLink: input.meetingLink ?? null,
+      meetingPlatform: input.meetingPlatform ?? null,
       mode: input.mode,
       status: 'scheduled',
       cancelReason: null,
-      trainerId: trainerUserId,
+      trainerId,
     },
   });
 
@@ -192,8 +234,14 @@ export async function createCourseSession(
     courseId,
     'class_scheduled',
     `New class scheduled: ${input.title}`,
-    buildClassNotificationBody(course.title, session)
+    buildClassNotificationBody(course.title, session),
+    session.cohortId
   );
+  try {
+    await createNotification(trainerId, 'class_scheduled', `Class assigned: ${input.title}`, buildClassNotificationBody(course.title, session));
+  } catch (err) {
+    console.error(`Class notification failed for trainer ${trainerId}:`, err);
+  }
 
   return session;
 }
@@ -220,6 +268,58 @@ export async function getRoster(courseId: string, viewerUserId: string): Promise
     },
   });
   const emailByStudentId = new Map(students.map((s) => [s.id, s.email]));
+  const profiles = await prisma.studentProfile.findMany({
+    where: { userId: { in: enrollments.map((enrollment) => enrollment.studentId) } },
+    select: { userId: true, name: true },
+  });
+  const nameByStudentId = new Map(profiles.map((profile) => [profile.userId, profile.name]));
+  const members = await prisma.cohortMember.findMany({
+    where: { studentId: { in: enrollments.map((enrollment) => enrollment.studentId) }, cohort: { courseId } },
+    select: { studentId: true, cohort: { select: { name: true } } },
+  });
+  const batchesByStudent = new Map<string, string[]>();
+  for (const member of members) {
+    batchesByStudent.set(member.studentId, [...(batchesByStudent.get(member.studentId) ?? []), member.cohort.name]);
+  }
+  const heldSessions = await prisma.courseSession.findMany({ where: { courseId, status: 'completed' }, select: { id: true } });
+  const attendanceRecords = heldSessions.length
+    ? await prisma.attendanceRecord.findMany({
+        where: { sessionId: { in: heldSessions.map(({ id }) => id) }, studentId: { in: enrollments.map((enrollment) => enrollment.studentId) } },
+        select: { studentId: true, status: true },
+      })
+    : [];
+  const attendedByStudent = new Map<string, number>();
+  for (const record of attendanceRecords) {
+    if (record.status === 'present' || record.status === 'excused') {
+      attendedByStudent.set(record.studentId, (attendedByStudent.get(record.studentId) ?? 0) + 1);
+    }
+  }
+  const assignments = await prisma.assessment.findMany({ where: { courseId, type: 'assignment' }, select: { id: true } });
+  const assessments = await prisma.assessment.findMany({ where: { courseId, type: { in: ['quiz', 'exam'] } }, select: { id: true } });
+  const submissions = assignments.length
+    ? await prisma.assessmentSubmission.findMany({
+        where: { assessmentId: { in: assignments.map(({ id }) => id) }, studentId: { in: enrollments.map((enrollment) => enrollment.studentId) } },
+        select: { studentId: true, assessmentId: true },
+      })
+    : [];
+  const assessmentSubmissions = assessments.length
+    ? await prisma.assessmentSubmission.findMany({
+        where: { assessmentId: { in: assessments.map(({ id }) => id) }, studentId: { in: enrollments.map((enrollment) => enrollment.studentId) } },
+        select: { studentId: true, assessmentId: true },
+      })
+    : [];
+  const submittedByStudent = new Map<string, Set<string>>();
+  for (const submission of submissions) {
+    const submitted = submittedByStudent.get(submission.studentId) ?? new Set<string>();
+    submitted.add(submission.assessmentId);
+    submittedByStudent.set(submission.studentId, submitted);
+  }
+  const assessedByStudent = new Map<string, Set<string>>();
+  for (const submission of assessmentSubmissions) {
+    const submitted = assessedByStudent.get(submission.studentId) ?? new Set<string>();
+    submitted.add(submission.assessmentId);
+    assessedByStudent.set(submission.studentId, submitted);
+  }
   const eligibility = await loadEnrollmentEligibility(course, enrollments);
 
   return enrollments.flatMap((enrollment) => {
@@ -228,7 +328,20 @@ export async function getRoster(courseId: string, viewerUserId: string): Promise
     return [
       {
         studentId: enrollment.studentId,
+        studentName: nameByStudentId.get(enrollment.studentId) ?? 'Student',
         email: emailByStudentId.get(enrollment.studentId) ?? '',
+        batchNames: batchesByStudent.get(enrollment.studentId) ?? [],
+        attendancePercent: heldSessions.length
+          ? Math.floor(((attendedByStudent.get(enrollment.studentId) ?? 0) / heldSessions.length) * 100)
+          : null,
+        assignmentProgress: {
+          submitted: submittedByStudent.get(enrollment.studentId)?.size ?? 0,
+          total: assignments.length,
+        },
+        assessmentProgress: {
+          submitted: assessedByStudent.get(enrollment.studentId)?.size ?? 0,
+          total: assessments.length,
+        },
         enrollmentId: enrollment.id,
         enrollmentStatus: enrollment.status,
         completion: details.completion,
@@ -243,8 +356,11 @@ export async function getRoster(courseId: string, viewerUserId: string): Promise
 
 async function getOwnedSession(
   sessionId: string,
-  trainerUserId: string
+  inputViewer: AuthenticatedUser | string
 ) {
+  const viewer: AuthenticatedUser = typeof inputViewer === 'string'
+    ? { userId: inputViewer, role: Role.Trainer }
+    : inputViewer;
   const session = await prisma.courseSession.findUnique({
     where: { id: sessionId },
   });
@@ -255,7 +371,7 @@ async function getOwnedSession(
 
   const course = await requireCourse(session.courseId);
 
-  if (!isCourseTrainer(course, trainerUserId)) {
+  if (!isCourseTrainer(course, viewer.userId) && !(viewer.role === Role.CourseAdmin && await canManageCourseContent(course, viewer.userId))) {
     throw new ApiError(403, 'You do not have access to this session');
   }
 
@@ -270,13 +386,10 @@ const ALLOWED_SESSION_TRANSITIONS: Record<string, string[]> = {
 
 export async function updateSession(
   sessionId: string,
-  trainerUserId: string,
+  viewer: AuthenticatedUser | string,
   input: UpdateSessionInput
 ): Promise<CourseSession> {
-  const { session, course } = await getOwnedSession(
-    sessionId,
-    trainerUserId
-  );
+  const { session, course } = await getOwnedSession(sessionId, viewer);
 
   const detailsChanged = [
     input.title,
@@ -285,6 +398,11 @@ export async function updateSession(
     input.mode,
     input.meetingLink,
     input.description,
+    input.topic,
+    input.instructions,
+    input.cohortId,
+    input.trainerId,
+    input.meetingPlatform,
   ].some((value) => value !== undefined);
 
   if (detailsChanged && session.status !== 'scheduled') {
@@ -310,6 +428,9 @@ export async function updateSession(
         ? new Date(input.endsAt)
         : null
       : session.endsAt;
+  if (input.scheduledDate && nextScheduledDate.getTime() <= Date.now()) {
+    throw new ApiError(400, 'Class date and time must be in the future');
+  }
 
   if (nextEndsAt && nextEndsAt.getTime() <= nextScheduledDate.getTime()) {
     throw new ApiError(400, 'Class end time must be after its start time');
@@ -323,6 +444,38 @@ export async function updateSession(
     throw new ApiError(400, 'A meeting link is required for an online class');
   }
 
+  const nextCohortId = input.cohortId !== undefined ? input.cohortId : session.cohortId;
+  if (nextCohortId) {
+    const cohort = await prisma.cohort.findFirst({ where: { id: nextCohortId, courseId: course.id } });
+    if (!cohort) throw new ApiError(400, 'Selected batch does not belong to this course');
+  }
+  const nextTrainerId = input.trainerId !== undefined ? input.trainerId : session.trainerId;
+  if (nextTrainerId) {
+    const assigned = nextCohortId
+      ? await prisma.cohort.count({ where: { id: nextCohortId, OR: [{ trainerId: nextTrainerId }, { course: { trainerId: nextTrainerId } }] } })
+      : await prisma.course.count({ where: { id: course.id, trainerId: nextTrainerId } });
+    if (!assigned) throw new ApiError(400, 'Selected trainer is not assigned to this course or batch');
+  } else if (detailsChanged && input.status !== 'cancelled') {
+    throw new ApiError(400, 'Select a trainer assigned to this course or batch');
+  }
+  if (nextEndsAt && nextTrainerId) {
+    const conflict = await prisma.courseSession.findFirst({
+      where: {
+        id: { not: sessionId }, status: 'scheduled',
+        scheduledDate: { lt: nextEndsAt },
+        OR: [
+          { trainerId: nextTrainerId, endsAt: { gt: nextScheduledDate } },
+          { trainerId: nextTrainerId, endsAt: null, scheduledDate: { gte: nextScheduledDate } },
+          ...(nextCohortId ? [
+            { cohortId: nextCohortId, endsAt: { gt: nextScheduledDate } },
+            { cohortId: nextCohortId, endsAt: null, scheduledDate: { gte: nextScheduledDate } },
+          ] : []),
+        ],
+      }, select: { id: true },
+    });
+    if (conflict) throw new ApiError(409, 'The selected trainer already has a class during this time');
+  }
+
   const updated = await prisma.courseSession.update({
     where: { id: sessionId },
     data: {
@@ -331,6 +484,8 @@ export async function updateSession(
         cancelReason: input.status === 'cancelled' ? input.cancelReason ?? null : null,
       }),
       ...(input.title !== undefined && { title: input.title }),
+      ...(input.cohortId !== undefined && { cohortId: input.cohortId }),
+      ...(input.trainerId !== undefined && { trainerId: input.trainerId }),
       ...(input.scheduledDate !== undefined && { scheduledDate: nextScheduledDate }),
       ...(input.endsAt !== undefined && { endsAt: nextEndsAt }),
       ...(input.mode !== undefined && { mode: input.mode }),
@@ -338,6 +493,9 @@ export async function updateSession(
       ...(input.description !== undefined && {
         description: input.description || null,
       }),
+      ...(input.topic !== undefined && { topic: input.topic || null }),
+      ...(input.instructions !== undefined && { instructions: input.instructions || null }),
+      ...(input.meetingPlatform !== undefined && { meetingPlatform: input.meetingPlatform }),
     },
   });
 
@@ -345,6 +503,11 @@ export async function updateSession(
     // Holding or cancelling a session can finish the course's schedule, which
     // decides offline completion.
     await tryRecordCourseCompletions(session.courseId);
+    try {
+      await issueEligibleCertificatesForProgress(session.courseId);
+    } catch (err) {
+      console.error(`Automatic certificate issuance check failed for ${session.courseId}:`, err);
+    }
   }
 
   if (input.status === 'cancelled') {
@@ -357,15 +520,31 @@ export async function updateSession(
         session,
         `Cancellation reason: ${input.cancelReason ?? 'The trainer cancelled this class.'}`,
         false
-      )
+      ),
+      session.cohortId
     );
+    if (updated.trainerId) {
+      try {
+        await createNotification(updated.trainerId, 'session_cancelled', `Class cancelled: ${updated.title ?? 'Class'}`, buildClassNotificationBody(course.title, updated, input.cancelReason, false));
+      } catch (err) {
+        console.error(`Cancellation notification failed for trainer ${updated.trainerId}:`, err);
+      }
+    }
   } else if (detailsChanged) {
     await notifyEnrolledStudents(
       session.courseId,
       'class_updated',
       `Class updated: ${updated.title?.trim() || `Day ${updated.dayNumber}`}`,
-      buildClassNotificationBody(course.title, updated)
+      buildClassNotificationBody(course.title, updated),
+      updated.cohortId
     );
+    for (const trainerId of new Set([session.trainerId, updated.trainerId].filter((id): id is string => Boolean(id)))) {
+      try {
+        await createNotification(trainerId, 'class_updated', `Class updated: ${updated.title ?? 'Class'}`, buildClassNotificationBody(course.title, updated));
+      } catch (err) {
+        console.error(`Class update notification failed for trainer ${trainerId}:`, err);
+      }
+    }
   }
 
   return updated;
@@ -485,6 +664,11 @@ export async function markAttendance(
   });
   // Attendance can complete the course for students who now meet the policy.
   await tryRecordCourseCompletions(course.id);
+  try {
+    await issueEligibleCertificatesForProgress(course.id);
+  } catch (err) {
+    console.error(`Automatic certificate issuance check failed for ${course.id}:`, err);
+  }
   return updated;
 }
 

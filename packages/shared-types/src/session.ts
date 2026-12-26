@@ -5,16 +5,22 @@ import type { CertificateEligibilityDto, CourseCompletionDto } from './certifica
 export type CourseSessionMode = 'offline' | 'live_online' | 'self_paced';
 export type CourseSessionStatus = 'scheduled' | 'completed' | 'cancelled';
 export type AttendanceStatus = 'present' | 'absent' | 'excused';
+export type MeetingPlatform = 'google_meet' | 'zoom' | 'microsoft_teams' | 'other';
 
 export interface CourseSessionDto {
   id: string;
   courseId: string;
+  cohortId: string | null;
+  batchName: string | null;
   dayNumber: number;
   scheduledDate: string;
   endsAt: string | null;
   title: string | null;
   description: string | null;
+  topic: string | null;
+  instructions: string | null;
   meetingLink: string | null;
+  meetingPlatform: MeetingPlatform | null;
   mode: CourseSessionMode;
   status: CourseSessionStatus;
   cancelReason: string | null;
@@ -23,7 +29,12 @@ export interface CourseSessionDto {
 
 export interface RosterEntryDto {
   studentId: string;
+  studentName: string;
   email: string;
+  batchNames: string[];
+  attendancePercent: number | null;
+  assignmentProgress: { submitted: number; total: number };
+  assessmentProgress: { submitted: number; total: number };
   enrollmentId: string;
   enrollmentStatus: 'pending_payment' | 'active' | 'completed' | 'refunded';
   completion: CourseCompletionDto;

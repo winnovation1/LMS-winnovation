@@ -67,7 +67,7 @@ export async function createCourseSession(
 
   const session = await sessionService.createCourseSession(
     courseId,
-    user.userId,
+    user,
     input
   );
 
@@ -104,7 +104,7 @@ export async function updateSession(
 
   const session = await sessionService.updateSession(
     sessionId,
-    user.userId,
+    user,
     input
   );
 

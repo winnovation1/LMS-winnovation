@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Role } from '@forge-loom/shared-types';
 import type {
   CohortOptionsDto,
@@ -7,6 +7,7 @@ import type {
 } from '@forge-loom/shared-types';
 import { Prisma, type Cohort, type Role as PrismaRole } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
+import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
 import { hashPassword } from '../../utils/password.js';
@@ -261,6 +262,27 @@ async function notifyBatchUsers(
       type: 'batch_assigned',
       title,
       body,
+    })),
+  });
+}
+
+async function notifyBatchLeads(
+  db: Prisma.TransactionClient,
+  cohort: Cohort,
+  studentCount: number
+): Promise<void> {
+  if (!studentCount) return;
+  const course = cohort.courseId
+    ? await db.course.findUnique({ where: { id: cohort.courseId }, select: { trainerId: true } })
+    : null;
+  const recipients = [...new Set([cohort.trainerId, cohort.mentorId, course?.trainerId].filter((id): id is string => Boolean(id)))];
+  if (!recipients.length) return;
+  await db.notification.createMany({
+    data: recipients.map((userId) => ({
+      userId,
+      type: 'batch_assigned',
+      title: `Students enrolled in ${cohort.name}`,
+      body: `${studentCount} student${studentCount === 1 ? '' : 's'} joined your batch. Open the batch roster to review them.`,
     })),
   });
 }
@@ -554,6 +576,7 @@ export async function createCohort(
       `You were added to ${created.name}`,
       'Open My Batches to see your course, trainer, mentor and class content.'
     );
+    await notifyBatchLeads(db, created, added.length);
     if (created.mentorId) {
       await notifyBatchUsers(
         db,
@@ -790,6 +813,7 @@ export async function addMembers(
       `You were added to ${current.name}`,
       'Open My Batches to see your course, trainer, mentor and class content.'
     );
+    await notifyBatchLeads(db, current, result.added.length);
     if (result.added.length > 0 && course) await ensureSessionsForCourse(course, db);
     return result;
   });
@@ -883,8 +907,28 @@ export async function importMembers(
           studentProfile: { create: { name: missing.name, collegeId: current.collegeId } },
         },
       });
+      let setupUrl: string | undefined;
+      if (viewer.role === Role.CourseAdmin) {
+        const setupToken = randomBytes(32).toString('base64url');
+        await db.studentInvitation.create({
+          data: {
+            userId: newUser.id,
+            tokenHash: createHash('sha256').update(setupToken).digest('hex'),
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          },
+        });
+        const base = env.clientOrigin.split(',')[0]?.trim() || 'http://localhost:5173';
+        const invite = new URL('/student/setup', base);
+        invite.searchParams.set('token', setupToken);
+        setupUrl = invite.toString();
+      }
       studentIds.push(newUser.id);
-      created.push({ name: missing.name, email, temporaryPassword: missing.password });
+      created.push({
+        name: missing.name,
+        email,
+        ...(viewer.role !== Role.CourseAdmin && { temporaryPassword: missing.password }),
+        ...(setupUrl && { setupUrl }),
+      });
     }
 
     const validIds = await resolveStudents(studentIds, current, viewer, db);
@@ -895,6 +939,7 @@ export async function importMembers(
       `You were added to ${current.name}`,
       'Open My Batches to see your course, trainer, mentor and class content.'
     );
+    await notifyBatchLeads(db, current, added.length);
     if (added.length > 0 && course) await ensureSessionsForCourse(course, db);
     return {
       added: added.length,

@@ -87,11 +87,13 @@ function useInvalidateBatches() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['course-admin', 'dashboard-stats'] });
     void queryClient.invalidateQueries({ queryKey: ['admin'] });
     void queryClient.invalidateQueries({ queryKey: ['people'] });
     void queryClient.invalidateQueries({ queryKey: ['college'] });
     void queryClient.invalidateQueries({ queryKey: ['mentor'] });
     void queryClient.invalidateQueries({ queryKey: ['student', 'classroom'] });
+    void queryClient.invalidateQueries({ queryKey: ['student', 'calendar-entries'] });
     void queryClient.invalidateQueries({ queryKey: ['student', 'courses'] });
     void queryClient.invalidateQueries({ queryKey: ['student', 'enrollments'] });
     void queryClient.invalidateQueries({ queryKey: ['trainer'] });
@@ -412,6 +414,7 @@ function useInvalidateAssessments() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['assessments'] });
+    void queryClient.invalidateQueries({ queryKey: ['course-admin', 'dashboard-stats'] });
     void queryClient.invalidateQueries({ queryKey: ['trainer'] });
     void queryClient.invalidateQueries({ queryKey: ['class-activity'] });
     void queryClient.invalidateQueries({ queryKey: ['college'] });

@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import type { MarkLessonReadInput, UpsertVideoProgressInput } from './videoProgress.validation.js';
 import { tryRecordCourseCompletions } from '../progress/courseCompletion.js';
 import { decideProgressUpdate } from './videoProgress.policy.js';
+import { issueEligibleCertificatesForProgress } from '../certificates/certificate.service.js';
 
 export const LESSON_HAS_VIDEO = 'LESSON_HAS_VIDEO';
 
@@ -48,8 +49,11 @@ export async function upsertVideoProgress(
     }
   }
 
-  if (result.newlyCompleted) {
-    await tryRecordCourseCompletions(input.courseId, [studentId]);
+  if (result.newlyCompleted) await tryRecordCourseCompletions(input.courseId, [studentId]);
+  try {
+    await issueEligibleCertificatesForProgress(input.courseId, [studentId]);
+  } catch (err) {
+    console.error(`Automatic certificate issuance check failed for ${input.courseId}:`, err);
   }
   return result.progress;
 }
@@ -169,6 +173,11 @@ export async function markLessonRead(
   }
 
   await tryRecordCourseCompletions(input.courseId, [studentId]);
+  try {
+    await issueEligibleCertificatesForProgress(input.courseId, [studentId]);
+  } catch (err) {
+    console.error(`Automatic certificate issuance check failed for ${input.courseId}:`, err);
+  }
   return progress;
 }
 

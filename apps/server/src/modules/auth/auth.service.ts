@@ -12,6 +12,8 @@ import { createProfileForRole } from './profileFactory.js';
 import { resolveCollegeIdForRegistration } from './collegeProvisioning.js';
 import { ApiError } from '../../utils/ApiError.js';
 import type { RegisterInput, LoginInput } from './auth.validation.js';
+import type { AcceptStudentInvitationInput } from './auth.validation.js';
+import { createHash } from 'node:crypto';
 
 interface IssuedTokens {
   accessToken: string;
@@ -109,4 +111,22 @@ export async function refreshSession(refreshToken: string): Promise<IssuedTokens
 
 export async function logoutUser(userId: string, version: number): Promise<void> {
   await revokeRefreshToken(userId, version);
+}
+
+/** Redeems a one-time, hashed student invitation and stores only a password hash. */
+export async function acceptStudentInvitation(input: AcceptStudentInvitationInput): Promise<void> {
+  const tokenHash = createHash('sha256').update(input.token).digest('hex');
+  const invitation = await prisma.studentInvitation.findUnique({ where: { tokenHash }, include: { user: { select: { role: true, status: true } } } });
+  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date() || invitation.user.role !== 'student' || invitation.user.status === 'suspended') {
+    throw new ApiError(400, 'This student setup link is invalid or has expired. Ask the Course Admin for a new link.');
+  }
+  const passwordHash = await hashPassword(input.password);
+  await prisma.$transaction(async (tx) => {
+    const redeemed = await tx.studentInvitation.updateMany({
+      where: { id: invitation.id, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    });
+    if (redeemed.count !== 1) throw new ApiError(400, 'This student setup link is invalid or has expired. Ask the Course Admin for a new link.');
+    await tx.user.update({ where: { id: invitation.userId }, data: { passwordHash } });
+  });
 }

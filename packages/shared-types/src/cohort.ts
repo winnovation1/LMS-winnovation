@@ -69,7 +69,8 @@ export interface CreatedStudentAccountDto {
   name: string;
   email: string;
   /** Shown once so the admin can share it; the student should change it. */
-  temporaryPassword: string;
+  temporaryPassword?: string;
+  setupUrl?: string;
 }
 
 export interface CohortMembershipResultDto {

@@ -24,6 +24,11 @@ export const createSessionSchema = z
     mode: z.enum(['offline', 'live_online']),
     meetingLink: optionalUrl,
     description: classDescription,
+    topic: z.string().trim().max(160).nullable().optional(),
+    instructions: z.string().trim().max(2000).nullable().optional(),
+    cohortId: z.string().min(1).nullable().optional(),
+    trainerId: z.string().min(1).nullable().optional(),
+    meetingPlatform: z.enum(['google_meet', 'zoom', 'microsoft_teams', 'other']).nullable().optional(),
   })
   .refine(
     (value) =>
@@ -60,6 +65,11 @@ export const updateSessionSchema = z
     mode: z.enum(['offline', 'live_online']).optional(),
     meetingLink: optionalUrl,
     description: classDescription,
+  topic: z.string().trim().max(160).nullable().optional(),
+  instructions: z.string().trim().max(2000).nullable().optional(),
+  cohortId: z.string().min(1).nullable().optional(),
+  trainerId: z.string().min(1).nullable().optional(),
+  meetingPlatform: z.enum(['google_meet', 'zoom', 'microsoft_teams', 'other']).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Provide at least one class field to update',

@@ -6,9 +6,9 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { StatCard } from '../../components/ui/StatCard';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { useCourseClassActivity, useMyCourses } from '../../features/course-admin/hooks';
-import { useBatches, useManagedAssessments } from '../../features/batches/api';
-import { batchStatus } from '../../features/batches/format';
+import { useCourseAdminDashboardStats, useMyCourses } from '../../features/course-admin/hooks';
+import { COURSE_ADMIN_DASHBOARD_LINKS } from '../../features/course-admin/dashboard/dashboardNavigation';
+import { useBatches } from '../../features/batches/api';
 
 const STATUS_TONE = { draft: 'amber', published: 'green', archived: 'slate' } as const;
 const PRIMARY = 'inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700';
@@ -16,18 +16,10 @@ const PRIMARY = 'inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2
 export function DashboardPage() {
   const { data: courses = [], isLoading } = useMyCourses();
   const { data: batches = [], isLoading: batchesLoading } = useBatches();
-  const { data: assessments = [] } = useManagedAssessments();
-  const { data: activity, isLoading: activityLoading } = useCourseClassActivity();
+  const { data: stats, isLoading: statsLoading, error: statsError, refetch: refetchStats } = useCourseAdminDashboardStats();
 
-  if (isLoading || batchesLoading || activityLoading) return <PageLoading />;
-
-  const enrolled = courses.reduce((sum, c) => sum + c.stats.enrolledCount, 0);
-  const completed = courses.reduce((sum, c) => sum + c.stats.completedCount, 0);
-  const completion = enrolled ? Math.round((completed / enrolled) * 100) : 0;
-  const activeBatches = batches.filter(
-    (b) => b.status === 'active' && batchStatus(b.startDate, b.endDate, new Date(), b.status).label === 'Running'
-  ).length;
-  const pending = assessments.reduce((sum, a) => sum + a.pendingGradingCount, 0);
+  if (isLoading || batchesLoading) return <PageLoading />;
+  const statValue = (value: number | string) => statsError ? '—' : statsLoading ? '…' : value;
 
   return (
     <div className="space-y-6">
@@ -38,16 +30,17 @@ export function DashboardPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard icon={BookOpen} label="Courses" value={String(courses.length)} />
-        <StatCard icon={Layers} iconClassName="bg-violet-50 text-violet-600" label="Active batches" value={String(activeBatches)} />
-        <StatCard icon={GraduationCap} iconClassName="bg-emerald-50 text-emerald-600" label="Students enrolled" value={String(enrolled)} />
-        <StatCard icon={TrendingUp} iconClassName="bg-sky-50 text-sky-600" label="Completion" value={`${completion}%`} />
-        <StatCard icon={ClipboardCheck} iconClassName="bg-amber-50 text-amber-600" label="To grade" value={String(pending)} />
-        <StatCard icon={ClipboardCheck} iconClassName="bg-indigo-50 text-indigo-600" label="Classes held / scheduled" value={`${activity?.completedClasses ?? 0} / ${activity?.scheduledClasses ?? 0}`} />
-        <StatCard icon={ClipboardCheck} iconClassName="bg-cyan-50 text-cyan-600" label="Class assignments" value={String(activity?.classWorksPublished ?? 0)} />
-        <StatCard icon={ClipboardCheck} iconClassName="bg-rose-50 text-rose-600" label="Class submissions" value={String(activity?.classWorkSubmissions ?? 0)} />
-        <StatCard icon={ClipboardCheck} iconClassName="bg-orange-50 text-orange-600" label="Class work to grade" value={String(activity?.classWorksToGrade ?? 0)} />
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.courses} aria-label="Courses" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={BookOpen} label="Courses" value={String(statValue(stats?.courses ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.activeBatches} aria-label="Active batches" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={Layers} iconClassName="bg-violet-50 text-violet-600" label="Active batches" value={String(statValue(stats?.activeBatches ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.studentsEnrolled} aria-label="Students enrolled" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={GraduationCap} iconClassName="bg-emerald-50 text-emerald-600" label="Students enrolled" value={String(statValue(stats?.studentsEnrolled ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.completion} aria-label="Completion" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={TrendingUp} iconClassName="bg-sky-50 text-sky-600" label="Completion" value={statsError ? '—' : statsLoading ? '…' : `${stats?.completionPercent ?? 0}%`} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.toGrade} aria-label="To grade" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={ClipboardCheck} iconClassName="bg-amber-50 text-amber-600" label="To grade" value={String(statValue(stats?.toGrade ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.classes} aria-label="Classes held and scheduled" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={ClipboardCheck} iconClassName="bg-indigo-50 text-indigo-600" label="Classes held / scheduled" value={statsError ? '—' : statsLoading ? '… / …' : `${stats?.completedClasses ?? 0} / ${stats?.scheduledClasses ?? 0}`} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.classAssignments} aria-label="Class assignments" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={ClipboardCheck} iconClassName="bg-cyan-50 text-cyan-600" label="Class assignments" value={String(statValue(stats?.classAssignments ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.classSubmissions} aria-label="Class submissions" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={ClipboardCheck} iconClassName="bg-rose-50 text-rose-600" label="Class submissions" value={String(statValue(stats?.classSubmissions ?? 0))} /></Link>
+        <Link to={COURSE_ADMIN_DASHBOARD_LINKS.classWorkToGrade} aria-label="Class work to grade" className="group block cursor-pointer rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><StatCard icon={ClipboardCheck} iconClassName="bg-orange-50 text-orange-600" label="Class work to grade" value={String(statValue(stats?.classWorkToGrade ?? 0))} /></Link>
       </div>
+      {statsError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Dashboard statistics could not be loaded. <button type="button" className="font-medium underline" onClick={() => void refetchStats()}>Try again</button></p>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>

@@ -22,6 +22,9 @@ const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((m) => ({ def
 const RegisterPage = lazy(() =>
   import('./pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
 );
+const StudentSetupPage = lazy(() =>
+  import('./pages/auth/StudentSetupPage').then((m) => ({ default: m.StudentSetupPage }))
+);
 const VerifyCertificatePage = lazy(() =>
   import('./pages/public/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage }))
 );
@@ -208,6 +211,12 @@ const CourseAdminAssessmentsPage = lazy(() =>
 const CourseAdminProgressPage = lazy(() =>
   import('./pages/course-admin/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
+const CourseAdminStudentEnrollmentPage = lazy(() =>
+  import('./pages/course-admin/StudentEnrollmentPage').then((m) => ({ default: m.StudentEnrollmentPage }))
+);
+const CourseAdminClassSchedulingPage = lazy(() =>
+  import('./pages/course-admin/ClassSchedulingPage').then((m) => ({ default: m.ClassSchedulingPage }))
+);
 const CourseListPage = lazy(() =>
   import('./pages/course-admin/CourseListPage').then((m) => ({ default: m.CourseListPage }))
 );
@@ -259,6 +268,7 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/student/setup" element={<StudentSetupPage />} />
             <Route path="/verify/:token" element={<VerifyCertificatePage />} />
 
             <Route element={<RequireAuth />}>
@@ -401,6 +411,9 @@ export function App() {
                     <Route path="content" element={<CourseAdminContentPage />} />
                     <Route path="assessments" element={<CourseAdminAssessmentsPage />} />
                     <Route path="progress" element={<CourseAdminProgressPage />} />
+                    <Route path="students" element={<CourseStudentsPage />} />
+                    <Route path="enrollment" element={<CourseAdminStudentEnrollmentPage />} />
+                    <Route path="scheduling" element={<CourseAdminClassSchedulingPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
                     <Route path="courses/:id/students" element={<CourseStudentsPage />} />

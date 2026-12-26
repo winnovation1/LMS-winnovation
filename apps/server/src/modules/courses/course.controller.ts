@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import type {
+  CourseAdminDashboardStatsDto,
   CourseAdminCourseDto,
   CourseListPageDto,
   TrainerOptionDto,
@@ -12,6 +13,7 @@ import {
   updateCourseStatusSchema,
 } from './course.validation.js';
 import * as courseService from './course.service.js';
+import * as courseAdminDashboardService from './courseAdminDashboard.service.js';
 import { toCourseDto } from './course.mapper.js';
 import { canAccessLessonContent } from './courseAccess.js';
 import { toPublicInfo } from './coursePublicInfo.js';
@@ -90,6 +92,11 @@ export async function listMine(req: Request, res: Response): Promise<void> {
 export async function listTrainers(_req: Request, res: Response): Promise<void> {
   const trainers: TrainerOptionDto[] = await courseService.listAssignableTrainers();
   res.json({ trainers });
+}
+
+export async function getDashboardStats(req: Request, res: Response): Promise<void> {
+  const stats: CourseAdminDashboardStatsDto = await courseAdminDashboardService.getCourseAdminDashboardStats(requireUser(req));
+  res.json({ stats });
 }
 
 export async function list(req: Request, res: Response): Promise<void> {

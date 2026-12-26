@@ -19,7 +19,7 @@ export const sessionRouter = Router();
 sessionRouter.patch(
   '/:id',
   authenticate,
-  authorize(Role.Trainer),
+  authorize(Role.Trainer, Role.CourseAdmin),
   asyncHandler(updateSession)
 );
 

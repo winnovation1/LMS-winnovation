@@ -72,7 +72,7 @@ export function studentCertificateState(entry: {
     return {
       kind: 'eligible',
       message:
-        'Course complete — waiting for your trainer or course admin to issue the certificate.',
+        'You reached 80% course progress. Your certificate is being prepared.',
     };
   }
   if (entry.eligibility.policy === 'offline_attendance') {

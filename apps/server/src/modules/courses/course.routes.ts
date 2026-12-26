@@ -16,6 +16,7 @@ import {
 import {
   create,
   getForEditing,
+  getDashboardStats,
   getOne,
   list,
   listMine,
@@ -48,6 +49,7 @@ const COURSE_AUTHORS = [Role.CourseAdmin, Role.ForgeAdmin];
 // Phase 2) — only mutation and the "mine"/"teaching" listings are role-scoped.
 courseRouter.get('/', authenticate, asyncHandler(list));
 courseRouter.get('/mine', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(listMine));
+courseRouter.get('/dashboard-stats', authenticate, authorize(Role.CourseAdmin), asyncHandler(getDashboardStats));
 courseRouter.get(
   '/trainers',
   authenticate,
@@ -94,7 +96,7 @@ courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
 courseRouter.post(
   '/:id/sessions',
   authenticate,
-  authorize(Role.Trainer),
+  authorize(Role.Trainer, Role.CourseAdmin),
   asyncHandler(createCourseSession)
 );
 // Trainer of the course or its owning course admin (checked in the service).

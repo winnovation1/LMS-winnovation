@@ -29,17 +29,25 @@ interface AssessmentsManagerProps {
   batches: CohortDto[];
   /** Open the grading view of this assessment on load (e.g. from the dashboard). */
   focusId?: string | null;
+  initialFilter?: Filter;
+  typeFilter?: 'assignment';
+  classOnly?: boolean;
+  submissionsOnly?: boolean;
 }
 
-export function AssessmentsManager({ courses, batches, focusId }: AssessmentsManagerProps) {
+export function AssessmentsManager({ courses, batches, focusId, initialFilter = 'all', typeFilter, classOnly = false, submissionsOnly = false }: AssessmentsManagerProps) {
   const { data: assessments = [], isLoading } = useManagedAssessments();
   const deleteAssessment = useDeleteAssessment();
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [courseFilter, setCourseFilter] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ManagedAssessmentDto | null>(null);
   const [grading, setGrading] = useState<ManagedAssessmentDto | null>(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
 
   useEffect(() => {
     if (focusId && assessments.length) {
@@ -52,6 +60,9 @@ export function AssessmentsManager({ courses, batches, focusId }: AssessmentsMan
   const visible = assessments.filter(
     (a) =>
       (!courseFilter || a.courseId === courseFilter) &&
+      (!typeFilter || a.type === typeFilter) &&
+      (!classOnly || Boolean(a.courseSessionId)) &&
+      (!submissionsOnly || a.submittedCount > 0) &&
       (filter === 'all' ||
         (filter === 'pending' && a.pendingGradingCount > 0) ||
         (filter === 'upcoming' && new Date(a.dueDate ?? a.scheduledDate) >= now))

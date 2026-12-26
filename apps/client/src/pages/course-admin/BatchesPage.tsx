@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react';
 import type { CohortDto } from '@forge-loom/shared-types';
 import { Button } from '../../components/ui/Button';
@@ -13,8 +14,11 @@ import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
 import { BatchFormModal } from '../../features/batches/BatchFormModal';
 import { BatchList } from '../../features/batches/BatchList';
 import { errorText } from '../../features/batches/errorText';
+import { batchStatus } from '../../features/batches/format';
 
 export function BatchesPage() {
+  const [params] = useSearchParams();
+  const runningOnly = params.get('state') === 'running';
   const { data: batches = [], isLoading, error: batchesError, refetch } = useBatches();
   const updateBatch = useUpdateBatch();
   const [formOpen, setFormOpen] = useState(false);
@@ -24,6 +28,9 @@ export function BatchesPage() {
   const [notice, setNotice] = useState('');
 
   const openBatch = batches.find((batch) => batch.id === openId);
+  const visibleBatches = runningOnly
+    ? batches.filter((batch) => batchStatus(batch.startDate, batch.endDate, new Date(), batch.status).label === 'Running')
+    : batches;
   const { data: batchOptions, error: optionsError } = useBatchOptions(
     openBatch?.collegeId,
     Boolean(openBatch)
@@ -88,10 +95,10 @@ export function BatchesPage() {
       )}
 
       <BatchList
-        batches={batches}
+        batches={visibleBatches}
         onOpen={(batch) => setOpenId(batch.id)}
-        emptyTitle="No batches on your courses yet"
-        emptyDescription="Create a batch to connect one of your courses with a college, mentor and students."
+        emptyTitle={runningOnly ? 'No active batches are running right now' : 'No batches on your courses yet'}
+        emptyDescription={runningOnly ? 'Upcoming, ended and archived batches are hidden by this dashboard filter.' : 'Create a batch to connect one of your courses with a college, mentor and students.'}
         emptyAction={<Button onClick={openCreateForm}><Plus size={16} /> Create Batch</Button>}
         renderActions={(batch) => (
           <>

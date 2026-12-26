@@ -944,8 +944,9 @@ type CalendarEntryItem = {
   timeLabel: string;
   location: string;
   date: string;
-  category: 'event';
+  category: 'event' | 'course';
   categoryLabel: string;
+  link?: string;
 };
 function eventToCalendarEntry(e: EventDto): CalendarEntryItem {
   const start = new Date(e.scheduledAt);
@@ -967,13 +968,32 @@ export function useCalendarEntries() {
   return useQuery({
     queryKey: ['student', 'calendar-entries'],
     queryFn: async () => {
-      try {
-        const r = await apiRequest<{ events: EventDto[] }>('/api/events');
-        return (r.events ?? []).map(eventToCalendarEntry);
-      } catch (err) {
-        console.warn('Could not fetch calendar events:', err);
-        return [] as CalendarEntryItem[];
-      }
+      const [eventResult, classroomResult] = await Promise.allSettled([
+        apiRequest<{ events: EventDto[] }>('/api/events'),
+        apiRequest<{ courses: import('@forge-loom/shared-types').StudentCourseClassroomDto[] }>('/api/students/me/classroom'),
+      ]);
+      const events = eventResult.status === 'fulfilled' ? eventResult.value.events.map(eventToCalendarEntry) : [];
+      const classes: CalendarEntryItem[] = classroomResult.status === 'fulfilled'
+        ? classroomResult.value.courses.flatMap((course) => course.sessions
+            .filter(({ session }) => session.status === 'scheduled')
+            .map(({ session }) => {
+              const start = new Date(session.scheduledDate);
+              const end = session.endsAt ? new Date(session.endsAt) : null;
+              const pad = (n: number) => String(n).padStart(2, '0');
+              return {
+                id: session.id,
+                title: session.title ?? `Day ${session.dayNumber}`,
+                subtitle: `${course.courseTitle}${session.batchName ? ` · ${session.batchName}` : ''}${session.description ? ` · ${session.description}` : ''}`,
+                timeLabel: `${start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${end ? ` – ${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`,
+                location: session.meetingPlatform?.replaceAll('_', ' ') ?? 'Online',
+                date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+                category: 'course',
+                categoryLabel: 'Class',
+                link: session.meetingLink ?? undefined,
+              };
+            }))
+        : [];
+      return [...events, ...classes];
     },
   });
 }

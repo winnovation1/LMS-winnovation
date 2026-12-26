@@ -1,12 +1,18 @@
 import type { CookieOptions, Request, Response } from 'express';
-import { registerSchema, loginSchema } from './auth.validation.js';
-import { registerUser, loginUser, refreshSession, logoutUser } from './auth.service.js';
+import { acceptStudentInvitationSchema, registerSchema, loginSchema } from './auth.validation.js';
+import { acceptStudentInvitation, registerUser, loginUser, refreshSession, logoutUser } from './auth.service.js';
 import { toPublicUser } from './auth.mapper.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 
 const REFRESH_COOKIE = 'forgeloom_refresh';
+
+export async function acceptInvitation(req: Request, res: Response): Promise<void> {
+  const input = acceptStudentInvitationSchema.parse(req.body);
+  await acceptStudentInvitation(input);
+  res.status(204).end();
+}
 
 const refreshCookieOptions: CookieOptions = {
   httpOnly: true,

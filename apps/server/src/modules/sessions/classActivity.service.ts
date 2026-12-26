@@ -23,7 +23,7 @@ export async function listStudentClassroom(studentId: string): Promise<StudentCo
     }),
     prisma.cohortMember.findMany({
       where: { studentId, cohort: { courseId: { not: null } } },
-      select: { cohort: { select: { name: true, course: { select: { id: true, title: true } } } } },
+      select: { cohort: { select: { id: true, name: true, course: { select: { id: true, title: true } } } } },
     }),
   ]);
   const courses = new Map(enrollments.map(({ course }) => [course.id, course]));
@@ -38,8 +38,13 @@ export async function listStudentClassroom(studentId: string): Promise<StudentCo
   const courseIds = [...courses.keys()];
   if (courseIds.length === 0) return [];
 
+  const cohortIds = memberships.map(({ cohort }) => cohort.id);
   const sessions = await prisma.courseSession.findMany({
-    where: { courseId: { in: courseIds } },
+    where: {
+      courseId: { in: courseIds },
+      OR: [{ cohortId: null }, { cohortId: { in: cohortIds } }],
+    },
+    include: { cohort: { select: { name: true } } },
     orderBy: [{ scheduledDate: 'asc' }, { dayNumber: 'asc' }],
   });
   const records = sessions.length
@@ -73,7 +78,7 @@ export async function listStudentClassroom(studentId: string): Promise<StudentCo
         sessions: courseSessions.map((session) => {
           const record = recordBySession.get(session.id);
           return {
-            session: toSessionDto(session),
+            session: { ...toSessionDto(session), batchName: session.cohort?.name ?? null },
             status: record?.status ?? null,
             markedAt: record?.markedAt.toISOString() ?? null,
           };
@@ -143,8 +148,10 @@ export async function listCourseClassActivity(
           id: true,
           title: true,
           sessions: {
+            where: viewer.role === Role.Trainer ? { trainerId: viewer.userId } : undefined,
             orderBy: [{ scheduledDate: 'asc' }, { dayNumber: 'asc' }],
             include: {
+              cohort: { select: { name: true } },
               attendanceRecords: {
                 select: { studentId: true, status: true, markedAt: true },
               },
@@ -197,7 +204,7 @@ export async function listCourseClassActivity(
         };
       });
       return {
-        session: toSessionDto(session),
+        session: { ...toSessionDto(session), batchName: session.cohort?.name ?? null },
         attendance: { ...attendance, records: attendanceRecords },
         classWorks,
       };

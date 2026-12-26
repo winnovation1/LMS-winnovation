@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
-import { OFFLINE_MIN_ATTENDANCE_PERCENT, type RosterEntryDto } from '@forge-loom/shared-types';
+import type { RosterEntryDto } from '@forge-loom/shared-types';
 import { useIssueCertificate, useRoster } from '../trainer/hooks';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -60,9 +60,8 @@ export function CertificateRoster({ courseId }: { courseId: string }) {
         <GraduationCap size={16} /> Students &amp; certificates
       </h2>
       <p className="mb-3 text-xs text-slate-500">
-        Online courses: every lesson must be completed. In-person courses: at least{' '}
-        {OFFLINE_MIN_ATTENDANCE_PERCENT}% of held sessions attended (present or excused), once every
-        session has been held or cancelled.
+        Automatic issuance runs when saved progress reaches 80%. In-person progress is calculated from
+        attendance records; eligible certificates appear in the student's Certifications page.
       </p>
 
       {certificateError && (
@@ -131,7 +130,8 @@ function RosterRow({
   return (
     <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0 sm:flex-nowrap">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-slate-800">{entry.email}</p>
+        <p className="truncate text-sm font-medium text-slate-800">{entry.studentName}</p>
+        <p className="truncate text-xs text-slate-500">{entry.email}{entry.batchNames.length ? ` · ${entry.batchNames.join(', ')}` : ''}</p>
         <div className="mt-1 flex items-center gap-2">
           <div className="w-32 shrink-0">
             <ProgressBar
@@ -144,6 +144,7 @@ function RosterRow({
             {entry.eligibility.policy === 'online_all_lessons' && ` · ${completion.percent}%`}
           </span>
         </div>
+        <p className="mt-1 text-xs text-slate-500">Attendance: {entry.attendancePercent === null ? 'No attendance recorded' : `${entry.attendancePercent}%`} · {completion.modulesCompleted}/{completion.modulesTotal} lessons/classes · Assignments {entry.assignmentProgress.submitted}/{entry.assignmentProgress.total} · Assessments {entry.assessmentProgress.submitted}/{entry.assessmentProgress.total}</p>
         {action.kind === 'blocked' && (
           <p className="mt-1 text-xs text-amber-700">{action.reasons.join(' ')}</p>
         )}

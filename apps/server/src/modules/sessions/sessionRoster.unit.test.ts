@@ -8,7 +8,11 @@ const db = vi.hoisted(() => ({
   user: { findMany: vi.fn() },
   videoProgress: { findMany: vi.fn() },
   certificate: { findMany: vi.fn() },
-  courseSession: { findUnique: vi.fn(), update: vi.fn() },
+  courseSession: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+  studentProfile: { findMany: vi.fn() },
+  cohortMember: { findMany: vi.fn() },
+  assessment: { findMany: vi.fn() },
+  assessmentSubmission: { findMany: vi.fn() },
   attendanceRecord: { upsert: vi.fn() },
   $transaction: vi.fn(async (
     operation: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)
@@ -54,6 +58,11 @@ beforeEach(() => {
     }))
   );
   db.certificate.findMany.mockResolvedValue([]);
+  db.studentProfile.findMany.mockResolvedValue([{ userId: 'stu-1', name: 'One' }, { userId: 'stu-2', name: 'Two' }]);
+  db.cohortMember.findMany.mockResolvedValue([]);
+  db.courseSession.findMany.mockResolvedValue([]);
+  db.assessment.findMany.mockResolvedValue([]);
+  db.assessmentSubmission.findMany.mockResolvedValue([]);
 });
 
 describe('getRoster', () => {

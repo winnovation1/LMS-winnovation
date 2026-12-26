@@ -193,4 +193,5 @@ export interface CalendarEntry {
   category?: CalendarCategory;
   categoryLabel?: string;
   notes?: string;
+  link?: string;
 }
