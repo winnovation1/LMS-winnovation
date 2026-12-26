@@ -29,7 +29,7 @@ const READERS = [
   Role.Student,
 ];
 const BATCH_MANAGERS = [Role.ForgeAdmin, Role.CourseAdmin];
-const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.CourseAdmin, Role.Trainer];
+const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.CourseAdmin];
 
 cohortRouter.get('/options', authenticate, authorize(Role.CourseAdmin), asyncHandler(options));
 cohortRouter.post('/', authenticate, authorize(...BATCH_MANAGERS), asyncHandler(create));

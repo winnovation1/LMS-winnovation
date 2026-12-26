@@ -171,6 +171,23 @@ enum NotificationType {
   assessment_graded
   enrollment_request
   enrollment_decided
+  notice_published
+}
+
+enum NoticeCategory {
+  general_announcement
+  academic_update
+  important_information
+  examination
+  event
+  holiday
+  emergency_notice
+}
+
+enum NoticePriority {
+  normal
+  important
+  urgent
 }
 
 enum EventType {
@@ -254,6 +271,7 @@ model User {
   bookingsRequested                 Booking[]                  @relation("BookingRequester")
   bookingsAsMentor                  Booking[]                  @relation("BookingMentor")
   notifications                     Notification[]
+  noticesPublished                  Notice[]                   @relation("NoticePublisher")
   communityPosts                    CommunityPost[]
   eventsHosted                      Event[]                    @relation("EventHost")
   eventRegistrations                EventRegistration[]
@@ -541,6 +559,40 @@ model College {
   teams                     Team[]
   events                    Event[]
   trainerEnrollmentRequests TrainerEnrollmentRequest[]
+  notices                   Notice[]
+}
+
+model Notice {
+  id              String         @id @default(cuid())
+  title           String
+  description     String
+  category        NoticeCategory
+  priority        NoticePriority @default(normal)
+  collegeId       String
+  college         College        @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  publisherId     String
+  publisher       User           @relation("NoticePublisher", fields: [publisherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  idempotencyKey  String
+  publishedAt     DateTime       @default(now())
+  attachments     NoticeAttachment[]
+  notifications   Notification[]
+
+  @@unique([publisherId, idempotencyKey])
+  @@index([collegeId, publishedAt(sort: Desc)])
+  @@index([publisherId, publishedAt(sort: Desc)])
+}
+
+model NoticeAttachment {
+  id          String   @id @default(cuid())
+  noticeId    String
+  notice      Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  publicId    String   @unique
+  fileName    String
+  mimeType    String
+  bytes       Int
+  createdAt   DateTime @default(now())
+
+  @@index([noticeId])
 }
 
 model Course {
@@ -1084,7 +1136,10 @@ model Notification {
   body      String?
   read      Boolean          @default(false)
   createdAt DateTime         @default(now())
+  noticeId  String?
+  notice    Notice?          @relation(fields: [noticeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  @@unique([noticeId, userId])
   @@index([userId, createdAt(sort: Desc)])
 }
 

@@ -14,6 +14,7 @@ import {
 } from './course.validation.js';
 import * as courseService from './course.service.js';
 import * as courseAdminDashboardService from './courseAdminDashboard.service.js';
+import * as trainerDashboardService from './trainerDashboard.service.js';
 import { toCourseDto } from './course.mapper.js';
 import { canAccessLessonContent } from './courseAccess.js';
 import { toPublicInfo } from './coursePublicInfo.js';
@@ -96,6 +97,11 @@ export async function listTrainers(_req: Request, res: Response): Promise<void> 
 
 export async function getDashboardStats(req: Request, res: Response): Promise<void> {
   const stats: CourseAdminDashboardStatsDto = await courseAdminDashboardService.getCourseAdminDashboardStats(requireUser(req));
+  res.json({ stats });
+}
+
+export async function getTrainerDashboardStats(req: Request, res: Response): Promise<void> {
+  const stats = await trainerDashboardService.getTrainerDashboardStats(requireUser(req).userId);
   res.json({ stats });
 }
 

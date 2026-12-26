@@ -28,6 +28,7 @@ import {
   CalendarCheck,
   UserPlus,
   FolderOpen,
+  Megaphone,
   type LucideIcon,
 } from 'lucide-react';
 import { Role } from '@forge-loom/shared-types';
@@ -55,6 +56,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Mentor', path: '/student/mentor', icon: MentorIcon, end: true },
     { label: 'Certifications', path: '/student/certifications', icon: Award, end: true },
     { label: 'Events', path: '/student/events', icon: PartyPopper, end: true },
+    { label: 'Notices', path: '/student/notices', icon: Megaphone },
   ],
   [Role.Mentor]: [
     { label: 'Dashboard', path: '/mentor', icon: Home, end: true },
@@ -70,6 +72,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Classes & Attendance', path: '/trainer/sessions', icon: CalendarCheck },
     { label: 'Assessments', path: '/trainer/assessments', icon: ClipboardCheck },
     { label: 'Teams', path: '/trainer/teams', icon: UsersRound },
+    { label: 'Notices & Announcements', path: '/trainer/notices', icon: Megaphone },
   ],
   [Role.Speaker]: [{ label: 'Sessions', path: ROLE_HOME_PATH[Role.Speaker], icon: Mic }],
   [Role.Hr]: [
@@ -91,6 +94,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Certificates', path: '/college/certificates', icon: Award },
     { label: 'Teams', path: '/college/teams', icon: UsersRound },
     { label: 'Events', path: '/college/events', icon: PartyPopper },
+    { label: 'Notices', path: '/college/notices', icon: Megaphone },
   ],
   [Role.CommunityLeader]: [
     { label: 'Dashboard', path: ROLE_HOME_PATH[Role.CommunityLeader], icon: UsersRound },
@@ -109,6 +113,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Course Admins', path: '/admin/course-admins', icon: PenTool },
     { label: 'Colleges', path: '/admin/colleges', icon: Landmark },
     { label: 'Access Control', path: '/admin/users', icon: ShieldCheck },
+    { label: 'Notices', path: '/admin/notices', icon: Megaphone },
   ],
   // Courses is not `end`: the editor, roster and preview pages live under
   // /course-admin/courses and keep it highlighted.

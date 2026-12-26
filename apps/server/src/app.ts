@@ -20,6 +20,7 @@ import { sprintRouter } from './modules/sprints/sprint.routes.js';
 import { certificateRouter } from './modules/certificates/certificate.routes.js';
 import { bookingRouter } from './modules/bookings/booking.routes.js';
 import { notificationRouter } from './modules/notifications/notification.routes.js';
+import { noticeRouter } from './modules/notices/notice.routes.js';
 import { eventRouter } from './modules/events/event.routes.js';
 import { accessRequestRouter } from './modules/accessRequests/accessRequest.routes.js';
 import { communityRouter } from './modules/community/community.routes.js';
@@ -78,6 +79,7 @@ export function createApp(): Express {
   app.use('/api/certificates', certificateRouter);
   app.use('/api/bookings', bookingRouter);
   app.use('/api/notifications', notificationRouter);
+  app.use('/api/notices', noticeRouter);
   app.use('/api/events', eventRouter);
   app.use('/api/access-requests', accessRequestRouter);
   app.use('/api/community', communityRouter);

@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { Role } from '@forge-loom/shared-types';
-import type { Role as PrismaRole } from '@prisma/client';
 import { buildApp, connectDb, disconnectDb, createTestUser, TEST_PASSWORD } from './helpers.js';
 import { prisma } from '../config/prisma.js';
-import { toPrismaEnum } from '../utils/prismaEnum.js';
 
 const app = buildApp();
 
@@ -287,7 +285,7 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
       .set('Authorization', `Bearer ${collegeAdminToken}`);
     expect(otherCollegeDetails.status).toBe(404);
 
-    // Trainer imports by email: existing student added, outsider refused, a new account created.
+    // Course Admin enrollment is the only path that can change batch membership.
     const trainerToken = await login(trainer.email);
     const importRes = await request(app)
       .post(`/api/cohorts/${batchId}/members/import`)
@@ -301,12 +299,14 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
         ],
         createMissing: true,
       });
-    expect(importRes.status).toBe(200);
-    expect(importRes.body.result.added).toBe(2);
-    expect(importRes.body.result.created).toHaveLength(1);
-    expect(importRes.body.result.invalid).toHaveLength(2);
-    const created = await prisma.user.findUnique({ where: { email: 'brand.new.student@gmail.com' } });
-    expect(created?.role).toBe(toPrismaEnum<PrismaRole>(Role.Student));
+    expect(importRes.status).toBe(403);
+    const addMemberRes = await request(app)
+      .post(`/api/cohorts/${batchId}/members`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({ studentIds: [s2.user.id] });
+    expect(addMemberRes.status).toBe(403);
+    await prisma.cohortMember.create({ data: { cohortId: batchId, studentId: s2.user.id } });
+    await prisma.enrollment.create({ data: { studentId: s2.user.id, courseId, status: 'active', paymentAmount: 0 } });
 
     // Trainer cannot create batches.
     const forbidden = await request(app)
@@ -379,6 +379,6 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     const mentorToken = await login(mentor.email);
     const detail = await request(app).get(`/api/cohorts/${batchId}`).set('Authorization', `Bearer ${mentorToken}`);
     expect(detail.status).toBe(200);
-    expect(detail.body.cohort.members).toHaveLength(3);
+    expect(detail.body.cohort.members).toHaveLength(2);
   });
 });

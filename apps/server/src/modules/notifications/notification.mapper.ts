@@ -9,5 +9,6 @@ export function toNotificationDto(notification: Notification): NotificationDto {
     body: notification.body ?? undefined,
     read: notification.read,
     createdAt: notification.createdAt.toISOString(),
+    noticeId: notification.noticeId ?? undefined,
   };
 }

@@ -58,6 +58,8 @@ const MentorSessionsPage = lazy(() =>
 const EventsPage = lazy(() =>
   import('./pages/student/EventsPage').then((m) => ({ default: m.EventsPage }))
 );
+const NoticesPage = lazy(() => import('./pages/notices/NoticesPage').then((m) => ({ default: m.NoticesPage })));
+const NoticeDetailPage = lazy(() => import('./pages/notices/NoticesPage').then((m) => ({ default: m.NoticeDetailPage })));
 const CitadelHubPage = lazy(() =>
   import('./pages/student/citadel/CitadelHubPage').then((m) => ({ default: m.CitadelHubPage }))
 );
@@ -297,6 +299,8 @@ export function App() {
                     <Route path="assignments" element={<StudentAssignmentsPage />} />
                     <Route path="certifications" element={<CertificationsPage />} />
                     <Route path="events" element={<EventsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -347,6 +351,8 @@ export function App() {
                     <Route path="sessions" element={<TrainerSessionsPage />} />
                     <Route path="assessments" element={<TrainerAssessmentsPage />} />
                     <Route path="teams" element={<TrainerTeamsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -376,6 +382,8 @@ export function App() {
                     <Route path="certificates" element={<CollegeCertificatesPage />} />
                     <Route path="teams" element={<CollegeTeamsPage />} />
                     <Route path="events" element={<CollegeEventsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -397,6 +405,8 @@ export function App() {
                     <Route path="course-admins" element={<AdminCourseAdminsPage />} />
                     <Route path="colleges" element={<AdminCollegesPage />} />
                     <Route path="users" element={<AdminUsersPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>

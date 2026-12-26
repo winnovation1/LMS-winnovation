@@ -14,9 +14,17 @@ const NOTIFICATION_LINKS: Record<string, Record<string, { label: string; path: s
     assessment_graded: { label: 'See my grade', path: '/student/assignments' },
     enrollment_decided: { label: 'Open my courses', path: '/student/courses' },
     certificate_issued: { label: 'View certificates', path: '/student/certifications' },
+    notice_published: { label: 'View notice', path: '/student/notices' },
   },
-  college_admin: { enrollment_request: { label: 'Review requests', path: '/college/requests' } },
-  trainer: { enrollment_decided: { label: 'Open dashboard', path: '/trainer' } },
+  college_admin: {
+    enrollment_request: { label: 'Review requests', path: '/college/requests' },
+    notice_published: { label: 'View notice', path: '/college/notices' },
+  },
+  trainer: {
+    enrollment_decided: { label: 'Open dashboard', path: '/trainer' },
+    notice_published: { label: 'View notice', path: '/trainer/notices' },
+  },
+  forge_admin: { notice_published: { label: 'View notice', path: '/admin/notices' } },
 };
 
 interface NotificationDetail {
@@ -26,6 +34,7 @@ interface NotificationDetail {
   body?: string;
   timeLabel?: string;
   createdAt?: string;
+  noticeId?: string;
 }
 
 interface NotificationDetailModalProps {
@@ -53,8 +62,11 @@ export function NotificationDetailModal({ notification, onClose }: NotificationD
   const replyMutation = useReplyToNotification();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const action =
+  const baseAction =
     notification?.type && user ? NOTIFICATION_LINKS[user.role]?.[notification.type] : undefined;
+  const action = baseAction && notification?.type === 'notice_published' && notification.noticeId
+    ? { ...baseAction, path: `${baseAction.path}/${notification.noticeId}` }
+    : baseAction;
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyError, setReplyError] = useState<string | null>(null);

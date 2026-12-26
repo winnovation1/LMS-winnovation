@@ -6,17 +6,10 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 import {
-  create as createEnrollmentRequest,
-  listStudents as listCollegeStudents,
-  confirmBulk as confirmBulkEnrollmentRequests,
-  previewBulk as previewBulkEnrollmentRequests,
-  uploadCsv,
-} from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
-
-import {
   create,
   getForEditing,
   getDashboardStats,
+  getTrainerDashboardStats,
   getOne,
   list,
   listMine,
@@ -50,6 +43,7 @@ const COURSE_AUTHORS = [Role.CourseAdmin, Role.ForgeAdmin];
 courseRouter.get('/', authenticate, asyncHandler(list));
 courseRouter.get('/mine', authenticate, authorize(...COURSE_AUTHORS), asyncHandler(listMine));
 courseRouter.get('/dashboard-stats', authenticate, authorize(Role.CourseAdmin), asyncHandler(getDashboardStats));
+courseRouter.get('/trainer-dashboard-stats', authenticate, authorize(Role.Trainer), asyncHandler(getTrainerDashboardStats));
 courseRouter.get(
   '/trainers',
   authenticate,
@@ -64,34 +58,6 @@ courseRouter.get(
   asyncHandler(getCourseClassActivity)
 );
 
-// Active students from trainer's own college
-courseRouter.get(
-  '/students',
-  authenticate,
-  authorize(Role.Trainer),
-  asyncHandler(listCollegeStudents)
-);
-
-// Trainer requests enrollment for an existing student
-courseRouter.post(
-  '/:id/enrollment-requests',
-  authenticate,
-  authorize(Role.Trainer),
-  asyncHandler(createEnrollmentRequest)
-);
-courseRouter.post(
-  '/:id/enrollment-requests/bulk/preview',
-  authenticate,
-  authorize(Role.Trainer),
-  uploadCsv,
-  asyncHandler(previewBulkEnrollmentRequests)
-);
-courseRouter.post(
-  '/:id/enrollment-requests/bulk/confirm',
-  authenticate,
-  authorize(Role.Trainer),
-  asyncHandler(confirmBulkEnrollmentRequests)
-);
 courseRouter.get('/:id/sessions', authenticate, asyncHandler(listSessions));
 courseRouter.post(
   '/:id/sessions',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
+import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap, Megaphone } from 'lucide-react';
 import type { NotificationDto, NotificationType } from '@forge-loom/shared-types';
 import {
   useMarkAllNotificationsRead,
@@ -24,6 +24,7 @@ const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   assessment_graded: ClipboardCheck,
   enrollment_request: UserPlus,
   enrollment_decided: UserCheck,
+  notice_published: Megaphone,
 };
 
 function formatRelativeTime(iso: string): string {

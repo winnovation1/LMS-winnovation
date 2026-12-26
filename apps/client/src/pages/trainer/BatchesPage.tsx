@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader, LoadError } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { StatCard } from '../../components/ui/StatCard';
@@ -7,29 +7,12 @@ import { errorText } from '../../features/batches/errorText';
 import { useBatches } from '../../features/batches/api';
 import { BatchList } from '../../features/batches/BatchList';
 import { BatchDetailModal } from '../../features/batches/BatchDetailModal';
-import { useCollegeStudents } from '../../features/trainer/hooks';
-import { useAuth } from '../../auth/AuthContext';
-
-function nameFromEmail(email: string) {
-  return (email.split('@')[0] ?? email)
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-}
 
 export function BatchesPage() {
-  const { user } = useAuth();
   const { data: batches = [], isLoading, error: batchesError, refetch: batchesRefetch } = useBatches();
-  const { data: collegeStudents = [] } = useCollegeStudents();
   const [openId, setOpenId] = useState<string | null>(null);
 
   const openBatch = batches.find((b) => b.id === openId);
-  const canManage = Boolean(openBatch && openBatch.trainer?.id === user?.id);
-  const candidates = useMemo(
-    () => collegeStudents.map((s) => ({ id: s.id, email: s.email, name: nameFromEmail(s.email) })),
-    [collegeStudents]
-  );
 
   if (isLoading) return <PageLoading />;
 
@@ -40,7 +23,7 @@ export function BatchesPage() {
 
   return (
     <div>
-      <PageHeader title="My Batches" subtitle="Students per batch, course, mentor and batch progress. Enroll students from an Excel sheet." />
+      <PageHeader title="My Batches" subtitle="View students per batch, course, mentor and batch progress." />
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard icon={Layers} label="Batches" value={String(batches.length)} />
         <StatCard icon={Users} iconClassName="bg-emerald-50 text-emerald-600" label="Students in batches" value={String(totalStudents)} />
@@ -58,8 +41,7 @@ export function BatchesPage() {
       <BatchDetailModal
         batchId={openId}
         onClose={() => setOpenId(null)}
-        canManageMembers={canManage}
-        candidates={candidates}
+        canManageMembers={false}
       />
     </div>
   );

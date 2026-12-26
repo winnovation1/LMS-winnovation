@@ -181,6 +181,7 @@ export function useCreateCourse() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MY_COURSES_KEY });
       void queryClient.invalidateQueries({ queryKey: COURSE_ADMIN_DASHBOARD_STATS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['trainer'] });
     },
   });
 }
@@ -196,6 +197,7 @@ export function useUpdateCourse(courseId: string) {
     onSuccess: (course) => {
       void queryClient.invalidateQueries({ queryKey: MY_COURSES_KEY });
       void queryClient.invalidateQueries({ queryKey: COURSE_ADMIN_DASHBOARD_STATS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['trainer'] });
       queryClient.setQueryData(['course-admin', 'course', courseId], course);
     },
   });
@@ -210,6 +212,7 @@ export function useDeleteCourse(courseId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MY_COURSES_KEY });
       void queryClient.invalidateQueries({ queryKey: COURSE_ADMIN_DASHBOARD_STATS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['trainer'] });
     },
   });
 }
@@ -225,6 +228,7 @@ export function useUpdateCourseStatus(courseId: string) {
     onSuccess: (course) => {
       void queryClient.invalidateQueries({ queryKey: MY_COURSES_KEY });
       void queryClient.invalidateQueries({ queryKey: COURSE_ADMIN_DASHBOARD_STATS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['trainer'] });
       queryClient.setQueryData(['course-admin', 'course', courseId], course);
     },
   });

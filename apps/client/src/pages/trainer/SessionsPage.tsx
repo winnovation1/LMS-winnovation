@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarCheck,
@@ -84,6 +84,8 @@ function timeLabel(value: string): string {
 }
 
 export function SessionsPage() {
+  const [searchParams] = useSearchParams();
+  const showTodayOnly = searchParams.get('date') === 'today';
   const queryClient = useQueryClient();
   const { data: courses = [], isLoading } = useTeachingCourses();
   const sessionQueries = useQueries({
@@ -119,6 +121,7 @@ export function SessionsPage() {
     onSuccess: (_result, variables) => {
       refreshSessions(variables.courseId);
       void queryClient.invalidateQueries({ queryKey: ['trainer', 'sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'dashboard-stats'] });
       setFormOpen(false);
     },
   });
@@ -142,6 +145,7 @@ export function SessionsPage() {
     onSuccess: (_result, variables) => {
       refreshSessions(variables.courseId);
       void queryClient.invalidateQueries({ queryKey: ['trainer', 'sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['trainer', 'dashboard-stats'] });
       setFormOpen(false);
     },
   });
@@ -163,12 +167,13 @@ export function SessionsPage() {
       new Date(b.scheduledDate).getTime()
   );
 
-  const today = new Date().toDateString();
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const todaysClasses = allClasses.filter(
     (session) =>
-      new Date(session.scheduledDate).toDateString() === today &&
+      new Date(session.scheduledDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === today &&
       session.status !== 'cancelled'
   );
+  const visibleClasses = showTodayOnly ? todaysClasses : allClasses;
 
   function openCreateForm() {
     const firstCourse = courses[0];
@@ -335,15 +340,15 @@ export function SessionsPage() {
         )}
       </Card>
 
-      {allClasses.length === 0 ? (
+      {visibleClasses.length === 0 ? (
         <EmptyState
           icon={<Laptop size={26} />}
-          title="No classes scheduled"
-          description="Create a class for one of your courses. Enrolled students will receive a notification with its schedule and joining details."
+          title={showTodayOnly ? 'No classes scheduled today' : 'No classes scheduled'}
+          description={showTodayOnly ? 'There are no scheduled or completed classes for today.' : 'Create a class for one of your courses. Enrolled students will receive a notification with its schedule and joining details.'}
         />
       ) : (
         <div className="space-y-3">
-          {allClasses.map((session) => {
+          {visibleClasses.map((session) => {
             const tone = STATUS_TONE[session.status];
             const isOnline = session.mode === 'live_online';
 

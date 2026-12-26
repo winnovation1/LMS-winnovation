@@ -17,7 +17,8 @@ export type NotificationType =
   | 'resource_shared'
   | 'assessment_graded'
   | 'enrollment_request'
-  | 'enrollment_decided';
+  | 'enrollment_decided'
+  | 'notice_published';
 
 export async function createNotification(
   userId: string,
@@ -32,7 +33,7 @@ export async function createNotification(
 
 export async function listMyNotifications(userId: string): Promise<Notification[]> {
   return prisma.$queryRaw<Notification[]>`
-    SELECT id, "userId", type, title, body, read, "createdAt"
+    SELECT id, "userId", type, title, body, read, "createdAt", "noticeId"
     FROM "Notification"
     WHERE "userId" = ${userId}
     ORDER BY "createdAt" DESC
