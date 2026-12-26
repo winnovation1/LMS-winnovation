@@ -84,7 +84,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Batches', path: '/college/batches', icon: Layers },
     { label: 'Courses', path: '/college/courses', icon: BookOpen },
     { label: 'Trainers & Mentors', path: '/college/faculty', icon: UserRoundCheck },
-    { label: 'Enrollment Requests', path: '/college/requests', icon: ClipboardCheck },
+    { label: 'Assignments', path: '/college/assignments', icon: ClipboardCheck },
     { label: 'Attendance', path: '/college/attendance', icon: CalendarCheck },
     { label: 'Progress Reports', path: '/college/progress', icon: TrendingUp },
     { label: 'Certificates', path: '/college/certificates', icon: Award },

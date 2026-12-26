@@ -245,12 +245,52 @@ export interface CollegeCertificateRowDto {
   verifyPath: string;
 }
 
+export interface CollegeAssignmentSummaryDto {
+  courseId: string;
+  assignmentCount: number;
+  submittedCount: number;
+  pendingCount: number;
+}
+
+export interface CollegeAssignmentStudentDto {
+  studentId: string;
+  name: string;
+  email: string;
+  submission: {
+    id: string;
+    status: 'submitted' | 'graded';
+    score: number | null;
+    feedback: string | null;
+    responseUrl: string | null;
+    notes: string | null;
+    submittedAt: string;
+    gradedAt: string | null;
+  } | null;
+}
+
+export interface CollegeAssignmentDto {
+  id: string;
+  title: string;
+  instructions: string | null;
+  attachmentUrl: string | null;
+  createdAt: string;
+  dueDate: string | null;
+  maxScore: number;
+  cohortName: string | null;
+  trainerName: string | null;
+  assignedCount: number;
+  submittedCount: number;
+  pendingCount: number;
+  gradedCount: number;
+  pendingEvaluationCount: number;
+  students: CollegeAssignmentStudentDto[];
+}
+
 export interface CollegeDashboardSummaryDto {
   students: number;
   batches: number;
   courses: number;
   faculty: number;
-  pendingRequests: number;
   /** null when no attendance has been recorded for the college. */
   attendancePercent: number | null;
   averageProgress: number;

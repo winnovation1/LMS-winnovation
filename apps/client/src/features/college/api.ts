@@ -1,5 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
+  CollegeAssignmentDto,
+  CollegeAssignmentSummaryDto,
   CollegeAttendanceStudentRowDto,
   CollegeCertificateRowDto,
   CollegeClassActivityDto,
@@ -120,43 +122,25 @@ export function useCollegeCertificates(filter: ReportFilter) {
   });
 }
 
-export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'paid';
-
-export interface CollegeRequestRow {
-  id: string;
-  status: RequestStatus;
-  requestedAt: string;
-  decidedAt: string | null;
-  student: { id: string; email: string; studentProfile: { name: string } | null };
-  trainer: { id: string; email: string };
-  course: { id: string; title: string };
-  reviewer: { id: string; email: string } | null;
-}
-
-export function useCollegeRequests(status: RequestStatus | 'all' = 'all') {
+export function useCollegeAssignmentSummaries() {
   return useQuery({
-    queryKey: ['college', 'enrollment-requests', status],
+    queryKey: ['college', 'assignment-summaries'],
     queryFn: () =>
-      apiRequest<{ requests: CollegeRequestRow[] }>(
-        `/api/colleges/mine/enrollment-requests${status === 'all' ? '' : `?status=${status}`}`
-      ).then((r) => r.requests),
+      apiRequest<{ courses: CollegeAssignmentSummaryDto[] }>('/api/colleges/mine/assignments').then(
+        (r) => r.courses
+      ),
   });
 }
 
-/**
- * Approve / reject. Refreshes every college view the decision can change
- * (requests, summary, students, courses, progress, attendance, programs).
- */
-export function useDecideRequest() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { requestId: string; decision: 'approved' | 'rejected' }) =>
-      apiRequest(`/api/colleges/mine/enrollment-requests/${input.requestId}/decision`, {
-        method: 'POST',
-        body: { decision: input.decision },
-      }),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['college'] });
+export function useCollegeCourseAssignments(courseId: string | null) {
+  return useQuery({
+    queryKey: ['college', 'assignments', courseId],
+    queryFn: () => {
+      if (!courseId) throw new Error('A course is required to load assignments.');
+      return apiRequest<{ assignments: CollegeAssignmentDto[] }>(
+        `/api/colleges/mine/assignments/${encodeURIComponent(courseId)}`
+      ).then((r) => r.assignments);
     },
+    enabled: Boolean(courseId),
   });
 }

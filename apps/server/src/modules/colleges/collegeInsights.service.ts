@@ -959,10 +959,9 @@ export async function getDashboardSummary(collegeId: string): Promise<CollegeDas
   const enrollments = await loadEnrollments(studentIds);
   const { completion } = await loadCompletionIndex(enrollments);
 
-  const [batches, faculty, pendingRequests, attendance, certificatesIssued] = await Promise.all([
+  const [batches, faculty, attendance, certificatesIssued] = await Promise.all([
     prisma.cohort.count({ where: { collegeId } }),
     prisma.user.count({ where: { collegeId, role: { in: ['trainer', 'mentor'] } } }),
-    prisma.trainerEnrollmentRequest.count({ where: { collegeId, status: 'pending' } }),
     studentIds.length
       ? prisma.attendanceRecord.groupBy({
           by: ['status'],
@@ -982,7 +981,6 @@ export async function getDashboardSummary(collegeId: string): Promise<CollegeDas
     batches,
     courses: new Set(enrollments.map((e) => e.courseId)).size,
     faculty,
-    pendingRequests,
     attendancePercent: present + absent > 0 ? Math.round((present / (present + absent)) * 100) : null,
     averageProgress: percents.length ? Math.round(percents.reduce((a, b) => a + b, 0) / percents.length) : 0,
     certificatesIssued,

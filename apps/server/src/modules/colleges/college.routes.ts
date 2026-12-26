@@ -5,11 +5,6 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 import {
-  listMine as listEnrollmentRequests,
-  decide as decideEnrollmentRequest,
-} from '../trainerEnrollmentRequests/trainerEnrollmentRequest.controller.js';
-
-import {
   create,
   list,
   myFaculty,
@@ -25,6 +20,8 @@ import {
   myCourses,
   myStudentAttendance,
   myCourseAttendanceDetails,
+  myAssignmentSummaries,
+  myCourseAssignments,
   myProgress,
   myCertificates,
 } from './college.controller.js';
@@ -80,22 +77,6 @@ collegeRouter.get(
   asyncHandler(myPlacements)
 );
 
-// View trainer enrollment requests — College Admin only
-collegeRouter.get(
-  '/mine/enrollment-requests',
-  authenticate,
-  authorize(Role.CollegeAdmin),
-  asyncHandler(listEnrollmentRequests)
-);
-
-// Approve or reject trainer enrollment requests — College Admin only
-collegeRouter.post(
-  '/mine/enrollment-requests/:id/decision',
-  authenticate,
-  authorize(Role.CollegeAdmin),
-  asyncHandler(decideEnrollmentRequest)
-);
-
 // College Admin panel reports — read-only, pinned to the admin's own college.
 const collegeAdminOnly = [authenticate, authorize(Role.CollegeAdmin)] as const;
 collegeRouter.get('/mine/summary', ...collegeAdminOnly, asyncHandler(mySummary));
@@ -111,3 +92,9 @@ collegeRouter.get(
 collegeRouter.get('/mine/attendance/activity', ...collegeAdminOnly, asyncHandler(myAttendanceActivity));
 collegeRouter.get('/mine/progress', ...collegeAdminOnly, asyncHandler(myProgress));
 collegeRouter.get('/mine/certificates', ...collegeAdminOnly, asyncHandler(myCertificates));
+collegeRouter.get('/mine/assignments', ...collegeAdminOnly, asyncHandler(myAssignmentSummaries));
+collegeRouter.get(
+  '/mine/assignments/:courseId',
+  ...collegeAdminOnly,
+  asyncHandler(myCourseAssignments)
+);

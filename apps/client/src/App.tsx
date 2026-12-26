@@ -145,8 +145,8 @@ const CollegeCoursesPage = lazy(() =>
 const CollegeFacultyPage = lazy(() =>
   import('./pages/college/FacultyPage').then((m) => ({ default: m.FacultyPage }))
 );
-const CollegeRequestsPage = lazy(() =>
-  import('./pages/college/RequestsPage').then((m) => ({ default: m.RequestsPage }))
+const CollegeAssignmentsPage = lazy(() =>
+  import('./pages/college/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
 );
 const CollegeAttendancePage = lazy(() =>
   import('./pages/college/AttendancePage').then((m) => ({ default: m.AttendancePage }))
@@ -360,7 +360,7 @@ export function App() {
                     <Route path="batches" element={<CollegeBatchesPage />} />
                     <Route path="courses" element={<CollegeCoursesPage />} />
                     <Route path="faculty" element={<CollegeFacultyPage />} />
-                    <Route path="requests" element={<CollegeRequestsPage />} />
+                    <Route path="assignments" element={<CollegeAssignmentsPage />} />
                     <Route path="attendance" element={<CollegeAttendancePage />} />
                     <Route path="progress" element={<CollegeProgressPage />} />
                     <Route path="certificates" element={<CollegeCertificatesPage />} />

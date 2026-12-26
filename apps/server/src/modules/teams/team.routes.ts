@@ -11,7 +11,7 @@ export const teamRouter = Router();
 teamRouter.post(
   '/',
   authenticate,
-  authorize(Role.CollegeAdmin, Role.Trainer),
+  authorize(Role.Trainer),
   asyncHandler(create)
 );
 teamRouter.get(
@@ -30,7 +30,7 @@ teamRouter.get('/:id/sprints', authenticate, asyncHandler(getTeamSprints));
 teamRouter.patch(
   '/:id',
   authenticate,
-  authorize(Role.CollegeAdmin, Role.Trainer),
+  authorize(Role.Trainer),
   asyncHandler(update)
 );
 teamRouter.get(

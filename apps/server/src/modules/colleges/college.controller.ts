@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { createCollegeSchema } from './college.validation.js';
 import * as collegeService from './college.service.js';
 import * as insights from './collegeInsights.service.js';
+import * as assignments from './collegeAssignments.service.js';
 import { toCollegeDto, toPartnerCollegeDto } from './college.mapper.js';
 
 function requireOwnCollegeId(req: Request): string {
@@ -141,4 +142,15 @@ export async function myProgress(req: Request, res: Response): Promise<void> {
 export async function myCertificates(req: Request, res: Response): Promise<void> {
   const filter = reportFilterSchema.parse(req.query);
   res.json({ certificates: await insights.listCertificates(requireOwnCollegeId(req), filter) });
+}
+
+export async function myAssignmentSummaries(req: Request, res: Response): Promise<void> {
+  res.json({ courses: await assignments.listCollegeAssignmentSummaries(requireOwnCollegeId(req)) });
+}
+
+export async function myCourseAssignments(req: Request, res: Response): Promise<void> {
+  const courseId = z.string().min(1).parse(req.params.courseId);
+  res.json({
+    assignments: await assignments.listCollegeCourseAssignments(requireOwnCollegeId(req), courseId),
+  });
 }

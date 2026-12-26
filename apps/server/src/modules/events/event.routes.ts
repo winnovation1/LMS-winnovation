@@ -11,7 +11,7 @@ eventRouter.get('/', authenticate, asyncHandler(list));
 eventRouter.post(
   '/',
   authenticate,
-  authorize(Role.CommunityLeader, Role.CollegeAdmin),
+  authorize(Role.CommunityLeader),
   asyncHandler(create)
 );
 eventRouter.post('/:id/register', authenticate, asyncHandler(register));

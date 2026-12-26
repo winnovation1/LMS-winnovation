@@ -32,8 +32,8 @@ async function inCollege(role: Role, collegeId: string, name = 'Person') {
   return created;
 }
 
-describe('College Admin reports and enrollment decisions', () => {
-  it('scopes reports to the own college and decides requests exactly once', async () => {
+describe('College Admin reports and read-only access', () => {
+  it('scopes reports to the own college and cannot manage enrollment requests, teams, or events', async () => {
     const a = await prisma.college.create({ data: { name: 'College A' } });
     const b = await prisma.college.create({ data: { name: 'College B' } });
     const adminA = await inCollege(Role.CollegeAdmin, a.id);
@@ -112,7 +112,7 @@ describe('College Admin reports and enrollment decisions', () => {
     const studentsB = await request(app).get('/api/colleges/mine/students?q=asha').set('Authorization', `Bearer ${tokenB}`);
     expect(studentsB.body.total).toBe(0);
 
-    // Trainer requests enrollment; admin B cannot decide it, admin A can, once.
+    // Trainer enrollment requests remain available, but College Admin no longer reviews them.
     const trainerToken = await login(trainer.email);
     const created = await request(app)
       .post(`/api/courses/${course.id}/enrollment-requests`)
@@ -124,11 +124,11 @@ describe('College Admin reports and enrollment decisions', () => {
     const notified = await prisma.notification.count({ where: { userId: adminA.user.id, type: 'enrollment_request' } });
     expect(notified).toBe(1);
 
-    const wrongCollege = await request(app)
+    const wrongCollegeDecision = await request(app)
       .post(`/api/colleges/mine/enrollment-requests/${requestId}/decision`)
       .set('Authorization', `Bearer ${tokenB}`)
       .send({ decision: 'approved' });
-    expect(wrongCollege.status).toBe(404);
+    expect(wrongCollegeDecision.status).toBe(404);
 
     const results = await Promise.all(
       [1, 2, 3].map(() =>
@@ -138,14 +138,22 @@ describe('College Admin reports and enrollment decisions', () => {
           .send({ decision: 'approved' })
       )
     );
-    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
-    expect(results.filter((r) => r.status === 409)).toHaveLength(2);
-    expect(await prisma.enrollment.count({ where: { studentId: student.user.id, courseId: course.id } })).toBe(1);
+    expect(results.every((result) => result.status === 404)).toBe(true);
+    expect(await prisma.enrollment.count({ where: { studentId: student.user.id, courseId: course.id } })).toBe(0);
 
     const pending = await request(app)
       .get('/api/colleges/mine/enrollment-requests?status=pending')
       .set('Authorization', `Bearer ${tokenA}`);
-    expect(pending.body.requests).toHaveLength(0);
+    expect(pending.status).toBe(404);
+
+    await prisma.enrollment.create({
+      data: {
+        studentId: student.user.id,
+        courseId: course.id,
+        status: 'active',
+        paymentAmount: 0,
+      },
+    });
 
     // Offline course with nothing recorded: attendance is null, not 0%.
     const attendance = await request(app).get('/api/colleges/mine/attendance').set('Authorization', `Bearer ${tokenA}`);
@@ -153,7 +161,18 @@ describe('College Admin reports and enrollment decisions', () => {
     expect(row.attendancePercentage).toBeNull();
 
     const summary = await request(app).get('/api/colleges/mine/summary').set('Authorization', `Bearer ${tokenA}`);
-    expect(summary.body.summary).toMatchObject({ students: 1, courses: 1, pendingRequests: 0, attendancePercent: null });
+    expect(summary.body.summary).toMatchObject({ students: 1, courses: 1, attendancePercent: null });
+    expect(summary.body.summary).not.toHaveProperty('pendingRequests');
+
+    const assignmentSummaries = await request(app)
+      .get('/api/colleges/mine/assignments')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(assignmentSummaries.status).toBe(200);
+    expect(assignmentSummaries.body.courses).toEqual([]);
+    const trainerAssignmentAccess = await request(app)
+      .get('/api/colleges/mine/assignments')
+      .set('Authorization', `Bearer ${trainerToken}`);
+    expect(trainerAssignmentAccess.status).toBe(403);
 
     await prisma.enrollment.create({
       data: {
@@ -210,6 +229,71 @@ describe('College Admin reports and enrollment decisions', () => {
       .set('Authorization', `Bearer ${tokenA}`)
       .send({ studentIds: [student.user.id] });
     expect(add.status).toBe(403);
+
+    const teamA = await prisma.team.create({ data: { collegeId: a.id, name: 'A team' } });
+    const teamB = await prisma.team.create({ data: { collegeId: b.id, name: 'B team' } });
+    const teams = await request(app)
+      .get(`/api/teams?collegeId=${b.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(teams.status).toBe(200);
+    expect(teams.body.teams.map((team: { id: string }) => team.id)).toEqual([teamA.id]);
+    const createTeam = await request(app)
+      .post('/api/teams')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({});
+    expect(createTeam.status).toBe(403);
+    const updateTeam = await request(app)
+      .patch(`/api/teams/${teamA.id}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Changed by college admin' });
+    expect(updateTeam.status).toBe(403);
+    expect(teamB.id).not.toBe(teamA.id);
+
+    const eventA = await prisma.event.create({
+      data: {
+        title: 'College A Event',
+        type: 'workshop',
+        hostedBy: adminA.user.id,
+        collegeId: a.id,
+        scheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+    const eventB = await prisma.event.create({
+      data: {
+        title: 'College B Event',
+        type: 'workshop',
+        hostedBy: trainerB.user.id,
+        collegeId: b.id,
+        scheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+    const events = await request(app)
+      .get(`/api/events?collegeId=${b.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(events.status).toBe(200);
+    expect(events.body.events.map((event: { id: string }) => event.id)).toEqual([eventA.id]);
+    const createEvent = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({});
+    expect(createEvent.status).toBe(403);
+    const registerForEvent = await request(app)
+      .post(`/api/events/${eventA.id}/register`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(registerForEvent.status).toBe(403);
+    const eventAccessRequest = await prisma.accessRequest.create({
+      data: { requesterId: student.user.id, eventId: eventA.id },
+    });
+    const requestEventAccess = await request(app)
+      .post(`/api/access-requests/events/${eventA.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(requestEventAccess.status).toBe(403);
+    const decideEventAccess = await request(app)
+      .post(`/api/access-requests/${eventAccessRequest.id}/decide`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ approve: true });
+    expect(decideEventAccess.status).toBe(403);
+    expect(eventB.id).not.toBe(eventA.id);
 
     // Trainers cannot read college reports.
     const forbidden = await request(app).get('/api/colleges/mine/summary').set('Authorization', `Bearer ${trainerToken}`);
