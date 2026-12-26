@@ -44,14 +44,12 @@ export function completionLabel(
   return `${completion.modulesCompleted} of ${completion.modulesTotal} lessons completed`;
 }
 
-/** The bar to draw: attendance rate for offline courses, lesson progress for online. */
+/** The bar to draw: course progress for every course. Attendance is shown as text in completionLabel. */ 
 export function completionPercent(
   completion: CourseCompletionDto,
   policy: CertificateEligibilityPolicy
 ): number {
-  return policy === 'offline_attendance'
-    ? (completion.attendance?.percent ?? 0)
-    : completion.percent;
+return completion.percent;
 }
 
 export type StudentCertificateState =
