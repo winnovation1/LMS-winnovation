@@ -57,9 +57,20 @@ export const env = {
     apiKey: process.env.CLOUDINARY_API_KEY ?? '',
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
   },
-  resend: {
-    apiKey: process.env.RESEND_API_KEY ?? '',
-    contactEmail: process.env.CONTACT_EMAIL ?? 'forge@winnovation.org',
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY ?? '',
+    model: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
+  },
+  smtp: {
+    host: process.env.SMTP_HOST?.trim() ?? '',
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: process.env.SMTP_SECURE
+      ? process.env.SMTP_SECURE.toLowerCase() === 'true'
+      : Number(process.env.SMTP_PORT ?? 587) === 465,
+    user: process.env.SMTP_USER ?? '',
+    pass: process.env.SMTP_PASS ?? '',
+    fromEmail: process.env.SMTP_FROM_EMAIL?.trim() ?? '',
+    replyTo: process.env.SMTP_REPLY_TO?.trim() || process.env.CONTACT_EMAIL?.trim() || '',
   },
   // Certificate QR codes / verification links point at the CLIENT app's
   // public /verify/:token page (not the API). Validated, with a local-only
@@ -69,4 +80,8 @@ export const env = {
   // back to the older PUBLIC_APP_URL name.
   publicVerifyBaseUrl:
     process.env.PUBLIC_VERIFY_BASE_URL?.trim() || process.env.PUBLIC_APP_URL?.trim() || '',
+  testPanel: {
+    publicUrl: (process.env.TEST_PANEL_PUBLIC_URL?.trim() || process.env.PUBLIC_APP_URL?.trim() || process.env.PUBLIC_VERIFY_BASE_URL?.trim() || process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() || 'http://localhost:5173').replace(/\/+$/, ''),
+    invitationTtlHours: Math.min(720, Math.max(1, Number(process.env.TEST_INVITATION_TTL_HOURS ?? 168) || 168)),
+  },
 };

@@ -75,6 +75,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Sessions & Attendance', path: '/trainer/sessions', icon: CalendarCheck },
     { label: 'Assessments', path: '/trainer/assessments', icon: ClipboardCheck },
     { label: 'Teams', path: '/trainer/teams', icon: UsersRound },
+    { label: 'Test Panel', path: '/test-panel', icon: ClipboardCheck, end: true },
   ],
   [Role.Speaker]: [{ label: 'Sessions', path: ROLE_HOME_PATH[Role.Speaker], icon: Mic }],
   [Role.Hr]: [

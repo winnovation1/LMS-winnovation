@@ -12,23 +12,22 @@ import { ApiError } from '../../utils/ApiError.js';
 
 /**
  * Class-content file uploads (assignment PDFs, slides, notes, student
- * submissions). The browser sends the file base64-encoded in JSON; the
- * server stores it in Cloudinary as a public "raw" asset and returns its
- * URL, which the caller then saves on a class resource / assessment /
- * submission. Mounted before the app-wide JSON parser so it can accept
+ * submissions and Test Panel question images). The browser sends the file
+ * base64-encoded in JSON; the server stores it in Cloudinary and returns its
+ * URL, which the caller saves on the related record. Mounted before the app-wide JSON parser so it can accept
  * bodies larger than that parser's 100 KB default.
  */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const ALLOWED_EXTENSIONS = [
   'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md',
-  'zip', 'png', 'jpg', 'jpeg', 'ipynb', 'py', 'js', 'ts', 'java', 'c', 'cpp',
+  'zip', 'png', 'jpg', 'jpeg', 'webp', 'ipynb', 'py', 'js', 'ts', 'java', 'c', 'cpp',
 ];
 
 const uploadSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   dataBase64: z.string().min(1),
-  folder: z.enum(['class-resources', 'assessments', 'submissions']).default('class-resources'),
+  folder: z.enum(['class-resources', 'assessments', 'submissions', 'test-panel']).default('class-resources'),
 });
 
 function safeBaseName(fileName: string): { base: string; ext: string } {
@@ -49,9 +48,15 @@ async function upload(req: Request, res: Response): Promise<void> {
   }
 
   const input = uploadSchema.parse(req.body);
+  if (input.folder === 'test-panel' && req.user?.role !== Role.Mentor && req.user?.role !== Role.CourseAdmin) {
+    throw new ApiError(403, 'Only Mentors and Course Admins can upload Test Panel question images.');
+  }
   const { base, ext } = safeBaseName(input.fileName);
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
     throw new ApiError(400, `.${ext || '?'} files are not allowed. Upload a PDF, document, slide deck, sheet, image or zip.`);
+  }
+  if (input.folder === 'test-panel' && !['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+    throw new ApiError(400, 'Test Panel attachments must be PNG, JPG or WEBP images.');
   }
 
   const buffer = Buffer.from(input.dataBase64.replace(/^data:[^;]+;base64,/, ''), 'base64');
@@ -61,7 +66,7 @@ async function upload(req: Request, res: Response): Promise<void> {
   const publicId = `forge-loom/${input.folder}/${Date.now()}-${base}.${ext}`;
   const result = await new Promise<UploadApiResponse>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { resource_type: 'raw', type: 'upload', public_id: publicId, overwrite: false },
+      { resource_type: input.folder === 'test-panel' ? 'image' : 'raw', type: 'upload', public_id: publicId, overwrite: false },
       (error, uploaded) => {
         if (error || !uploaded) {
           console.error('Cloudinary upload failed:', error);
@@ -89,6 +94,6 @@ uploadRouter.post(
   // base64 inflates by ~4/3, plus JSON overhead.
   express.json({ limit: '15mb' }),
   authenticate,
-  authorize(Role.Trainer, Role.CourseAdmin, Role.ForgeAdmin, Role.Student, Role.CollegeAdmin),
+  authorize(Role.Trainer, Role.Mentor, Role.CourseAdmin, Role.ForgeAdmin, Role.Student, Role.CollegeAdmin),
   asyncHandler(upload)
 );

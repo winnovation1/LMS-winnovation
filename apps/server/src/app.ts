@@ -33,6 +33,7 @@ import { uploadRouter } from './modules/uploads/upload.routes.js';
 import { classResourceRouter } from './modules/classResources/classResource.routes.js';
 import { assessmentRouter } from './modules/assessments/assessment.routes.js';
 import { mentorStudentRouter } from './modules/mentorStudents/mentorStudent.routes.js';
+import { testPanelRouter } from './modules/testPanel/testPanel.routes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp(): Express {
@@ -90,6 +91,7 @@ export function createApp(): Express {
   app.use('/api/class-resources', classResourceRouter);
   app.use('/api/assessments', assessmentRouter);
   app.use('/api/mentor', mentorStudentRouter);
+  app.use('/api/test-panel', testPanelRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

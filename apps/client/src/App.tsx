@@ -26,6 +26,12 @@ const RegisterPage = lazy(() =>
 const VerifyCertificatePage = lazy(() =>
   import('./pages/public/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage }))
 );
+const TestInvitationPage = lazy(() =>
+  import('./pages/public/TestInvitationPage').then((m) => ({ default: m.TestInvitationPage }))
+);
+const ExternalTestPage = lazy(() =>
+  import('./pages/public/ExternalTestPage').then((m) => ({ default: m.ExternalTestPage }))
+);
 const ComingSoonPage = lazy(() =>
   import('./pages/public/ComingSoonPage').then((m) => ({ default: m.ComingSoonPage }))
 );
@@ -241,7 +247,7 @@ const TestPanelTestsPage = lazy(() =>
 );
 
 const TestPanelAssignmentsPage = lazy(() =>
-  import('./features/test-panel/pages/TestPanelPages').then((m) => ({
+  import('./features/test-panel/pages/AssignmentsPage').then((m) => ({
     default: m.TestPanelAssignmentsPage,
   }))
 );
@@ -296,6 +302,8 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/verify/:token" element={<VerifyCertificatePage />} />
+            <Route path="/test-invitation/:token" element={<TestInvitationPage />} />
+            <Route path="/external-test/:token" element={<ExternalTestPage />} />
 
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
@@ -447,7 +455,7 @@ export function App() {
               {/* Standalone Industry Readiness Test Panel */}
               <Route
                 element={
-                  <RequireAnyRole roles={[Role.Mentor, Role.CourseAdmin]}>
+                  <RequireAnyRole roles={[Role.Trainer]}>
                     <TestPanelLayout />
                   </RequireAnyRole>
                 }
@@ -455,6 +463,7 @@ export function App() {
                 <Route path="test-panel" element={<TestPanelDashboardPage />} />
                 <Route path="test-panel/tests" element={<TestPanelTestsPage />} />
                 <Route path="test-panel/tests/new" element={<TestPanelCreateTestPage />} />
+                <Route path="test-panel/tests/:testId/edit" element={<TestPanelCreateTestPage />} />
                 <Route path="test-panel/assignments" element={<TestPanelAssignmentsPage />} />
                 <Route path="test-panel/results" element={<TestPanelResultsPage />} />
               </Route>

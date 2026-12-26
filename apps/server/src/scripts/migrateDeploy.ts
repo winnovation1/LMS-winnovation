@@ -13,8 +13,11 @@ import { fileURLToPath } from 'node:url';
 import '../config/env.js';
 
 const NEW_MIGRATIONS = new Set([
+  '20261222110000_test_panel_assignments_invitations',
   '20261211120000_batches_resources_submissions',
   '20261211130000_enrollment_request_notifications',
+  '20261222090000_test_panel_management',
+  '20261222100000_test_panel_question_media',
 ]);
 
 function prisma(args: string[]): { status: number; output: string } {
