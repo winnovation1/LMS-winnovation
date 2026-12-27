@@ -56,7 +56,6 @@ export function HomePage() {
   const { data: allEvents } = useEvents();
 
   const [registered, setRegistered] = useState(false);
-  const [courseFilter, setCourseFilter] = useState<'all' | 'in_progress' | 'not_started'>('all');
   const [eventTab, setEventTab] = useState<'upcoming' | 'registered'>('upcoming');
 
   if (statsLoading || coursesLoading || eventsLoading || mentorLoading ) {
@@ -94,12 +93,6 @@ export function HomePage() {
     variant: ['deep-blue', 'light-swoosh', 'navy-sphere', 'sky-gradient'][i % 4],
   }));
 
-  const filteredCourses = allCourseCards.filter((c) => {
-    if (courseFilter === 'in_progress') return c.status === 'In Progress';
-    if (courseFilter === 'not_started') return c.status === 'Not Started';
-    return true;
-  });
-
   const upcomingEvents = (calendarData ?? [])
     .filter((e) => e.date >= new Date().toISOString().slice(0, 10))
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -113,13 +106,6 @@ export function HomePage() {
       timeLocation: e.timeLabel + ' - ' + e.location,
       icon: Video,
     }));
-  const featuredEventIds = new Set<string>();
-  const featuredToday = new Date().toISOString().slice(0, 10);
-  const featuredCandidates = (calendarData ?? [])
-    .filter((e) => e.category === 'event' && e.date >= featuredToday)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const featuredEvent =
-    featuredCandidates.find((e) => featuredEventIds.has(e.id)) ?? featuredCandidates[0];
   return (
     <div className="w-full max-w-[1520px] mx-auto flex flex-col xl:flex-row gap-7">
       {/* ================= LEFT / CENTER MAIN CONTENT ================= */}
@@ -369,8 +355,7 @@ export function HomePage() {
 
       {/* ================= RIGHT INFORMATION COLUMN ================= */}
       <div className="w-full xl:w-[390px] shrink-0 flex flex-col gap-6">
-        {/* 1. CITADEL 2.0 FEATURED EVENT CARD */}
-      <AchieversSlider />
+    <AchieversSlider />
 
                 {/* 3. BOTTOM MOTIVATIONAL CARD */}
         <div className="forge-dashboard-card p-4 sm:p-5 flex items-center justify-between gap-3 group hover:shadow-md transition-shadow">
