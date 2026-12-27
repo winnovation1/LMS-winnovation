@@ -293,7 +293,7 @@ export function HomePage() {
                       : 'glass-filter-tab-inactive'
                     }`}
                 >
-                  Upcoming (3)
+                  Upcoming ({upcomingEvents.length})
                 </button>
                 <button
                   type="button"
