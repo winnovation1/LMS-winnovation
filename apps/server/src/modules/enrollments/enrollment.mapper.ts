@@ -1,7 +1,10 @@
 import type { EnrollmentDto } from '@forge-loom/shared-types';
 import type { Enrollment, Course } from '@prisma/client';
 
-export function toEnrollmentDto(enrollment: Enrollment, course: Course): EnrollmentDto {
+export function toEnrollmentDto(
+  enrollment: Enrollment,
+  course: Course & { timeSpent?: string }
+): EnrollmentDto {
   return {
     id: enrollment.id,
     courseId: course.id,
@@ -13,6 +16,7 @@ export function toEnrollmentDto(enrollment: Enrollment, course: Course): Enrollm
       durationDays: course.durationDays,
       price: course.price.toNumber(),
       currency: course.currency,
+      timeSpent: course.timeSpent,
     },
     status: enrollment.status,
     paymentRef: enrollment.paymentRef,

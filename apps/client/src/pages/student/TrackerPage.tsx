@@ -432,7 +432,7 @@ export function TrackerPage() {
                 <div className="flex items-center justify-between md:justify-end gap-5 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
                     <FileText size={13} className="text-slate-400" />
-                    <span>
+                    <span className="flex items-center gap-2">
                       <CourseLessonStat courseId={course.id} />Lessons
                       <CourseVideoStat
                         courseId={course.id} />
