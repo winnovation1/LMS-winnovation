@@ -217,3 +217,15 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **Delivered:** Made `ensureSessionsForCourse` accept a transaction client and moved offline session generation into the same serializable transaction as batch creation, course reassignment, membership additions and imports. Extended the batch integration test to create an offline-course batch and assert its session exists.
 **Verification:** Shared-types build; server/client TypeScript checks; full `npm run build`; server unit tests (293/293); client unit tests (92/92); targeted ESLint; and `git diff --check` passed. Did not run root `npm test` or the database-backed batch integration test because the configured DB is not the isolated test database; did not run authenticated browser workflows. No migration was applied in this follow-up.
 **Security note:** The supplied audit report warns that the source ZIP may have included `.env` and `.env.local`; if those files contained real credentials, rotate them.
+
+## 2026-12-28 — All open branches merged through `All-merge-check`
+
+**Requested:** Merge every branch with new work (vansh, poonam-student-fixes, madhavi, anurag_work, poonam-shukl) safely into `All-merge-check`, then into `main`.
+**Delivered / decisions:**
+- madhavi and anurag_work had both built class scheduling and class quizzes. Both flows are kept on one service: quiz questions may be stored inline (`Assessment.quizQuestions`) or as `AssessmentQuestion` rows, with one submission and scoring path and one attempt. Work published from a finished class is locked; assignments planned with a topic stay editable.
+- A student gets one `class_scheduled` notice per class (dedupe key `class:<sessionId>:<studentId>`). Saving a class without changing it sends nothing. Batch-only classes and their joining links are visible to that batch only.
+- Enrollment is done by the Course Admin. Trainers can no longer create enrollment requests, but the College Admin review page stays so that pending requests can be decided.
+- Certificates are issued automatically at 80%. For offline courses the rule from `main` was kept: nothing is issued while sessions are still scheduled.
+- `memory.txt` history was kept in full. Context dump files and `.vscode` settings from anurag_work were left out.
+**Verification:** Server and client typechecks, 98 client and 338 server unit tests, 27 integration tests on a throwaway local database, production build, migration of a `main` database and of a `db push` database with no schema drift, and a browser pass over 62 pages in all 12 roles.
+**Next steps:** Run `npm run db:migrate` on the hosted database (the Render build does not run migrations). If it reports `column "courseSessionId" already exists`, the database has 20261220120000 without the 20261217–20261219 migrations: stop and fix the history by hand, never reset. Set the Cloudinary variables for PDF uploads. Replace the placeholder achievers and gallery photos on the student Home and Events pages.
