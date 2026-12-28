@@ -15,7 +15,6 @@ const NOTIFICATION_LINKS: Record<string, Record<string, { label: string; path: s
     enrollment_decided: { label: 'Open my courses', path: '/student/courses' },
     certificate_issued: { label: 'View certificates', path: '/student/certifications' },
   },
-  college_admin: { enrollment_request: { label: 'Review requests', path: '/college/requests' } },
   trainer: { enrollment_decided: { label: 'Open dashboard', path: '/trainer' } },
 };
 

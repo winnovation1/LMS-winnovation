@@ -3,6 +3,17 @@ import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 import { ApiError } from '../utils/ApiError.js';
 
+function databaseDiagnostic(error: Error): string {
+  const lines = error.message.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const detail = lines.find((line) =>
+    /can't reach database server|timed out|connection refused|authentication error|channel binding|could not translate host name/i.test(
+      line
+    )
+  );
+
+  return (detail ?? error.name).replace(/(postgres(?:ql)?:\/\/)[^@\s]+@/gi, '$1[redacted]@');
+}
+
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({ message: `No route for ${req.method} ${req.originalUrl}` });
 }
@@ -43,7 +54,12 @@ export function errorHandler(
     err instanceof Prisma.PrismaClientInitializationError ||
     (err instanceof Prisma.PrismaClientKnownRequestError && ['P1001', 'P1002', 'P1017'].includes(err.code))
   ) {
-    console.error('[db] Database unreachable:', (err as Error).message.split('\n').find(Boolean));
+    const code =
+      err instanceof Prisma.PrismaClientInitializationError
+        ? (err.errorCode ?? 'initialization')
+        : err.code;
+    const error = err instanceof Error ? err : new Error(String(err));
+    console.error(`[db] Database unreachable (${code}):`, databaseDiagnostic(error));
     res.status(503).json({ message: "Can't reach the database right now. Please try again in a moment." });
     return;
   }

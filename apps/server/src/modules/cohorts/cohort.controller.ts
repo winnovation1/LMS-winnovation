@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { loadNamedUsers } from '../users/displayName.js';
 import {
   addCohortMembersSchema,
+  assignCohortMentorSchema,
   createCohortSchema,
   importCohortMembersSchema,
   updateCohortPhaseSchema,
@@ -75,6 +76,24 @@ export async function getOne(req: Request, res: Response): Promise<void> {
 export async function update(req: Request, res: Response): Promise<void> {
   const input = updateCohortSchema.parse(req.body);
   const view = await cohortService.updateCohort(requireParam(req, 'id'), input, requireUser(req));
+  await respondWithCohort(res, view);
+}
+
+export async function listMentorCandidates(req: Request, res: Response): Promise<void> {
+  const mentors = await cohortService.listCohortMentorCandidates(
+    requireParam(req, 'id'),
+    requireUser(req)
+  );
+  res.json({ mentors });
+}
+
+export async function assignMentor(req: Request, res: Response): Promise<void> {
+  const input = assignCohortMentorSchema.parse(req.body);
+  const view = await cohortService.assignCohortMentor(
+    requireParam(req, 'id'),
+    input,
+    requireUser(req)
+  );
   await respondWithCohort(res, view);
 }
 

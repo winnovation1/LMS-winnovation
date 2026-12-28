@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -23,7 +23,9 @@ import { TEXTAREA_CLASS } from '../../components/ui/PageHeader';
 import { exportRowsToExcel } from '../../lib/attendanceImport';
 import {
   useAddBatchMembers,
+  useAssignBatchMentor,
   useBatch,
+  useBatchMentorOptions,
   useImportBatchMembers,
   useRemoveBatchMember,
 } from './api';
@@ -47,6 +49,8 @@ interface BatchDetailModalProps {
   candidates?: StudentCandidate[];
   /** Whether unregistered emails may get new student accounts. */
   allowCreateAccounts?: boolean;
+  /** Whether the viewer may assign / change the batch mentor. */
+  canManageMentor?: boolean;
 }
 
 type Tab = 'roster' | 'add';
@@ -59,8 +63,11 @@ export function BatchDetailModal({
   canManageMembers,
   candidates,
   allowCreateAccounts = true,
+  canManageMentor = false,
 }: BatchDetailModalProps) {
   const { data: batch, isLoading, error } = useBatch(batchId);
+  const { data: mentorOptions = [] } = useBatchMentorOptions(batchId, canManageMentor);
+  const assignMentor = useAssignBatchMentor(batchId ?? '');
   const addMembers = useAddBatchMembers(batchId ?? '');
   const importMembers = useImportBatchMembers(batchId ?? '');
   const removeMember = useRemoveBatchMember(batchId ?? '');
@@ -73,6 +80,13 @@ export function BatchDetailModal({
   const [createMissing, setCreateMissing] = useState(allowCreateAccounts);
   const [actionError, setActionError] = useState('');
   const [result, setResult] = useState<CohortMembershipResultDto | null>(null);
+  const [mentorId, setMentorId] = useState('');
+  const [mentorError, setMentorError] = useState('');
+
+  useEffect(() => {
+    setMentorId(batch?.mentor?.id ?? '');
+    setMentorError('');
+  }, [batch?.id, batch?.mentor?.id]);
 
   const memberIds = useMemo(() => new Set(batch?.members.map((m) => m.studentId) ?? []), [batch]);
   const rq = rosterQuery.trim().toLowerCase();
@@ -190,6 +204,39 @@ export function BatchDetailModal({
               <ProgressBar percent={batch.progressPercent} />
             </div>
           </div>
+
+          {canManageMentor && (
+            <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3">
+              <label className="min-w-[220px] flex-1 text-xs font-medium text-slate-600">
+                Assigned mentor
+                <select
+                  className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  value={mentorId}
+                  onChange={(event) => setMentorId(event.target.value)}
+                >
+                  <option value="">No mentor assigned</option>
+                  {mentorOptions.map((mentor) => (
+                    <option key={mentor.id} value={mentor.id}>
+                      {mentor.name} · {mentor.email}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                variant="secondary"
+                disabled={assignMentor.isPending || mentorId === (batch.mentor?.id ?? '')}
+                onClick={() => {
+                  setMentorError('');
+                  assignMentor.mutate(mentorId || null, {
+                    onError: (err) => setMentorError(errorText(err, "The mentor assignment couldn't be saved.")),
+                  });
+                }}
+              >
+                {assignMentor.isPending ? 'Saving…' : 'Save mentor'}
+              </Button>
+              {mentorError && <p className="w-full text-xs text-red-600">{mentorError}</p>}
+            </div>
+          )}
 
           {canManageMembers && (
             <Tabs<Tab>

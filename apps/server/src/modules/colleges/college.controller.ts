@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { createCollegeSchema } from './college.validation.js';
 import * as collegeService from './college.service.js';
 import * as insights from './collegeInsights.service.js';
+import * as assignments from './collegeAssignments.service.js';
 import { toCollegeDto, toPartnerCollegeDto } from './college.mapper.js';
 
 function requireOwnCollegeId(req: Request): string {
@@ -67,8 +68,8 @@ export async function partners(_req: Request, res: Response): Promise<void> {
 // College Course-wise Attendance Report
 export async function myAttendanceReport(req: Request, res: Response): Promise<void> {
   const collegeId = requireOwnCollegeId(req);
-
-  const attendanceReport = await collegeService.getCollegeAttendanceReport(collegeId);
+  const filter = reportFilterSchema.parse(req.query);
+  const attendanceReport = await collegeService.getCollegeAttendanceReport(collegeId, filter);
 
   res.json({
     attendanceReport,
@@ -117,6 +118,22 @@ export async function myStudentAttendance(req: Request, res: Response): Promise<
   res.json({ rows: await insights.listStudentAttendance(requireOwnCollegeId(req), filter) });
 }
 
+export async function myCourseAttendanceDetails(req: Request, res: Response): Promise<void> {
+  const courseId = z.string().min(1).parse(req.params.courseId);
+  const filter = z.object({ batchId: z.string().min(1).optional() }).parse(req.query);
+  const report = await insights.getCollegeCourseAttendanceDetails(
+    requireOwnCollegeId(req),
+    courseId,
+    filter.batchId
+  );
+  res.json({ report });
+}
+
+export async function myAttendanceActivity(req: Request, res: Response): Promise<void> {
+  const filter = reportFilterSchema.parse(req.query);
+  res.json({ courses: await insights.listCollegeClassActivity(requireOwnCollegeId(req), filter) });
+}
+
 export async function myProgress(req: Request, res: Response): Promise<void> {
   const filter = reportFilterSchema.parse(req.query);
   res.json({ rows: await insights.listProgress(requireOwnCollegeId(req), filter) });
@@ -125,4 +142,15 @@ export async function myProgress(req: Request, res: Response): Promise<void> {
 export async function myCertificates(req: Request, res: Response): Promise<void> {
   const filter = reportFilterSchema.parse(req.query);
   res.json({ certificates: await insights.listCertificates(requireOwnCollegeId(req), filter) });
+}
+
+export async function myAssignmentSummaries(req: Request, res: Response): Promise<void> {
+  res.json({ courses: await assignments.listCollegeAssignmentSummaries(requireOwnCollegeId(req)) });
+}
+
+export async function myCourseAssignments(req: Request, res: Response): Promise<void> {
+  const courseId = z.string().min(1).parse(req.params.courseId);
+  res.json({
+    assignments: await assignments.listCollegeCourseAssignments(requireOwnCollegeId(req), courseId),
+  });
 }

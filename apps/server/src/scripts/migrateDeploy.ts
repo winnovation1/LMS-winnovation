@@ -15,6 +15,7 @@ import '../config/env.js';
 const NEW_MIGRATIONS = new Set([
   '20261211120000_batches_resources_submissions',
   '20261211130000_enrollment_request_notifications',
+  '20261220120000_classes_quizzes',
 ]);
 
 function prisma(args: string[]): { status: number; output: string } {

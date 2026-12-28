@@ -3,6 +3,8 @@ export type NotificationType =
   | 'booking_cancelled'
   | 'milestone_reviewed'
   | 'investor_access_granted'
+  | 'class_scheduled'
+  | 'class_updated'
   | 'session_cancelled'
   | 'certificate_issued'
   | 'hr_message'

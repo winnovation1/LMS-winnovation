@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
+import { Bell, Briefcase, UserCheck, UserPlus, Calendar, CalendarDays, CalendarX2, ClipboardCheck, FolderOpen, Layers, MessageSquare, Trophy, GraduationCap } from 'lucide-react';
 import type { NotificationDto, NotificationType } from '@forge-loom/shared-types';
 import {
   useMarkAllNotificationsRead,
@@ -14,6 +14,8 @@ const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   booking_cancelled: CalendarX2,
   milestone_reviewed: MessageSquare,
   investor_access_granted: Trophy,
+  class_scheduled: CalendarDays,
+  class_updated: CalendarDays,
   session_cancelled: CalendarX2,
   certificate_issued: GraduationCap,
   hr_message: Briefcase,

@@ -45,6 +45,29 @@ export function useBatch(id: string | null | undefined) {
   });
 }
 
+export function useBatchMentorOptions(batchId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...BATCHES_KEY, 'mentor-options', batchId],
+    queryFn: () =>
+      apiRequest<{ mentors: { id: string; name: string; email: string }[] }>(
+        `/api/cohorts/${batchId}/mentor-candidates`
+      ).then((r) => r.mentors),
+    enabled: Boolean(batchId && enabled),
+  });
+}
+
+export function useAssignBatchMentor(batchId: string) {
+  const invalidate = useInvalidateBatches();
+  return useMutation({
+    mutationFn: (mentorId: string | null) =>
+      apiRequest<{ cohort: CohortDto }>(`/api/cohorts/${batchId}/mentor`, {
+        method: 'PATCH',
+        body: { mentorId },
+      }).then((r) => r.cohort),
+    onSuccess: invalidate,
+  });
+}
+
 export interface BatchFormValues {
   name: string;
   description?: string | null;
@@ -356,11 +379,14 @@ export interface AssessmentFormValues {
   title: string;
   type: 'quiz' | 'exam' | 'assignment';
   scheduledDate: string;
+  sessionId?: string | null;
+  topic?: string | null;
   dueDate?: string | null;
   instructions?: string | null;
   maxScore: number;
   attachmentUrl?: string | null;
   cohortId?: string | null;
+  quizQuestions?: { prompt: string; options: string[]; correctOption: number }[] | null;
 }
 
 function useInvalidateAssessments() {
@@ -406,10 +432,22 @@ export function useDeleteAssessment() {
 export function useSubmitAssessment() {
   const invalidate = useInvalidateAssessments();
   return useMutation({
-    mutationFn: (input: { assessmentId: string; responseUrl?: string | null; notes?: string | null }) =>
+    mutationFn: (input: {
+      assessmentId: string;
+      responseUrl?: string | null;
+      notes?: string | null;
+      quizAnswers?: number[];
+    }) =>
       apiRequest<{ submission: AssessmentSubmissionDto }>(
         `/api/assessments/${input.assessmentId}/submissions`,
-        { method: 'POST', body: { responseUrl: input.responseUrl, notes: input.notes } }
+        {
+          method: 'POST',
+          body: {
+            responseUrl: input.responseUrl,
+            notes: input.notes,
+            quizAnswers: input.quizAnswers,
+          },
+        }
       ),
     onSuccess: invalidate,
   });

@@ -1,15 +1,24 @@
 export type AssessmentType = 'quiz' | 'exam' | 'assignment';
 export type SubmissionStatus = 'submitted' | 'graded';
 
+export interface QuizQuestionDto {
+  prompt: string;
+  options: string[];
+  correctOption?: number;
+}
+
 export interface AssessmentDto {
   id: string;
   courseId: string;
   cohortId: string | null;
+  sessionId: string | null;
+  topic: string | null;
   title: string;
   type: AssessmentType;
   instructions: string | null;
   maxScore: number;
   attachmentUrl: string | null;
+  quizQuestions: QuizQuestionDto[] | null;
   scheduledDate: string;
   dueDate: string | null;
 }
@@ -22,6 +31,7 @@ export interface AssessmentSubmissionDto {
   studentEmail: string;
   responseUrl: string | null;
   notes: string | null;
+  quizAnswers: number[] | null;
   status: SubmissionStatus;
   score: number | null;
   feedback: string | null;

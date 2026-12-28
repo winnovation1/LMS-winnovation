@@ -4,7 +4,7 @@ import type {
   ManagedAssessmentDto,
   StudentAssessmentDto,
 } from '@forge-loom/shared-types';
-import type { Assessment, AssessmentSubmission, Course } from '@prisma/client';
+import { Prisma, type Assessment, type AssessmentSubmission, type Course } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
@@ -18,6 +18,7 @@ import { cohortIdsForStudent } from '../cohorts/cohort.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { loadNamedUsers } from '../users/displayName.js';
 import { toAssessmentDto } from './assessment.mapper.js';
+import { scoreQuiz } from './quizScoring.js';
 import type {
   CreateAssessmentInput,
   GradeInput,
@@ -55,6 +56,44 @@ async function assertCohortOnCourse(cohortId: string, courseId: string): Promise
   }
 }
 
+async function assertSessionOnCourse(sessionId: string, courseId: string): Promise<void> {
+  const session = await prisma.courseSession.findUnique({ where: { id: sessionId } });
+  if (!session || session.courseId !== courseId) {
+    throw new ApiError(400, 'That class is not part of this course');
+  }
+}
+
+function storedQuizQuestions(value: Prisma.JsonValue | null) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || Array.isArray(item) || typeof item !== 'object') return [];
+    const prompt = item.prompt;
+    const options = item.options;
+    const correctOption = item.correctOption;
+    const stringOptions = Array.isArray(options)
+      ? options.filter((option): option is string => typeof option === 'string')
+      : [];
+    if (
+      typeof prompt !== 'string' ||
+      stringOptions.length !== 4 ||
+      typeof correctOption !== 'number' ||
+      !Number.isInteger(correctOption) ||
+      correctOption < 0 ||
+      correctOption > 3
+    ) return [];
+    return [{ prompt, options: stringOptions, correctOption }];
+  });
+}
+
+function storedQuizAnswers(value: Prisma.JsonValue | null): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const answers = value.filter(
+    (answer): answer is number =>
+      typeof answer === 'number' && Number.isInteger(answer) && answer >= 0 && answer <= 3
+  );
+  return answers.length === value.length ? answers : null;
+}
+
 export async function createAssessment(
   courseId: string,
   viewer: AuthenticatedUser,
@@ -62,16 +101,23 @@ export async function createAssessment(
 ): Promise<Assessment> {
   await requireManagedCourse(courseId, viewer);
   if (input.cohortId) await assertCohortOnCourse(input.cohortId, courseId);
+  if (input.sessionId) await assertSessionOnCourse(input.sessionId, courseId);
+  if (input.type === 'quiz' && input.quizQuestions?.length !== 5) {
+    throw new ApiError(400, 'A quiz must contain exactly five questions');
+  }
 
   return prisma.assessment.create({
     data: {
       courseId,
       cohortId: input.cohortId ?? null,
+      courseSessionId: input.sessionId ?? null,
+      topic: input.topic || null,
       title: input.title,
       type: input.type,
       instructions: input.instructions || null,
       maxScore: input.maxScore,
       attachmentUrl: input.attachmentUrl || null,
+      ...(input.quizQuestions && { quizQuestions: input.quizQuestions }),
       scheduledDate: new Date(input.scheduledDate),
       dueDate: input.dueDate ? new Date(input.dueDate) : null,
       createdById: viewer.userId,
@@ -105,15 +151,30 @@ export async function updateAssessment(
   viewer: AuthenticatedUser,
   input: UpdateAssessmentInput
 ): Promise<Assessment> {
-  await requireManagedAssessment(assessmentId, viewer);
+  const existing = await requireManagedAssessment(assessmentId, viewer);
+  if (input.sessionId) await assertSessionOnCourse(input.sessionId, existing.courseId);
+  const nextType = input.type ?? existing.type;
+  const nextQuestions = input.quizQuestions ?? storedQuizQuestions(existing.quizQuestions);
+  if (nextType === 'quiz' && nextQuestions.length !== 5) {
+    throw new ApiError(400, 'A quiz must contain exactly five questions');
+  }
   return prisma.assessment.update({
     where: { id: assessmentId },
     data: {
       ...(input.title !== undefined && { title: input.title }),
       ...(input.type !== undefined && { type: input.type }),
+      ...(input.sessionId !== undefined && {
+        courseSession: input.sessionId
+          ? { connect: { id: input.sessionId } }
+          : { disconnect: true },
+      }),
+      ...(input.topic !== undefined && { topic: input.topic || null }),
       ...(input.instructions !== undefined && { instructions: input.instructions || null }),
       ...(input.maxScore !== undefined && { maxScore: input.maxScore }),
       ...(input.attachmentUrl !== undefined && { attachmentUrl: input.attachmentUrl || null }),
+      ...(input.quizQuestions !== undefined && {
+        quizQuestions: input.quizQuestions ?? Prisma.DbNull,
+      }),
       ...(input.scheduledDate !== undefined && { scheduledDate: new Date(input.scheduledDate) }),
       ...(input.dueDate !== undefined && {
         dueDate: input.dueDate ? new Date(input.dueDate) : null,
@@ -183,7 +244,7 @@ export async function listManagedAssessments(
     const submittedCount = a.submissions.length;
     const gradedCount = a.submissions.filter((s) => s.status === 'graded').length;
     return {
-      ...toAssessmentDto(a),
+      ...toAssessmentDto(a, true),
       courseTitle: a.course.title,
       cohortName: a.cohort?.name ?? null,
       eligibleCount: a.cohort ? a.cohort._count.members : (enrolledByCourse.get(a.courseId) ?? 0),
@@ -206,6 +267,7 @@ function toSubmissionDto(
     studentEmail: person?.email ?? '',
     responseUrl: s.responseUrl,
     notes: s.notes,
+    quizAnswers: storedQuizAnswers(s.answers),
     status: s.status,
     score: s.score,
     feedback: s.feedback,
@@ -265,6 +327,21 @@ export async function submit(
 ): Promise<AssessmentSubmissionDto> {
   const assessment = await prisma.assessment.findUnique({ where: { id: assessmentId } });
   if (!assessment) throw new ApiError(404, 'Assessment not found');
+  let score: number | null = null;
+  let quizAnswers: number[] | undefined;
+  if (assessment.type === 'quiz') {
+    const questions = storedQuizQuestions(assessment.quizQuestions);
+    if (questions.length !== 5) {
+      throw new ApiError(409, 'This quiz is not configured with five valid questions');
+    }
+    if (!input.quizAnswers || input.quizAnswers.length !== 5) {
+      throw new ApiError(400, 'Answer all five quiz questions');
+    }
+    quizAnswers = input.quizAnswers;
+    score = scoreQuiz(questions, input.quizAnswers, assessment.maxScore);
+  } else if (input.quizAnswers) {
+    throw new ApiError(400, 'Quiz answers can only be submitted for a quiz');
+  }
 
   const enrolled = await prisma.enrollment.count({
     where: {
@@ -295,10 +372,22 @@ export async function submit(
       studentId,
       responseUrl: input.responseUrl || null,
       notes: input.notes || null,
+      ...(quizAnswers && {
+        answers: quizAnswers,
+        status: 'graded' as const,
+        score,
+        gradedAt: new Date(),
+      }),
     },
     update: {
       responseUrl: input.responseUrl || null,
       notes: input.notes || null,
+      ...(quizAnswers && {
+        answers: quizAnswers,
+        status: 'graded' as const,
+        score,
+        gradedAt: new Date(),
+      }),
       submittedAt: new Date(),
     },
   });

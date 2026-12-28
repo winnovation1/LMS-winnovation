@@ -22,7 +22,12 @@ export function BatchesPage() {
       {batchesError && (
         <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />
       )}
-      <BatchDetailModal batchId={openId} onClose={() => setOpenId(null)} canManageMembers={false} />
+      <BatchDetailModal
+        batchId={openId}
+        onClose={() => setOpenId(null)}
+        canManageMembers={false}
+        canManageMentor
+      />
     </div>
   );
 }

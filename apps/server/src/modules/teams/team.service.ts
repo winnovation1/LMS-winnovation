@@ -110,9 +110,6 @@ export async function listTeams(filter: TeamListFilter): Promise<TeamWithMembers
 }
 
 function canManageTeam(team: Team, viewer: AuthenticatedUser): boolean {
-  if (viewer.role === Role.CollegeAdmin) {
-    return team.collegeId === viewer.collegeId;
-  }
   if (viewer.role === Role.Trainer) {
     return team.trainerId === viewer.userId;
   }

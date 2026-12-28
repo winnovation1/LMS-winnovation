@@ -20,7 +20,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { useCalendarEntries } from '../../features/student/hooks';
+import { useCalendarEntries, useStudentClasses } from '../../features/student/hooks';
 import type { CalendarEntry, CalendarCategory } from '../../features/student/types';
 import { PageLoading } from '../../components/ui/PageLoading';
 
@@ -105,7 +105,8 @@ interface CalendarCell {
 }
 
 export function CalendarPage() {
-  const { data: initialEntries, isLoading } = useCalendarEntries();
+  const { data: initialEntries, isLoading: eventsLoading } = useCalendarEntries();
+  const { data: classEntries = [], isLoading: classesLoading } = useStudentClasses();
 
   // Local state allowing user to add events dynamically
   const [customEntries, setCustomEntries] = useState<CalendarEntry[]>([]);
@@ -139,9 +140,9 @@ export function CalendarPage() {
 
   // Combine fetched entries with client-added events
   const allEntries = useMemo(() => {
-    const list = [...(initialEntries ?? []), ...customEntries];
+    const list = [...(initialEntries ?? []), ...classEntries, ...customEntries];
     return list;
-  }, [initialEntries, customEntries]);
+  }, [initialEntries, classEntries, customEntries]);
 
   // Group entries by date
   const entriesByDate = useMemo(() => {
@@ -284,7 +285,7 @@ export function CalendarPage() {
     }, 3500);
   }
 
-  if (isLoading) {
+  if (eventsLoading || classesLoading) {
     return <PageLoading />;
   }
 
@@ -744,6 +745,16 @@ export function CalendarPage() {
                             <span className="flex items-center gap-1">
                               <MapPin size={12} /> {entry.location}
                             </span>
+                            {entry.joinUrl && (
+                              <a
+                                href={entry.joinUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-blue-600 hover:underline"
+                              >
+                                Join class
+                              </a>
+                            )}
                           </div>
                         </div>
                       );

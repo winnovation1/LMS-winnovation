@@ -23,7 +23,6 @@ import { CertificateRoster } from '../../features/certificates/CertificateRoster
 import { exportRowsToExcel, parseAttendanceStatusSheet } from '../../lib/attendanceImport';
 
 const ASSESSMENT_TYPES: { value: AssessmentType; label: string }[] = [
-  { value: 'quiz', label: 'Quiz' },
   { value: 'exam', label: 'Exam' },
   { value: 'assignment', label: 'Assignment' },
 ];
@@ -68,14 +67,19 @@ export function CourseSessionsPage() {
 
   const [cancelSession, setCancelSession] =
     useState<CourseSessionDto | null>(null);
+  const [scheduleSession, setScheduleSession] = useState<CourseSessionDto | null>(null);
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [meetingLink, setMeetingLink] = useState('');
 
   const [cancelReason, setCancelReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [assessmentTitle, setAssessmentTitle] = useState('');
   const [assessmentType, setAssessmentType] =
-    useState<AssessmentType>('quiz');
+    useState<AssessmentType>('assignment');
   const [assessmentDate, setAssessmentDate] = useState('');
+  const [assessmentSessionId, setAssessmentSessionId] = useState('');
+  const [assessmentTopic, setAssessmentTopic] = useState('');
 
   // Fetch saved attendance whenever a session is selected.
   const {
@@ -234,6 +238,34 @@ export function CourseSessionsPage() {
     setActionError(null);
   }
 
+  function toDateTimeInput(value: string) {
+    const date = new Date(value);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 16);
+  }
+
+  function openSchedule(session: CourseSessionDto) {
+    setScheduleSession(session);
+    setScheduledAt(toDateTimeInput(session.scheduledDate));
+    setMeetingLink(session.meetingLink ?? '');
+    setActionError(null);
+  }
+
+  async function saveSchedule() {
+    if (!scheduleSession || !scheduledAt) return;
+    setActionError(null);
+    try {
+      await updateSession.mutateAsync({
+        sessionId: scheduleSession.id,
+        scheduledDate: new Date(scheduledAt).toISOString(),
+        meetingLink: meetingLink.trim() || null,
+      });
+      setScheduleSession(null);
+    } catch {
+      setActionError('Could not update this class schedule. Please try again.');
+    }
+  }
+
   async function confirmCancel() {
     if (!cancelSession || !cancelReason.trim()) {
       return;
@@ -260,16 +292,24 @@ export function CourseSessionsPage() {
     if (!assessmentTitle.trim() || !assessmentDate) {
       return;
     }
+    if (assessmentType === 'assignment' && (!assessmentSessionId || !assessmentTopic.trim())) {
+      setActionError('Select a class and enter the assignment topic.');
+      return;
+    }
 
     try {
       await createAssessment.mutateAsync({
         title: assessmentTitle.trim(),
         type: assessmentType,
         scheduledDate: new Date(assessmentDate).toISOString(),
+        ...(assessmentSessionId && { sessionId: assessmentSessionId }),
+        ...(assessmentTopic.trim() && { topic: assessmentTopic.trim() }),
       });
 
       setAssessmentTitle('');
       setAssessmentDate('');
+      setAssessmentSessionId('');
+      setAssessmentTopic('');
     } catch {
       setActionError(
         'Could not add the assessment. Please try again.'
@@ -358,13 +398,39 @@ export function CourseSessionsPage() {
             value={assessmentDate}
             onChange={(e) => setAssessmentDate(e.target.value)}
           />
+          {assessmentType === 'assignment' && (
+            <>
+              <select
+                value={assessmentSessionId}
+                onChange={(e) => {
+                  const session = sortedSessions.find((item) => item.id === e.target.value);
+                  setAssessmentSessionId(e.target.value);
+                  setAssessmentTopic(session?.topic ?? '');
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="">Select class</option>
+                {sortedSessions.map((session) => (
+                  <option key={session.id} value={session.id}>
+                    Day {session.dayNumber} · {new Date(session.scheduledDate).toLocaleDateString()}
+                  </option>
+                ))}
+              </select>
+              <Input
+                placeholder="Topic"
+                value={assessmentTopic}
+                onChange={(e) => setAssessmentTopic(e.target.value)}
+              />
+            </>
+          )}
 
           <Button
             onClick={handleAddAssessment}
             disabled={
               createAssessment.isPending ||
               !assessmentTitle.trim() ||
-              !assessmentDate
+              !assessmentDate ||
+              (assessmentType === 'assignment' && (!assessmentSessionId || !assessmentTopic.trim()))
             }
           >
             Add
@@ -401,13 +467,15 @@ export function CourseSessionsPage() {
                 className="flex-1 cursor-pointer text-left disabled:cursor-not-allowed"
               >
                 <p className="text-sm font-semibold text-slate-900 hover:text-blue-600">
-                  Day {session.dayNumber}
+                  {session.topic || `Day ${session.dayNumber}`}
                 </p>
 
                 <p className="text-xs text-slate-500">
                   {new Date(
                     session.scheduledDate
                   ).toLocaleDateString()}
+                  {' · '}
+                  {new Date(session.scheduledDate).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
 
                   {session.status === 'cancelled' &&
                   session.cancelReason
@@ -430,12 +498,14 @@ export function CourseSessionsPage() {
                 </Badge>
 
                 {session.status === 'scheduled' && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => openCancel(session)}
-                  >
-                    Cancel
-                  </Button>
+                  <>
+                    <Button variant="secondary" onClick={() => openSchedule(session)}>
+                      Edit schedule
+                    </Button>
+                    <Button variant="secondary" onClick={() => openCancel(session)}>
+                      Cancel
+                    </Button>
+                  </>
                 )}
 
                 {session.status !== 'cancelled' && (
@@ -446,6 +516,16 @@ export function CourseSessionsPage() {
                   </Button>
                 )}
               </div>
+              {session.meetingLink && (
+                <a
+                  href={session.meetingLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full break-all text-xs text-blue-600 hover:underline"
+                >
+                  Join class: {session.meetingLink}
+                </a>
+              )}
             </Card>
           );
         })}
@@ -666,6 +746,31 @@ export function CourseSessionsPage() {
               </Button>
             </div>
           </>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(scheduleSession)} onClose={() => setScheduleSession(null)}>
+        {scheduleSession && (
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Schedule: {scheduleSession.topic || `Day ${scheduleSession.dayNumber}`}
+            </h2>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Date and time</label>
+              <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Class joining link</label>
+              <Input type="url" value={meetingLink} onChange={(e) => setMeetingLink(e.target.value)} placeholder="https://…" />
+            </div>
+            {actionError && <p className="text-sm text-red-600">{actionError}</p>}
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={() => setScheduleSession(null)}>Cancel</Button>
+              <Button className="flex-1" onClick={saveSchedule} disabled={updateSession.isPending || !scheduledAt}>
+                {updateSession.isPending ? 'Saving…' : 'Save schedule'}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
 

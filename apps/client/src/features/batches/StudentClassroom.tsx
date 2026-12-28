@@ -55,6 +55,7 @@ const nearDue = dueMs !== null &&
                   </div>
                   <p className="text-xs text-slate-500">
                     {!courseId && `${a.courseTitle} · `}
+                    {a.topic && `${a.topic} · `}
                     {a.dueDate ? `Due ${formatDate(a.dueDate)}` : `On ${formatDate(a.scheduledDate)}`} · Max score {a.maxScore}
                   </p>
                 </div>
@@ -91,6 +92,7 @@ function SubmitModal({ assessment, onClose }: { assessment: StudentAssessmentDto
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [notes, setNotes] = useState('');
+  const [quizAnswers, setQuizAnswers] = useState<number[]>([-1, -1, -1, -1, -1]);
   const [error, setError] = useState('');
   const [lastId, setLastId] = useState<string | null>(null);
 
@@ -99,6 +101,7 @@ function SubmitModal({ assessment, onClose }: { assessment: StudentAssessmentDto
     setMode(assessment?.submission?.responseUrl ? 'link' : 'file');
     setUrl(assessment?.submission?.responseUrl ?? '');
     setNotes(assessment?.submission?.notes ?? '');
+    setQuizAnswers([-1, -1, -1, -1, -1]);
     setFile(null);
     setError('');
   }
@@ -109,6 +112,17 @@ function SubmitModal({ assessment, onClose }: { assessment: StudentAssessmentDto
     setError('');
     let responseUrl: string | null = null;
     try {
+      if (assessment.type === 'quiz') {
+        if (!assessment.quizQuestions || assessment.quizQuestions.length !== 5) {
+          return setError('This quiz is not ready yet. Please contact your trainer.');
+        }
+        if (quizAnswers.some((answer) => answer < 0)) {
+          return setError('Answer all five questions before submitting.');
+        }
+        await submit.mutateAsync({ assessmentId: assessment.id, quizAnswers });
+        onClose();
+        return;
+      }
       if (mode === 'file' && file) {
         responseUrl = (await upload.mutateAsync({ file, folder: 'submissions' })).url;
       } else if (mode === 'link' && url.trim()) {
@@ -131,25 +145,52 @@ function SubmitModal({ assessment, onClose }: { assessment: StudentAssessmentDto
         <form onSubmit={handle} className="space-y-3" noValidate>
           <h2 className="text-lg font-semibold text-slate-900">Submit: {assessment.title}</h2>
           <p className="text-xs text-slate-500">{assessment.courseTitle}{assessment.dueDate ? ` · due ${formatDate(assessment.dueDate)}` : ''}</p>
-          <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium">
-            {(['file', 'link'] as const).map((m) => (
-              <button key={m} type="button" onClick={() => setMode(m)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 ${mode === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
-                {m === 'file' ? <><Upload size={13} /> Upload file</> : <><Link2 size={13} /> Paste link</>}
-              </button>
-            ))}
-          </div>
-          {mode === 'file' ? (
-            <div>
-              <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium" />
-              <p className="mt-1 text-[11px] text-slate-500">PDF, document, notebook, image or zip — up to {MAX_UPLOAD_MB} MB.</p>
+          {assessment.type === 'quiz' ? (
+            <div className="max-h-[55vh] space-y-4 overflow-y-auto">
+              {(assessment.quizQuestions ?? []).map((question, questionIndex) => (
+                <fieldset key={questionIndex} className="space-y-2 border-b border-slate-100 pb-3">
+                  <legend className="text-sm font-semibold text-slate-800">
+                    {questionIndex + 1}. {question.prompt}
+                  </legend>
+                  {question.options.map((option, optionIndex) => (
+                    <label key={optionIndex} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                      <input
+                        type="radio"
+                        name={`quiz-question-${questionIndex}`}
+                        checked={quizAnswers[questionIndex] === optionIndex}
+                        onChange={() => setQuizAnswers((answers) => answers.map((answer, index) => index === questionIndex ? optionIndex : answer))}
+                      />
+                      {option}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
             </div>
           ) : (
-            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/… or Google Drive link" />
+            <>
+              <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium">
+                {(['file', 'link'] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => setMode(m)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 ${mode === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+                    {m === 'file' ? <><Upload size={13} /> Upload file</> : <><Link2 size={13} /> Paste link</>}
+                  </button>
+                ))}
+              </div>
+              {mode === 'file' ? (
+                <div>
+                  <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium" />
+                  <p className="mt-1 text-[11px] text-slate-500">PDF, document, notebook, image or zip — up to {MAX_UPLOAD_MB} MB.</p>
+                </div>
+              ) : (
+                <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/… or Google Drive link" />
+              )}
+            </>
           )}
-          <div>
-            <label className={LABEL_CLASS}>Answer / notes (optional)</label>
-            <textarea rows={4} className={TEXTAREA_CLASS} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} />
-          </div>
+          {assessment.type !== 'quiz' && (
+            <div>
+              <label className={LABEL_CLASS}>Answer / notes (optional)</label>
+              <textarea rows={4} className={TEXTAREA_CLASS} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} />
+            </div>
+          )}
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>

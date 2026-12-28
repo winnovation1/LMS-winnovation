@@ -83,6 +83,16 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     expect(batchRes.body.cohort.studentCount).toBe(1);
     expect(batchRes.body.cohort.trainer.id).toBe(trainer.user.id);
     const batchId = batchRes.body.cohort.id as string;
+    const classSession = await prisma.courseSession.create({
+      data: {
+        courseId,
+        dayNumber: 1,
+        title: 'Data cleaning',
+        scheduledDate: new Date('2026-12-21T10:00:00.000Z'),
+        mode: 'live_online',
+        trainerId: trainer.user.id,
+      },
+    });
 
     // Membership granted an active enrollment and set the mentor.
     const enrollment = await prisma.enrollment.findFirst({ where: { studentId: s1.user.id, courseId } });
@@ -93,6 +103,22 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
 
     // Trainer imports by email: existing student added, outsider refused, a new account created.
     const trainerToken = await login(trainer.email);
+    const classSchedule = {
+      scheduledDate: '2026-12-22T11:30:00.000Z',
+      meetingLink: 'https://meet.example.com/batch-test',
+    };
+    const scheduleRes = await request(app)
+      .patch(`/api/sessions/${classSession.id}`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send(classSchedule);
+    expect(scheduleRes.status).toBe(200);
+    expect(scheduleRes.body.session.meetingLink).toBe(classSchedule.meetingLink);
+    const repeatSchedule = await request(app)
+      .patch(`/api/sessions/${classSession.id}`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send(classSchedule);
+    expect(repeatSchedule.status).toBe(200);
+
     const importRes = await request(app)
       .post(`/api/cohorts/${batchId}/members/import`)
       .set('Authorization', `Bearer ${trainerToken}`)
@@ -129,16 +155,70 @@ describe('batches: Super Admin creates, trainer shares content and grades, stude
     const assessment = await request(app)
       .post(`/api/courses/${courseId}/assessments`)
       .set('Authorization', `Bearer ${trainerToken}`)
-      .send({ title: 'Assignment 1', type: 'assignment', scheduledDate: '2026-12-01', maxScore: 20, cohortId: batchId });
+      .send({
+        title: 'Assignment 1',
+        type: 'assignment',
+        scheduledDate: '2026-12-01',
+        maxScore: 20,
+        cohortId: batchId,
+        sessionId: classSession.id,
+        topic: 'Data cleaning',
+      });
     expect(assessment.status).toBe(201);
     const assessmentId = assessment.body.assessment.id as string;
+    const quizQuestions = Array.from({ length: 5 }, (_, index) => ({
+      prompt: `Question ${index + 1}`,
+      options: ['A', 'B', 'C', 'D'],
+      correctOption: index % 4,
+    }));
+    const quiz = await request(app)
+      .post(`/api/courses/${courseId}/assessments`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        title: 'Five question quiz',
+        type: 'quiz',
+        scheduledDate: '2026-12-01',
+        maxScore: 20,
+        cohortId: batchId,
+        quizQuestions,
+      });
+    expect(quiz.status).toBe(201);
+    const invalidQuiz = await request(app)
+      .post(`/api/courses/${courseId}/assessments`)
+      .set('Authorization', `Bearer ${trainerToken}`)
+      .send({
+        title: 'Incomplete quiz',
+        type: 'quiz',
+        scheduledDate: '2026-12-01',
+        quizQuestions: quizQuestions.slice(0, 4),
+      });
+    expect(invalidQuiz.status).toBe(400);
 
     // Student sees the resource and the assignment, submits it.
     const studentToken = await login(s1.email);
+    const notifications = await request(app)
+      .get('/api/notifications/mine')
+      .set('Authorization', `Bearer ${studentToken}`);
+    const classNotifications = notifications.body.notifications.filter(
+      (notification: { type: string }) => notification.type === 'class_scheduled'
+    );
+    expect(classNotifications).toHaveLength(1);
+    expect(classNotifications[0].body).toContain(classSchedule.meetingLink);
     const resources = await request(app).get('/api/class-resources').set('Authorization', `Bearer ${studentToken}`);
     expect(resources.body.resources.map((r: { title: string }) => r.title)).toContain('Week 1 brief');
     const mine = await request(app).get('/api/assessments/mine').set('Authorization', `Bearer ${studentToken}`);
-    expect(mine.body.assessments).toHaveLength(1);
+    expect(mine.body.assessments).toHaveLength(2);
+    const studentQuiz = mine.body.assessments.find(
+      (row: { id: string }) => row.id === quiz.body.assessment.id
+    );
+    expect(studentQuiz.quizQuestions[0].correctOption).toBeUndefined();
+    const quizSubmission = await request(app)
+      .post(`/api/assessments/${quiz.body.assessment.id}/submissions`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ quizAnswers: [0, 1, 1, 3, 0] });
+    expect(quizSubmission.status).toBe(201);
+    expect(quizSubmission.body.submission.status).toBe('graded');
+    expect(quizSubmission.body.submission.score).toBe(16);
 
     const submission = await request(app)
       .post(`/api/assessments/${assessmentId}/submissions`)

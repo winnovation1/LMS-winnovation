@@ -10,6 +10,7 @@ import { Spinner } from '../../components/ui/Spinner';
 import { Tabs } from '../../components/ui/Tabs';
 import { EmptyState, LABEL_CLASS, SELECT_CLASS, TEXTAREA_CLASS } from '../../components/ui/PageHeader';
 import { exportRowsToExcel } from '../../lib/attendanceImport';
+import { useCourseSessions } from '../trainer/hooks';
 import {
   useAssessmentSubmissions,
   useCreateAssessmentFor,
@@ -141,6 +142,20 @@ function toInputDate(iso: string | null | undefined) {
   return iso ? iso.slice(0, 10) : '';
 }
 
+interface QuizQuestionForm {
+  prompt: string;
+  options: string[];
+  correctOption: number;
+}
+
+function emptyQuizQuestions(): QuizQuestionForm[] {
+  return Array.from({ length: 5 }, () => ({
+    prompt: '',
+    options: ['', '', '', ''],
+    correctOption: 0,
+  }));
+}
+
 function AssessmentFormModal({
   open,
   onClose,
@@ -157,8 +172,10 @@ function AssessmentFormModal({
   const create = useCreateAssessmentFor();
   const update = useUpdateAssessment();
   const upload = useUploadFile();
-  const [form, setForm] = useState({ courseId: '', cohortId: '', title: '', type: 'assignment' as 'quiz' | 'exam' | 'assignment', scheduledDate: '', dueDate: '', maxScore: '100', instructions: '', attachmentUrl: '' });
+  const [form, setForm] = useState({ courseId: '', cohortId: '', sessionId: '', topic: '', title: '', type: 'assignment' as 'quiz' | 'exam' | 'assignment', scheduledDate: '', dueDate: '', maxScore: '100', instructions: '', attachmentUrl: '' });
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestionForm[]>(emptyQuizQuestions);
   const [error, setError] = useState('');
+  const { data: courseSessions = [] } = useCourseSessions(form.courseId || undefined);
 
   useEffect(() => {
     if (!open) return;
@@ -167,6 +184,8 @@ function AssessmentFormModal({
     setForm({
       courseId: assessment?.courseId ?? (courses.length === 1 ? (courses[0]?.id ?? '') : ''),
       cohortId: assessment?.cohortId ?? '',
+      sessionId: assessment?.sessionId ?? '',
+      topic: assessment?.topic ?? '',
       title: assessment?.title ?? '',
       type: assessment?.type ?? 'assignment',
       scheduledDate: toInputDate(assessment?.scheduledDate) || today,
@@ -175,6 +194,13 @@ function AssessmentFormModal({
       instructions: assessment?.instructions ?? '',
       attachmentUrl: assessment?.attachmentUrl ?? '',
     });
+    setQuizQuestions(
+      assessment?.quizQuestions?.map((q) => ({
+        prompt: q.prompt,
+        options: [...q.options],
+        correctOption: q.correctOption ?? 0,
+      })) ?? emptyQuizQuestions()
+    );
     // Reset only when the modal opens or switches assessment — not when the
     // parent re-renders with a new courses array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,18 +227,27 @@ function AssessmentFormModal({
     if (!form.courseId) return setError('Select a course.');
     if (form.title.trim().length < 2) return setError('Enter a title.');
     if (!form.scheduledDate) return setError('Select the start date.');
+    if (form.type === 'assignment' && !form.sessionId) return setError('Select the class/session for this assignment.');
+    if (form.type === 'assignment' && !form.topic.trim()) return setError('Enter the assignment topic.');
     if (form.dueDate && form.dueDate < form.scheduledDate) return setError('Due date must be on or after the start date.');
     if (!Number.isInteger(maxScore) || maxScore < 1 || maxScore > 1000) return setError('Max score must be a whole number from 1 to 1000.');
     if (form.attachmentUrl && !/^https?:\/\//i.test(form.attachmentUrl)) return setError('Attachment must be a full https:// link.');
+    if (
+      form.type === 'quiz' &&
+      quizQuestions.some((q) => !q.prompt.trim() || q.options.some((option) => !option.trim()))
+    ) return setError('Complete all five questions and their four choices.');
 
     const payload = {
       title: form.title.trim(),
       type: form.type,
+      sessionId: form.sessionId || null,
+      topic: form.topic.trim() || null,
       scheduledDate: new Date(form.scheduledDate).toISOString(),
       dueDate: form.dueDate ? new Date(`${form.dueDate}T23:59:00`).toISOString() : null,
       maxScore,
       instructions: form.instructions.trim() || null,
       attachmentUrl: form.attachmentUrl.trim() || null,
+      quizQuestions: form.type === 'quiz' ? quizQuestions : null,
     };
     try {
       if (assessment) await update.mutateAsync({ id: assessment.id, ...payload });
@@ -273,24 +308,86 @@ function AssessmentFormModal({
             <Input type="number" min={1} max={1000} value={form.maxScore} onChange={set('maxScore')} />
           </div>
         </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={LABEL_CLASS}>Class / session</label>
+            <select
+              className={SELECT_CLASS}
+              value={form.sessionId}
+              onChange={(e) => {
+                const session = courseSessions.find((item) => item.id === e.target.value);
+                setForm((f) => ({ ...f, sessionId: e.target.value, topic: session?.topic ?? f.topic }));
+              }}
+              disabled={Boolean(assessment) || !form.courseId}
+            >
+              <option value="">Select a class</option>
+              {courseSessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  Day {session.dayNumber} · {new Date(session.scheduledDate).toLocaleDateString()}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Topic</label>
+            <Input value={form.topic} onChange={set('topic')} maxLength={160} placeholder="e.g. Data cleaning" />
+          </div>
+        </div>
         <div>
           <label className={LABEL_CLASS}>Instructions</label>
           <textarea rows={3} className={TEXTAREA_CLASS} value={form.instructions} onChange={set('instructions')} maxLength={5000} />
         </div>
+        {form.type === 'quiz' && (
+          <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+            <p className="text-sm font-semibold text-slate-800">Five questions · four choices each · choose the correct answer</p>
+            {quizQuestions.map((question, questionIndex) => (
+              <fieldset key={questionIndex} className="space-y-2 border-t border-slate-100 pt-3">
+                <legend className="text-xs font-semibold text-slate-600">Question {questionIndex + 1}</legend>
+                <Input
+                  value={question.prompt}
+                  onChange={(e) => setQuizQuestions((items) => items.map((item, index) => index === questionIndex ? { ...item, prompt: e.target.value } : item))}
+                  maxLength={500}
+                  placeholder="Question"
+                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {question.options.map((option, optionIndex) => (
+                    <label key={optionIndex} className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`correct-${questionIndex}`}
+                        checked={question.correctOption === optionIndex}
+                        onChange={() => setQuizQuestions((items) => items.map((item, index) => index === questionIndex ? { ...item, correctOption: optionIndex } : item))}
+                        aria-label={`Mark choice ${optionIndex + 1} correct`}
+                      />
+                      <Input
+                        value={option}
+                        onChange={(e) => setQuizQuestions((items) => items.map((item, index) => index === questionIndex ? { ...item, options: item.options.map((choice, choiceIndex) => choiceIndex === optionIndex ? e.target.value : choice) } : item))}
+                        maxLength={240}
+                        placeholder={`Choice ${optionIndex + 1}`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+        )}
         <div>
-          <label className={LABEL_CLASS}>Attachment (question paper / brief)</label>
+          <label className={LABEL_CLASS}>Supporting material / brief</label>
           <div className="flex gap-2">
             <Input value={form.attachmentUrl} onChange={set('attachmentUrl')} placeholder="https://… or upload a PDF" />
             <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
               <Upload size={13} /> {upload.isPending ? 'Uploading…' : 'Upload'}
-              <input type="file" className="hidden" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip,.png,.jpg,.jpeg" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ''; }} />
+              <input type="file" className="hidden" accept={form.type === 'quiz' ? '.pdf,.png,.jpg,.jpeg' : '.pdf,.doc,.docx,.ppt,.pptx,.zip,.png,.jpg,.jpeg'} onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
           </div>
         </div>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy || upload.isPending}>{busy ? 'Saving…' : assessment ? 'Save' : 'Create'}</Button>
+          <Button type="submit" disabled={busy || upload.isPending}>
+            {busy ? 'Publishing…' : assessment ? 'Save' : form.type === 'quiz' ? 'Publish Five Quiz' : form.type === 'assignment' ? 'Publish Assignment' : 'Publish Exam'}
+          </Button>
         </div>
       </form>
     </Modal>
@@ -357,6 +454,22 @@ function SubmissionsModal({ assessment, onClose }: { assessment: ManagedAssessme
                           </a>
                         )}
                         {s.notes && <p className="mt-0.5 line-clamp-3 text-slate-600">{s.notes}</p>}
+                        {assessment.type === 'quiz' && s.quizAnswers && assessment.quizQuestions && (
+                          <ol className="mt-2 list-decimal space-y-1 pl-4 text-slate-600">
+                            {assessment.quizQuestions.map((question, index) => {
+                              const answer = s.quizAnswers?.[index];
+                              const correct = answer === question.correctOption;
+                              return (
+                                <li key={index} className={correct ? 'text-emerald-700' : 'text-red-700'}>
+                                  {question.prompt}: {answer === undefined ? 'No answer' : question.options[answer] ?? 'Invalid answer'}
+                                  {question.correctOption !== undefined && !correct && (
+                                    <span> · Correct: {question.options[question.correctOption]}</span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        )}
                       </td>
                       <td className="px-3 py-2">
                         {s.status === 'graded' ? <Badge tone="green">{s.score}/{assessment.maxScore}</Badge> : <Badge tone="amber">Pending</Badge>}

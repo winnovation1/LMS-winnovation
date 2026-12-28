@@ -5,11 +5,13 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   addMembers,
+  assignMentor,
   advancePhase,
   create,
   getOne,
   importMembers,
   list,
+  listMentorCandidates,
   remove,
   removeMember,
   update,
@@ -35,6 +37,18 @@ cohortRouter.post('/', authenticate, authorize(Role.ForgeAdmin), asyncHandler(cr
 cohortRouter.get('/', authenticate, authorize(...READERS), asyncHandler(list));
 cohortRouter.get('/:id', authenticate, authorize(...READERS), asyncHandler(getOne));
 cohortRouter.patch('/:id', authenticate, authorize(Role.ForgeAdmin), asyncHandler(update));
+cohortRouter.get(
+  '/:id/mentor-candidates',
+  authenticate,
+  authorize(Role.ForgeAdmin, Role.CourseAdmin),
+  asyncHandler(listMentorCandidates)
+);
+cohortRouter.patch(
+  '/:id/mentor',
+  authenticate,
+  authorize(Role.ForgeAdmin, Role.CourseAdmin),
+  asyncHandler(assignMentor)
+);
 cohortRouter.delete('/:id', authenticate, authorize(Role.ForgeAdmin), asyncHandler(remove));
 cohortRouter.patch(
   '/:id/phase',

@@ -39,6 +39,10 @@ export const updateCohortPhaseSchema = z.object({
   phase: z.enum(['activation', 'bootcamp', 'citadel']),
 });
 
+export const assignCohortMentorSchema = z.object({
+  mentorId: z.string().min(1).nullable(),
+});
+
 export const addCohortMembersSchema = z.object({
   studentIds: z.array(z.string().min(1)).min(1, 'Select at least one student').max(1000),
 });
@@ -54,5 +58,6 @@ export const importCohortMembersSchema = z.object({
 export type CreateCohortInput = z.infer<typeof createCohortSchema>;
 export type UpdateCohortInput = z.infer<typeof updateCohortSchema>;
 export type UpdateCohortPhaseInput = z.infer<typeof updateCohortPhaseSchema>;
+export type AssignCohortMentorInput = z.infer<typeof assignCohortMentorSchema>;
 export type AddCohortMembersInput = z.infer<typeof addCohortMembersSchema>;
 export type ImportCohortMembersInput = z.infer<typeof importCohortMembersSchema>;

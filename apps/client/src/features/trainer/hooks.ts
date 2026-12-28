@@ -258,16 +258,20 @@ export function useUpdateSession(courseId: string | undefined) {
       sessionId,
       status,
       cancelReason,
+      scheduledDate,
+      meetingLink,
     }: {
       sessionId: string;
-      status: 'completed' | 'cancelled';
+      status?: 'completed' | 'cancelled';
       cancelReason?: string;
+      scheduledDate?: string;
+      meetingLink?: string | null;
     }) =>
       apiRequest<{ session: CourseSessionDto }>(
         `/api/sessions/${sessionId}`,
         {
           method: 'PATCH',
-          body: { status, cancelReason },
+          body: { status, cancelReason, scheduledDate, meetingLink },
         }
       ).then((r) => r.session),
 
@@ -300,6 +304,8 @@ export function useCreateAssessment(courseId: string | undefined) {
       title: string;
       type: AssessmentType;
       scheduledDate: string;
+      sessionId?: string;
+      topic?: string;
     }) =>
       apiRequest<{ assessment: AssessmentDto }>(
         `/api/courses/${courseId}/assessments`,

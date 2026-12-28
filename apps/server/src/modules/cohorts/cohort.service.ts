@@ -14,7 +14,9 @@ import { loadCompletions, type CourseCompletion } from '../progress/courseComple
 import { createNotification } from '../notifications/notification.service.js';
 import { ensureSessionsForCourse } from '../sessions/session.service.js';
 import { requireCourse } from '../courses/courseAccess.js';
+import { loadNamedUsers } from '../users/displayName.js';
 import type {
+  AssignCohortMentorInput,
   AddCohortMembersInput,
   CreateCohortInput,
   ImportCohortMembersInput,
@@ -315,6 +317,88 @@ export async function getCohort(cohortId: string, viewer: AuthenticatedUser): Pr
   const cohort = await requireVisibleCohort(cohortId, viewer);
   const completions = await completionsFor(cohort);
   return { cohort, completions, progressPercent: averagePercent(completions) };
+}
+
+export async function listCohortMentorCandidates(
+  cohortId: string,
+  viewer: AuthenticatedUser
+): Promise<{ id: string; name: string; email: string }[]> {
+  const cohort = await requireVisibleCohort(cohortId, viewer);
+  if (viewer.role !== Role.ForgeAdmin && viewer.role !== Role.CourseAdmin) {
+    throw new ApiError(403, 'You cannot manage this batch mentor');
+  }
+  const mentors = await prisma.user.findMany({
+    where: {
+      role: toPrismaEnum<PrismaRole>(Role.Mentor),
+      status: { not: 'suspended' },
+      collegeId: cohort.collegeId,
+    },
+    select: { id: true, email: true },
+    orderBy: { email: 'asc' },
+  });
+  const names = await loadNamedUsers(mentors.map((mentor) => mentor.id));
+  return mentors.map((mentor) => ({
+    id: mentor.id,
+    name: names.get(mentor.id)?.name ?? mentor.email,
+    email: mentor.email,
+  }));
+}
+
+export async function assignCohortMentor(
+  cohortId: string,
+  input: AssignCohortMentorInput,
+  viewer: AuthenticatedUser
+): Promise<CohortView> {
+  const cohort = await requireVisibleCohort(cohortId, viewer);
+  if (viewer.role !== Role.ForgeAdmin && viewer.role !== Role.CourseAdmin) {
+    throw new ApiError(403, 'You cannot manage this batch mentor');
+  }
+
+  if (input.mentorId) {
+    const mentor = await prisma.user.findFirst({
+      where: {
+        id: input.mentorId,
+        role: toPrismaEnum<PrismaRole>(Role.Mentor),
+        status: { not: 'suspended' },
+        collegeId: cohort.collegeId,
+      },
+      select: { id: true },
+    });
+    if (!mentor) throw new ApiError(400, 'Select an active mentor from this college');
+  }
+
+  const memberIds = cohort.members.map((member) => member.studentId);
+  if (cohort.mentorId && cohort.mentorId !== input.mentorId && memberIds.length > 0) {
+    const oldProfile = await prisma.mentorProfile.findUnique({
+      where: { userId: cohort.mentorId },
+      select: { id: true },
+    });
+    if (oldProfile) {
+      const stillAssigned = await prisma.cohortMember.findMany({
+        where: {
+          cohortId: { not: cohort.id },
+          studentId: { in: memberIds },
+          cohort: { mentorId: cohort.mentorId },
+        },
+        select: { studentId: true },
+      });
+      const stillAssignedIds = new Set(stillAssigned.map((member) => member.studentId));
+      const clearIds = memberIds.filter((studentId) => !stillAssignedIds.has(studentId));
+      if (clearIds.length > 0) {
+        await prisma.studentProfile.updateMany({
+          where: { userId: { in: clearIds }, mentorId: oldProfile.id },
+          data: { mentorId: null },
+        });
+      }
+    }
+  }
+
+  await prisma.cohort.update({
+    where: { id: cohort.id },
+    data: { mentorId: input.mentorId },
+  });
+  if (input.mentorId) await syncMemberMentor(input.mentorId, memberIds);
+  return getCohort(cohort.id, viewer);
 }
 
 // ---------------------------------------------------------------------------

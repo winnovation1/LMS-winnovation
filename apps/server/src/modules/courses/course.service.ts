@@ -386,10 +386,18 @@ async function syncSessionSlots(
   if (missing.length === 0) return;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const syllabusDays = await tx.syllabusDay.findMany({
+    where: { courseId },
+    select: { dayNumber: true, title: true, description: true },
+  });
+  const titleByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.title]));
+  const descriptionByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.description]));
   await tx.courseSession.createMany({
     data: missing.map((dayNumber) => ({
       courseId,
       dayNumber,
+      title: titleByDay.get(dayNumber) ?? null,
+      description: descriptionByDay.get(dayNumber) ?? null,
       scheduledDate: new Date(anchor.scheduledDate.getTime() + (dayNumber - anchor.dayNumber) * DAY_MS),
       mode: 'offline' as const,
       status: 'scheduled' as const,

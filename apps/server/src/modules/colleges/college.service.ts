@@ -248,15 +248,26 @@ export interface CollegeCourseAttendanceDto {
 }
 
 export async function getCollegeAttendanceReport(
-  collegeId: string
+  collegeId: string,
+  filter: { courseId?: string; batchId?: string } = {}
 ): Promise<CollegeCourseAttendanceDto[]> {
-  // Get students belonging to this college
-  const students = await prisma.studentProfile.findMany({
-    where: { collegeId },
-    select: { userId: true },
-  });
-
-  const studentIds = students.map((student) => student.userId);
+  const studentIds = filter.batchId
+    ? (
+        await prisma.cohortMember.findMany({
+          where: {
+            cohortId: filter.batchId,
+            cohort: { collegeId },
+            student: { collegeId, role: 'student' },
+          },
+          select: { studentId: true },
+        })
+      ).map((member) => member.studentId)
+    : (
+        await prisma.user.findMany({
+          where: { collegeId, role: 'student' },
+          select: { id: true },
+        })
+      ).map((student) => student.id);
 
   if (studentIds.length === 0) {
     return [];
@@ -267,6 +278,7 @@ export async function getCollegeAttendanceReport(
     where: {
       studentId: { in: studentIds },
       status: { in: ['active', 'completed'] },
+      ...(filter.courseId && { courseId: filter.courseId }),
     },
     select: {
       courseId: true,
@@ -320,9 +332,11 @@ export async function getCollegeAttendanceReport(
       studentId: { in: studentIds },
       session: {
         courseId: { in: courseIds },
+        status: 'completed',
       },
     },
     select: {
+      studentId: true,
       status: true,
       session: {
         select: {
@@ -336,7 +350,7 @@ export async function getCollegeAttendanceReport(
   for (const record of attendanceRecords) {
     const course = courseMap.get(record.session.courseId);
 
-    if (!course) continue;
+    if (!course || !course.studentIds.has(record.studentId)) continue;
 
     if (record.status === 'present') {
       course.present++;
@@ -351,7 +365,7 @@ export async function getCollegeAttendanceReport(
     const totalRecords = course.present + course.absent + course.excused;
 
     const attendancePercentage =
-      course.deliveryMode === 'offline' && course.present + course.absent > 0
+      course.present + course.absent > 0
         ? Number(((course.present / (course.present + course.absent)) * 100).toFixed(2))
         : null;
 
