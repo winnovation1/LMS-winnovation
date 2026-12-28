@@ -2,10 +2,11 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/ApiError.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import * as service from './testPanel.service.js';
-import { bulkQuestionSchema, createInvitationSchema, createTestSchema, generateQuestionsSchema, publicAttemptAnswerSchema, questionSchema, updateTestSchema } from './testPanel.validation.js';
+import { bulkQuestionSchema, createInvitationSchema, createTestSchema, generateQuestionsSchema, publicAttemptAnswerSchema, questionSchema, updateTestSchema,createInternalAssignmentSchema, } from './testPanel.validation.js';
 import { generateQuestionsWithAI } from './testPanel.ai.service.js';
 import * as invitationService from './testPanel.invitation.service.js';
 import * as attemptService from './testPanel.attempt.service.js';
+import * as internalAttemptService from './testPanel.internal-attempt.service.js';
 
 function param(req: Request, name: string): string {
   const value = req.params[name];
@@ -94,6 +95,28 @@ export async function revokeInvitation(req: Request, res: Response): Promise<voi
   res.status(204).end();
 }
 
+export async function listInternalAssignments(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const assignments = await service.listInternalAssignments(requireUser(req));
+
+  res.json({ assignments });
+}
+
+export async function createInternalAssignment(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const input = createInternalAssignmentSchema.parse(req.body);
+
+  const assignment = await service.createInternalAssignment(
+    requireUser(req),
+    input,
+  );
+
+  res.status(201).json({ assignment });
+}
 export async function getPublicInvitation(req: Request, res: Response): Promise<void> {
   res.json({ invitation: await invitationService.getPublicInvitation(param(req, 'token')) });
 }
@@ -114,4 +137,66 @@ export async function savePublicAnswer(req: Request, res: Response): Promise<voi
 }
 export async function submitPublicAttempt(req: Request, res: Response): Promise<void> {
   res.json(await attemptService.submitAttempt(param(req, 'token')));
+}
+
+// Internal student Test Panel attempts
+
+export async function getMyInternalAssignments(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const assignments = await service.getMyInternalAssignments(requireUser(req));
+  res.json({ assignments });
+}
+
+export async function startInternalAttempt(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const result = await internalAttemptService.startOrResumeAttempt(
+    requireUser(req),
+    param(req, 'assignmentId'),
+  );
+
+  res.json(result);
+}
+
+export async function getInternalAttempt(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const result = await internalAttemptService.getAttempt(
+    requireUser(req),
+    param(req, 'assignmentId'),
+  );
+
+  res.json(result);
+}
+
+export async function saveInternalAnswer(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const { answer } = publicAttemptAnswerSchema.parse(req.body);
+
+  const result = await internalAttemptService.saveAnswer(
+    requireUser(req),
+    param(req, 'assignmentId'),
+    param(req, 'questionId'),
+    answer,
+  );
+
+  res.json(result);
+}
+
+export async function submitInternalAttempt(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const result = await internalAttemptService.submitAttempt(
+    requireUser(req),
+    param(req, 'assignmentId'),
+  );
+
+  res.json(result);
 }

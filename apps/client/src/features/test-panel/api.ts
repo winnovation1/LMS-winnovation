@@ -273,3 +273,60 @@ export const savePublicTestAnswer = (token: string, questionId: string, answer: 
   apiRequest<{ saved: boolean }>(`/api/test-panel/public/invitations/${encodeURIComponent(token)}/attempt/answers/${encodeURIComponent(questionId)}`, { method: 'PUT', body: { answer } });
 export const submitPublicTestAttempt = (token: string) =>
   apiRequest<PublicTestAttempt>(`/api/test-panel/public/invitations/${encodeURIComponent(token)}/attempt/submit`, { method: 'POST' });
+
+export interface TestPanelInternalAttemptSummary {
+  id: string;
+  status: 'in_progress' | 'submitted' | 'expired';
+  startedAt: string;
+  deadlineAt: string;
+  submittedAt: string | null;
+}
+
+export interface TestPanelInternalAssignment {
+  id: string;
+  testId: string;
+  cohortId: string;
+  createdAt: string;
+  updatedAt: string;
+  test: Pick<
+    TestPanelTest,
+    'id' | 'title' | 'description' | 'durationMinutes'
+  >;
+  cohort: {
+    id: string;
+    name: string;
+    courseId: string | null;
+  };
+  attempts: TestPanelInternalAttemptSummary[];
+}
+
+export interface CreateInternalAssignmentInput {
+  testId: string;
+  cohortId: string;
+}
+
+export function useTestPanelInternalAssignments() {
+  return useQuery({
+    queryKey: [...rootKey, 'internal-assignments'],
+    queryFn: () =>
+      apiRequest<{ assignments: TestPanelInternalAssignment[] }>(
+        '/api/test-panel/internal-assignments'
+      ).then((response) => response.assignments),
+  });
+}
+
+export function useCreateTestPanelInternalAssignment() {
+  const invalidate = useInvalidateTestPanel();
+
+  return useMutation({
+    mutationFn: (input: CreateInternalAssignmentInput) =>
+      apiRequest<{ assignment: TestPanelInternalAssignment }>(
+        '/api/test-panel/internal-assignments',
+        {
+          method: 'POST',
+          body: input,
+        }
+      ).then((response) => response.assignment),
+    onSuccess: invalidate,
+  });
+}

@@ -8,15 +8,22 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   acceptPublicInvitation,
   createInvitation,
+  createInternalAssignment,
   createQuestionsBulk,
   createTest,
   deleteQuestion,
   deleteTest,
+  getMyInternalAssignments,
+  getInternalAttempt,
   getPublicInvitation,
   generateAIQuestions,
   getTest,
   listAssignments,
+  listInternalAssignments,
   listTests,
+  saveInternalAnswer,
+  startInternalAttempt,
+  submitInternalAttempt,
   publishTest,
   resendInvitation,
   revokeInvitation,
@@ -59,6 +66,43 @@ testPanelRouter.get('/public/invitations/:token/attempt', noStoreInvitationRespo
 testPanelRouter.put('/public/invitations/:token/attempt/answers/:questionId', noStoreInvitationResponse, publicInvitationLimiter, asyncHandler(savePublicAnswer));
 testPanelRouter.post('/public/invitations/:token/attempt/submit', noStoreInvitationResponse, publicInvitationLimiter, asyncHandler(submitPublicAttempt));
 
+// Authenticated student routes for internal batch-assigned tests.
+testPanelRouter.get(
+  '/my/internal-assignments',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(getMyInternalAssignments),
+);
+
+testPanelRouter.post(
+  '/my/internal-assignments/:assignmentId/attempt',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(startInternalAttempt),
+);
+
+testPanelRouter.get(
+  '/my/internal-assignments/:assignmentId/attempt',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(getInternalAttempt),
+);
+
+testPanelRouter.put(
+  '/my/internal-assignments/:assignmentId/attempt/answers/:questionId',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(saveInternalAnswer),
+);
+
+testPanelRouter.post(
+  '/my/internal-assignments/:assignmentId/attempt/submit',
+  authenticate,
+  authorize(Role.Student),
+  asyncHandler(submitInternalAttempt),
+);
+
+
 // Management endpoints are available only to Trainers.
 testPanelRouter.use(authenticate, authorize(Role.Trainer));
 testPanelRouter.get('/summary', asyncHandler(summary));
@@ -75,5 +119,15 @@ testPanelRouter.patch('/tests/:testId/questions/:questionId', asyncHandler(updat
 testPanelRouter.delete('/tests/:testId/questions/:questionId', asyncHandler(deleteQuestion));
 testPanelRouter.get('/assignments', asyncHandler(listAssignments));
 testPanelRouter.post('/assignments', asyncHandler(createInvitation));
+// Internal batch assignments
+testPanelRouter.get(
+  '/internal-assignments',
+  asyncHandler(listInternalAssignments),
+);
+
+testPanelRouter.post(
+  '/internal-assignments',
+  asyncHandler(createInternalAssignment),
+);
 testPanelRouter.post('/assignments/:assignmentId/resend', asyncHandler(resendInvitation));
 testPanelRouter.post('/assignments/:assignmentId/revoke', asyncHandler(revokeInvitation));

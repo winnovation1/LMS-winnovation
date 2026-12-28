@@ -77,3 +77,10 @@ export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
 
 
 export const publicAttemptAnswerSchema = z.object({ answer: z.union([z.string().max(10000), z.array(z.string().max(500)).max(100)]) });
+export const createInternalAssignmentSchema = z.object({
+  testId: z.string().trim().min(1, 'Select a test'),
+  cohortId: z.string().trim().min(1, 'Select a batch'),
+});
+
+export type CreateInternalAssignmentInput =
+  z.infer<typeof createInternalAssignmentSchema>;

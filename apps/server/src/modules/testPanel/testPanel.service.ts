@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import { ApiError } from '../../utils/ApiError.js';
-import type { CreateTestInput, QuestionInput, UpdateTestInput } from './testPanel.validation.js';
+import type { CreateTestInput, QuestionInput, UpdateTestInput,CreateInternalAssignmentInput, } from './testPanel.validation.js';
 
 const testInclude = {
   createdBy: { select: { id: true, email: true } },
@@ -78,8 +78,30 @@ export async function updateTest(testId: string, input: UpdateTestInput) {
 
 export async function deleteTest(testId: string) {
   await requireDraft(testId);
-  const assignmentCount = await prisma.testPanelAssignment.count({ where: { testId } });
-  if (assignmentCount > 0) throw new ApiError(409, 'This test has invitation history and cannot be deleted');
+
+  const assignmentCount = await prisma.testPanelAssignment.count({
+    where: { testId },
+  });
+
+  if (assignmentCount > 0) {
+    throw new ApiError(
+      409,
+      'This test has invitation history and cannot be deleted',
+    );
+  }
+
+  const internalAssignmentCount =
+    await prisma.testPanelInternalAssignment.count({
+      where: { testId },
+    });
+
+  if (internalAssignmentCount > 0) {
+    throw new ApiError(
+      409,
+      'This test has batch assignment history and cannot be deleted',
+    );
+  }
+
   await prisma.testPanelTest.delete({ where: { id: testId } });
 }
 
@@ -129,6 +151,12 @@ export async function unpublishTest(testId: string) {
   await requireTest(testId);
   const activeInvitations = await prisma.testPanelAssignment.count({ where: { testId, status: { in: ['invited', 'accepted'] } } });
   if (activeInvitations > 0) throw new ApiError(409, 'Revoke or let active candidate invitations expire before unpublishing this test');
+  const internalAssignmentCount =
+  await prisma.testPanelInternalAssignment.count({ where: { testId } });
+
+  if (internalAssignmentCount > 0) {
+  throw new ApiError(409, 'This test is assigned to batches and cannot be unpublished');
+  }
   return prisma.testPanelTest.update({ where: { id: testId }, data: { status: 'draft' }, include: testInclude });
 }
 
@@ -170,4 +198,158 @@ export async function deleteQuestion(testId: string, questionId: string) {
   await requireDraft(testId);
   const result = await prisma.testPanelQuestion.deleteMany({ where: { id: questionId, testId } });
   if (result.count === 0) throw new ApiError(404, 'Question not found');
+}
+export async function createInternalAssignment(
+  viewer: AuthenticatedUser,
+  input: CreateInternalAssignmentInput,
+) {
+  // Verify that the test exists and is published.
+  const test = await prisma.testPanelTest.findUnique({
+    where: { id: input.testId },
+    select: { id: true, status: true },
+  });
+
+  if (!test) {
+    throw new ApiError(404, 'Test not found');
+  }
+
+  if (test.status !== 'published') {
+    throw new ApiError(409, 'Only published tests can be assigned');
+  }
+
+  // Verify that the batch belongs to this Trainer and has a course.
+  const cohort = await prisma.cohort.findFirst({
+    where: {
+      id: input.cohortId,
+      courseId: { not: null },
+      OR: [
+        { trainerId: viewer.userId },
+        { course: { is: { trainerId: viewer.userId } } },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      courseId: true,
+    },
+  });
+
+  if (!cohort) {
+    throw new ApiError(
+      404,
+      'Batch not found, not assigned to you, or has no associated course',
+    );
+  }
+
+  try {
+    return await prisma.testPanelInternalAssignment.create({
+      data: {
+        testId: input.testId,
+        cohortId: input.cohortId,
+        assignedById: viewer.userId,
+      },
+      include: {
+        test: {
+          select: {
+            id: true,
+            title: true,
+            durationMinutes: true,
+          },
+        },
+        cohort: {
+          select: {
+            id: true,
+            name: true,
+            courseId: true,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      throw new ApiError(409, 'This test is already assigned to this batch');
+    }
+
+    throw error;
+  }
+}
+
+export async function listInternalAssignments(viewer: AuthenticatedUser) {
+  return prisma.testPanelInternalAssignment.findMany({
+    where: {
+      assignedById: viewer.userId,
+    },
+    include: {
+      test: {
+        select: {
+          id: true,
+          title: true,
+          status: true,
+        },
+      },
+      cohort: {
+        select: {
+          id: true,
+          name: true,
+          courseId: true,
+        },
+      },
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+  });
+}
+export async function getMyInternalAssignments(
+  viewer: AuthenticatedUser,
+) {
+  return prisma.testPanelInternalAssignment.findMany({
+    where: {
+      cohort: {
+        members: {
+          some: {
+            studentId: viewer.userId,
+          },
+        },
+      },
+      test: {
+        status: 'published',
+      },
+    },
+    include: {
+      test: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          durationMinutes: true,
+        },
+      },
+      cohort: {
+        select: {
+          id: true,
+          name: true,
+          courseId: true,
+        },
+      },
+      attempts: {
+        where: {
+          studentId: viewer.userId,
+        },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          deadlineAt: true,
+          submittedAt: true,
+        },
+      },
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+  });
 }
