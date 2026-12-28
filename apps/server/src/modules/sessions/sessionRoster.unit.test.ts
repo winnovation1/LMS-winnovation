@@ -8,9 +8,15 @@ const db = vi.hoisted(() => ({
   user: { findMany: vi.fn() },
   videoProgress: { findMany: vi.fn() },
   certificate: { findMany: vi.fn() },
-  courseSession: { findUnique: vi.fn(), update: vi.fn() },
+  courseSession: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+  studentProfile: { findMany: vi.fn() },
+  cohortMember: { findMany: vi.fn() },
+  assessment: { findMany: vi.fn() },
+  assessmentSubmission: { findMany: vi.fn() },
   attendanceRecord: { upsert: vi.fn() },
-  $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  $transaction: vi.fn(async (
+    operation: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)
+  ) => typeof operation === 'function' ? operation(db) : Promise.all(operation)),
 }));
 vi.mock('../../config/prisma.js', () => ({ prisma: db }));
 vi.mock('../notifications/notification.service.js', () => ({ createNotification: vi.fn() }));
@@ -52,6 +58,11 @@ beforeEach(() => {
     }))
   );
   db.certificate.findMany.mockResolvedValue([]);
+  db.studentProfile.findMany.mockResolvedValue([{ userId: 'stu-1', name: 'One' }, { userId: 'stu-2', name: 'Two' }]);
+  db.cohortMember.findMany.mockResolvedValue([]);
+  db.courseSession.findMany.mockResolvedValue([]);
+  db.assessment.findMany.mockResolvedValue([]);
+  db.assessmentSubmission.findMany.mockResolvedValue([]);
 });
 
 describe('getRoster', () => {
@@ -112,6 +123,11 @@ describe('offline completion is recorded from attendance', () => {
   it('after attendance is marked, the course is checked for newly completed students', async () => {
     await markAttendance('sess-1', 'trainer-1', {
       records: [{ studentId: 'stu-1', status: 'present' }],
+    });
+    expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function));
+    expect(db.courseSession.update).toHaveBeenCalledWith({
+      where: { id: 'sess-1' },
+      data: { status: 'completed', cancelReason: null },
     });
     expect(completion.tryRecordCourseCompletions).toHaveBeenCalledWith('course-1');
   });

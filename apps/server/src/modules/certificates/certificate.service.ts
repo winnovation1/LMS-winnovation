@@ -9,7 +9,7 @@ import { canManageCourseContent, requireCourse } from '../courses/courseAccess.j
 import { createNotification } from '../notifications/notification.service.js';
 import { generateCertificatePdf } from './certificatePdf.js';
 import { evaluateEligibility } from './certificateEligibility.js';
-import { loadCompletion } from '../progress/courseCompletion.js';
+import { loadCompletion, loadCompletions } from '../progress/courseCompletion.js';
 import type { AuthenticatedUser } from '../../middleware/authenticate.js';
 import type { IssueCertificateInput } from './certificate.validation.js';
 import {
@@ -98,13 +98,21 @@ export async function issueCertificate(
   viewer: AuthenticatedUser,
   input: IssueCertificateInput
 ): Promise<Certificate> {
+  return issueCertificateInternal(enrollmentId, viewer, input);
+}
+
+async function issueCertificateInternal(
+  enrollmentId: string,
+  viewer: AuthenticatedUser | undefined,
+  input: IssueCertificateInput
+): Promise<Certificate> {
   const enrollment = await prisma.enrollment.findUnique({ where: { id: enrollmentId } });
   if (!enrollment) {
     throw new ApiError(404, 'Enrollment not found');
   }
 
   const course = await requireCourse(enrollment.courseId);
-  if (!(await canManageCourseContent(course, viewer.userId))) {
+  if (viewer && !(await canManageCourseContent(course, viewer.userId))) {
     throw new ApiError(403, 'You do not have access to this course');
   }
 
@@ -198,14 +206,47 @@ export async function issueCertificate(
     await createNotification(
       enrollment.studentId,
       'certificate_issued',
-      `Certificate issued for ${course.title}`,
-      `Issued by ${issuingBody}`
+      'Congratulations! Your Certificate Is Ready.',
+      'You have reached the required course progress. Your certificate is now available to download.'
     );
   } catch (err) {
     console.error(`Certificate ${certificate.id} issued, but the student notification failed:`, err);
   }
 
   return certificate;
+}
+
+/** Called after persisted progress or attendance changes; unique enrollment constraint makes this idempotent. */
+export async function issueEligibleCertificatesForProgress(
+  courseId: string,
+  studentIds?: string[]
+): Promise<void> {
+  const course = await prisma.course.findUnique({ where: { id: courseId }, include: { syllabus: true } });
+  if (!course) return;
+  const enrollments = await prisma.enrollment.findMany({
+    where: { courseId, status: { in: ['active', 'completed'] }, ...(studentIds && { studentId: { in: studentIds } }) },
+    select: { id: true, studentId: true, status: true },
+  });
+  const completions = await loadCompletions(course, [...new Set(enrollments.map((item) => item.studentId))]);
+  for (const enrollment of enrollments) {
+    const completion = completions.get(enrollment.studentId);
+    if (!completion) continue;
+    const eligibility = evaluateEligibility({
+      deliveryMode: course.deliveryMode,
+      enrollmentStatus: enrollment.status,
+      hasCertificate: false,
+      completion,
+    });
+    if (eligibility.status !== 'eligible') continue;
+    try {
+      await issueCertificateInternal(enrollment.id, undefined, {});
+    } catch (err) {
+      // Duplicate races are expected; all other failures leave progress saved and can be retried on the next record change.
+      if (!(err instanceof ApiError && err.statusCode === 409)) {
+        console.error(`Automatic certificate issuance failed for enrollment ${enrollment.id}:`, err);
+      }
+    }
+  }
 }
 
 /**

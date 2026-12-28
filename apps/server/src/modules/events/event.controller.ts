@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { Role } from '@forge-loom/shared-types';
 import { ApiError } from '../../utils/ApiError.js';
 import { createEventSchema } from './event.validation.js';
 import * as eventService from './event.service.js';
@@ -30,13 +31,24 @@ export async function create(req: Request, res: Response): Promise<void> {
 
 export async function list(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
-  const collegeId = typeof req.query.collegeId === 'string' ? req.query.collegeId : undefined;
+  const requestedCollegeId =
+    typeof req.query.collegeId === 'string' ? req.query.collegeId : undefined;
+  const collegeId =
+    user.role === Role.CollegeAdmin
+      ? user.collegeId
+      : requestedCollegeId;
+  if (user.role === Role.CollegeAdmin && !collegeId) {
+    throw new ApiError(403, 'This account is not associated with a college');
+  }
   const rows = await eventService.listEvents(user.userId, collegeId);
   res.json({ events: await Promise.all(rows.map(toEventDto)) });
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
   const user = requireUser(req);
+  if (user.role === Role.CollegeAdmin) {
+    throw new ApiError(403, 'College Admin event access is read-only');
+  }
   await eventService.registerForEvent(user.userId, requireParam(req, 'id'));
   res.status(204).send();
 }

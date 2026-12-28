@@ -5,6 +5,7 @@ import { buildCatalogQuery, catalogWhere, encodeCatalogCursor } from './catalogQ
 import { PUBLIC_INFO_INCLUDE, type CourseWithPublicInfo } from './coursePublicInfo.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { toPrismaEnum } from '../../utils/prismaEnum.js';
+import { nameFromEmail } from '../users/displayName.js';
 import type {
   CreateCourseInput,
   ListCoursesQuery,
@@ -386,10 +387,18 @@ async function syncSessionSlots(
   if (missing.length === 0) return;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const syllabusDays = await tx.syllabusDay.findMany({
+    where: { courseId },
+    select: { dayNumber: true, title: true, description: true },
+  });
+  const titleByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.title]));
+  const descriptionByDay = new Map(syllabusDays.map((day) => [day.dayNumber, day.description]));
   await tx.courseSession.createMany({
     data: missing.map((dayNumber) => ({
       courseId,
       dayNumber,
+      title: titleByDay.get(dayNumber) ?? null,
+      description: descriptionByDay.get(dayNumber) ?? null,
       scheduledDate: new Date(anchor.scheduledDate.getTime() + (dayNumber - anchor.dayNumber) * DAY_MS),
       mode: 'offline' as const,
       status: 'scheduled' as const,
@@ -487,6 +496,7 @@ export async function listMyCourses(userId: string): Promise<OwnedCourseRow[]> {
 
 export interface TrainerOption {
   id: string;
+  name: string;
   email: string;
   collegeName?: string;
 }
@@ -497,7 +507,7 @@ export async function listAssignableTrainers(): Promise<TrainerOption[]> {
     orderBy: { email: 'asc' },
     select: { id: true, email: true, college: { select: { name: true } } },
   });
-  return trainers.map((t) => ({ id: t.id, email: t.email, collegeName: t.college?.name }));
+  return trainers.map((t) => ({ id: t.id, name: nameFromEmail(t.email), email: t.email, collegeName: t.college?.name }));
 }
 
 export async function listTeachingCourses(trainerUserId: string): Promise<CourseWithSyllabus[]> {

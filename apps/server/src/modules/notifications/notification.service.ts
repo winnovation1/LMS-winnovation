@@ -8,29 +8,36 @@ export type NotificationType =
   | 'booking_cancelled'
   | 'milestone_reviewed'
   | 'investor_access_granted'
+  | 'class_scheduled'
   | 'session_cancelled'
+  | 'class_updated'
   | 'certificate_issued'
   | 'hr_message'
   | 'batch_assigned'
   | 'resource_shared'
   | 'assessment_graded'
   | 'enrollment_request'
-  | 'enrollment_decided';
+  | 'enrollment_decided'
+  | 'notice_published';
 
 export async function createNotification(
   userId: string,
   type: NotificationType,
   title: string,
-  body?: string
+  body?: string,
+  dedupeKey?: string
 ): Promise<void> {
-  await prisma.notification.create({
-    data: { userId, type: toPrismaEnum<PrismaNotificationType>(type), title, body },
-  });
+  const data = { userId, type: toPrismaEnum<PrismaNotificationType>(type), title, body, dedupeKey };
+  if (dedupeKey) {
+    await prisma.notification.createMany({ data: [data], skipDuplicates: true });
+    return;
+  }
+  await prisma.notification.create({ data });
 }
 
 export async function listMyNotifications(userId: string): Promise<Notification[]> {
   return prisma.$queryRaw<Notification[]>`
-    SELECT id, "userId", type, title, body, read, "createdAt"
+    SELECT id, "userId", type, title, body, read, "createdAt", "noticeId"
     FROM "Notification"
     WHERE "userId" = ${userId}
     ORDER BY "createdAt" DESC

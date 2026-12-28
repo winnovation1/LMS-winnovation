@@ -9,6 +9,7 @@ import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { MAX_UPLOAD_BYTES, validatePdfUpload } from './pdfValidation.js';
 
 /**
  * Class-content file uploads (assignment PDFs, slides, notes, student
@@ -18,7 +19,7 @@ import { ApiError } from '../../utils/ApiError.js';
  * submission. Mounted before the app-wide JSON parser so it can accept
  * bodies larger than that parser's 100 KB default.
  */
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export { MAX_UPLOAD_BYTES } from './pdfValidation.js';
 
 const ALLOWED_EXTENSIONS = [
   'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md',
@@ -29,6 +30,7 @@ const uploadSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   dataBase64: z.string().min(1),
   folder: z.enum(['class-resources', 'assessments', 'submissions']).default('class-resources'),
+  pdfOnly: z.boolean().default(false),
 });
 
 function safeBaseName(fileName: string): { base: string; ext: string } {
@@ -45,7 +47,10 @@ function safeBaseName(fileName: string): { base: string; ext: string } {
 async function upload(req: Request, res: Response): Promise<void> {
   if (!env.cloudinary.cloudName || !env.cloudinary.apiKey || !env.cloudinary.apiSecret) {
     console.error('File storage is not configured (CLOUDINARY_* env vars missing).');
-    throw new ApiError(503, 'File uploads are not configured on this server. Paste a link instead.');
+    throw new ApiError(
+      503,
+      'File uploads are unavailable because Cloudinary storage is not configured on the server. Ask an administrator to configure file storage.'
+    );
   }
 
   const input = uploadSchema.parse(req.body);
@@ -57,6 +62,10 @@ async function upload(req: Request, res: Response): Promise<void> {
   const buffer = Buffer.from(input.dataBase64.replace(/^data:[^;]+;base64,/, ''), 'base64');
   if (buffer.length === 0) throw new ApiError(400, 'The file is empty');
   if (buffer.length > MAX_UPLOAD_BYTES) throw new ApiError(413, 'Files must be 10 MB or smaller');
+  if (input.pdfOnly) {
+    const validationError = validatePdfUpload(input.fileName, buffer);
+    if (validationError) throw new ApiError(400, validationError);
+  }
 
   const publicId = `forge-loom/${input.folder}/${Date.now()}-${base}.${ext}`;
   const result = await new Promise<UploadApiResponse>((resolve, reject) => {

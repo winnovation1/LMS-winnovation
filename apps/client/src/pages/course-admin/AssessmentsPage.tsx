@@ -13,7 +13,15 @@ export function AssessmentsPage() {
   return (
     <div>
       <PageHeader title="Assessments" subtitle="Quizzes, exams and assignments with passing scores, submissions and grading." />
-      <AssessmentsManager courses={courses.filter((c) => c.status !== 'archived')} batches={batches} focusId={params.get('open')} />
+      <AssessmentsManager
+        courses={courses.filter((c) => c.status !== 'archived')}
+        batches={batches}
+        focusId={params.get('open')}
+        initialFilter={params.get('status') === 'pending' ? 'pending' : 'all'}
+        typeFilter={params.get('type') === 'assignment' ? 'assignment' : undefined}
+        classOnly={params.get('source') === 'class'}
+        submissionsOnly={params.get('view') === 'submissions'}
+      />
     </div>
   );
 }

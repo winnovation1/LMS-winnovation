@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -23,7 +23,9 @@ import { TEXTAREA_CLASS } from '../../components/ui/PageHeader';
 import { exportRowsToExcel } from '../../lib/attendanceImport';
 import {
   useAddBatchMembers,
+  useAssignBatchMentor,
   useBatch,
+  useBatchMentorOptions,
   useImportBatchMembers,
   useRemoveBatchMember,
 } from './api';
@@ -47,6 +49,8 @@ interface BatchDetailModalProps {
   candidates?: StudentCandidate[];
   /** Whether unregistered emails may get new student accounts. */
   allowCreateAccounts?: boolean;
+  /** Whether the viewer may assign / change the batch mentor. */
+  canManageMentor?: boolean;
 }
 
 type Tab = 'roster' | 'add';
@@ -59,8 +63,11 @@ export function BatchDetailModal({
   canManageMembers,
   candidates,
   allowCreateAccounts = true,
+  canManageMentor = false,
 }: BatchDetailModalProps) {
   const { data: batch, isLoading, error } = useBatch(batchId);
+  const { data: mentorOptions = [] } = useBatchMentorOptions(batchId, canManageMentor);
+  const assignMentor = useAssignBatchMentor(batchId ?? '');
   const addMembers = useAddBatchMembers(batchId ?? '');
   const importMembers = useImportBatchMembers(batchId ?? '');
   const removeMember = useRemoveBatchMember(batchId ?? '');
@@ -72,7 +79,15 @@ export function BatchDetailModal({
   const [emailText, setEmailText] = useState('');
   const [createMissing, setCreateMissing] = useState(allowCreateAccounts);
   const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
   const [result, setResult] = useState<CohortMembershipResultDto | null>(null);
+  const [mentorId, setMentorId] = useState('');
+  const [mentorError, setMentorError] = useState('');
+
+  useEffect(() => {
+    setMentorId(batch?.mentor?.id ?? '');
+    setMentorError('');
+  }, [batch?.id, batch?.mentor?.id]);
 
   const memberIds = useMemo(() => new Set(batch?.members.map((m) => m.studentId) ?? []), [batch]);
   const rq = rosterQuery.trim().toLowerCase();
@@ -91,11 +106,13 @@ export function BatchDetailModal({
     setEmailText('');
     setResult(null);
     setActionError('');
+    setActionNotice('');
     onClose();
   }
 
   async function run(action: () => Promise<CohortMembershipResultDto>) {
     setActionError('');
+    setActionNotice('');
     setResult(null);
     try {
       setResult(await action());
@@ -150,6 +167,7 @@ export function BatchDetailModal({
   }
 
   const busy = addMembers.isPending || importMembers.isPending;
+  const canAddMembers = canManageMembers && batch?.status === 'active';
 
   return (
     <Modal open={Boolean(batchId)} onClose={close} size="xl">
@@ -167,6 +185,9 @@ export function BatchDetailModal({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-lg font-semibold text-slate-900">{batch.name}</h2>
+                <Badge tone={batch.status === 'active' ? 'green' : 'slate'}>
+                  {batch.status === 'active' ? 'Active' : 'Archived'}
+                </Badge>
                 <Badge tone={PHASE_TONE[batch.phase]}>{PHASE_LABEL[batch.phase]}</Badge>
               </div>
               <p className="text-sm text-slate-500">{batch.collegeName ?? 'College'}</p>
@@ -191,21 +212,59 @@ export function BatchDetailModal({
             </div>
           </div>
 
+          {canManageMentor && (
+            <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3">
+              <label className="min-w-[220px] flex-1 text-xs font-medium text-slate-600">
+                Assigned mentor
+                <select
+                  className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  value={mentorId}
+                  onChange={(event) => setMentorId(event.target.value)}
+                >
+                  <option value="">No mentor assigned</option>
+                  {mentorOptions.map((mentor) => (
+                    <option key={mentor.id} value={mentor.id}>
+                      {mentor.name} · {mentor.email}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                variant="secondary"
+                disabled={assignMentor.isPending || mentorId === (batch.mentor?.id ?? '')}
+                onClick={() => {
+                  setMentorError('');
+                  assignMentor.mutate(mentorId || null, {
+                    onError: (err) => setMentorError(errorText(err, "The mentor assignment couldn't be saved.")),
+                  });
+                }}
+              >
+                {assignMentor.isPending ? 'Saving…' : 'Save mentor'}
+              </Button>
+              {mentorError && <p className="w-full text-xs text-red-600">{mentorError}</p>}
+            </div>
+          )}
+
           {canManageMembers && (
             <Tabs<Tab>
-              tabs={[
-                { value: 'roster', label: `Students (${batch.studentCount})` },
-                { value: 'add', label: 'Add students' },
-              ]}
-              value={tab}
-              onChange={(v) => { setTab(v); setResult(null); setActionError(''); }}
+              tabs={
+                canAddMembers
+                  ? [
+                      { value: 'roster', label: `Students (${batch.studentCount})` },
+                      { value: 'add', label: 'Add students' },
+                    ]
+                  : [{ value: 'roster', label: `Students (${batch.studentCount})` }]
+              }
+              value={canAddMembers ? tab : 'roster'}
+              onChange={(v) => { setTab(v); setResult(null); setActionError(''); setActionNotice(''); }}
             />
           )}
 
-          {actionError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
+          {actionError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
+          {actionNotice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{actionNotice}</p>}
           {result && <ImportResultSummary result={result} />}
 
-          {tab === 'roster' ? (
+          {tab === 'roster' || !canAddMembers ? (
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[200px] flex-1">
@@ -265,6 +324,7 @@ export function BatchDetailModal({
                                 onClick={() => {
                                   if (window.confirm(`Remove ${m.name} from ${batch.name}? Their course progress is kept.`)) {
                                     removeMember.mutate(m.studentId, {
+                                      onSuccess: () => setActionNotice(`${m.name} was removed from the batch.`),
                                       onError: (err) => setActionError(errorText(err, "Couldn't remove the student.")),
                                     });
                                   }

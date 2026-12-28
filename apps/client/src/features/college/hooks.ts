@@ -1,8 +1,6 @@
 
 import {
   useQuery,
-  useMutation,
-  useQueryClient,
 } from '@tanstack/react-query';
 
 import type {
@@ -11,10 +9,6 @@ import type {
 } from '@forge-loom/shared-types';
 
 import { apiRequest } from '../../lib/apiClient';
-import type {
-  BulkEnrollmentApprovalDto,
-  CollegeEnrollmentRequestDto,
-} from '@forge-loom/shared-types';
 
 // College Statistics Type
 export interface CollegeStatisticsDto {
@@ -73,73 +67,16 @@ export interface CollegeCourseAttendanceDto {
   attendancePercentage: number | null;
 }
 
-export function useCollegeAttendanceReport() {
+export function useCollegeAttendanceReport(filter: { courseId?: string; batchId?: string } = {}) {
+  const params = new URLSearchParams(
+    Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1]))
+  ).toString();
   return useQuery({
-    queryKey: ['college', 'attendance-report'],
+    queryKey: ['college', 'attendance-report', filter],
     queryFn: () =>
       apiRequest<{ attendanceReport: CollegeCourseAttendanceDto[] }>(
-        '/api/colleges/mine/attendance'
+        `/api/colleges/mine/attendance${params ? `?${params}` : ''}`
       ).then((response) => response.attendanceReport),
-  });
-}
-
-// Trainer Enrollment Request Types
-export type CollegeEnrollmentRequest = CollegeEnrollmentRequestDto;
-
-// Get Enrollment Requests
-export function useCollegeEnrollmentRequests() {
-  return useQuery({
-    queryKey: ['college', 'enrollment-requests'],
-    queryFn: () =>
-      apiRequest<{ requests: CollegeEnrollmentRequest[] }>(
-        '/api/colleges/mine/enrollment-requests'
-      ).then((response) => response.requests),
-  });
-}
-
-// Approve or Reject Enrollment Request
-export function useDecideCollegeEnrollmentRequest() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      requestId,
-      decision,
-    }: {
-      requestId: string;
-      decision: 'approved' | 'rejected';
-    }) =>
-      apiRequest(
-        `/api/colleges/mine/enrollment-requests/${requestId}/decision`,
-        {
-          method: 'POST',
-          body: { decision },
-        }
-      ),
-
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['college', 'enrollment-requests'],
-      });
-    },
-  });
-}
-
-export function useBulkApproveCollegeEnrollmentRequests() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (requestIds: string[]) =>
-      apiRequest<BulkEnrollmentApprovalDto>(
-        '/api/colleges/mine/enrollment-requests/bulk-approve',
-        {
-          method: 'POST',
-          body: { requestIds },
-        }
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['college', 'enrollment-requests'],
-      });
-    },
+    refetchInterval: 15_000,
   });
 }

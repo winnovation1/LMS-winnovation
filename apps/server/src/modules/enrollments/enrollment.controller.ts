@@ -5,6 +5,8 @@ import { ApiError } from '../../utils/ApiError.js';
 import { createEnrollmentSchema, verifyPaymentSchema } from './enrollment.validation.js';
 import * as enrollmentService from './enrollment.service.js';
 import { toEnrollmentDto } from './enrollment.mapper.js';
+import { courseAdminEnrollmentSchema } from './courseAdminEnrollment.validation.js';
+import { enrollCourseAdminStudents } from './courseAdminEnrollment.service.js';
 
 function requireUser(req: Request) {
   if (!req.user) {
@@ -55,4 +57,11 @@ export async function listMine(req: Request, res: Response): Promise<void> {
   res.json({
     enrollments: rows.map(({ enrollment, course }) => toEnrollmentDto(enrollment, course)),
   });
+}
+
+export async function createCourseAdminEnrollment(req: Request, res: Response): Promise<void> {
+  const viewer = requireUser(req);
+  const input = courseAdminEnrollmentSchema.parse(req.body);
+  const result = await enrollCourseAdminStudents(input, viewer);
+  res.status(201).json({ result });
 }

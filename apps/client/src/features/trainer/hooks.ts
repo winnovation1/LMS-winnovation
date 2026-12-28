@@ -9,15 +9,13 @@ import {
 import type {
   AssessmentDto,
   AssessmentType,
+  ClassQuizQuestionInput,
   CertificateDto,
   CourseDto,
   CourseSessionDto,
   RosterEntryDto,
   TeamDto,
   AttendanceStatus,
-  BulkEnrollmentConfirmDto,
-  BulkEnrollmentPreviewDto,
-  TrainerEnrollmentRequestDto,
 } from '@forge-loom/shared-types';
 
 import { apiRequest } from '../../lib/apiClient';
@@ -27,13 +25,6 @@ export interface SessionAttendanceRecord {
   status: AttendanceStatus;
   markedAt: string;
 }
-
-export interface TrainerCollegeStudent {
-  id: string;
-  email: string;
-}
-
-export type TrainerEnrollmentRequest = TrainerEnrollmentRequestDto;
 
 // Trainer's assigned teams
 export function useMyTeams() {
@@ -57,99 +48,19 @@ export function useTeachingCourses() {
   });
 }
 
-// Active students belonging to trainer's college
-export function useCollegeStudents() {
-  return useQuery({
-    queryKey: ['trainer', 'college-students'],
-    queryFn: () =>
-      apiRequest<{ students: TrainerCollegeStudent[] }>(
-        '/api/courses/students'
-      ).then((r) => r.students),
-  });
-}
-
-// Create trainer enrollment request for an existing student
-export function useCreateTrainerEnrollmentRequest() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      courseId,
-      studentId,
-    }: {
-      courseId: string;
-      studentId: string;
-    }) =>
-      apiRequest<{ request: TrainerEnrollmentRequest }>(
-        `/api/courses/${courseId}/enrollment-requests`,
-        {
-          method: 'POST',
-          body: { studentId },
-        }
-      ).then((r) => r.request),
-
-    onSuccess: (_request, variables) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['trainer', 'roster', variables.courseId],
-      });
-
-      void queryClient.invalidateQueries({
-        queryKey: ['trainer', 'college-students'],
-      });
-    },
-  });
-}
-
-export function usePreviewBulkEnrollmentRequests() {
-  return useMutation({
-    mutationFn: ({ courseId, file }: { courseId: string; file: File }) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      return apiRequest<BulkEnrollmentPreviewDto>(
-        `/api/courses/${courseId}/enrollment-requests/bulk/preview`,
-        {
-          method: 'POST',
-          body: formData,
-        }
-      );
-    },
-  });
-}
-
-export function useConfirmBulkEnrollmentRequests() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      courseId,
-      studentIds,
-    }: {
-      courseId: string;
-      studentIds: string[];
-    }) =>
-      apiRequest<BulkEnrollmentConfirmDto>(
-        `/api/courses/${courseId}/enrollment-requests/bulk/confirm`,
-        {
-          method: 'POST',
-          body: { studentIds },
-        }
-      ),
-    onSuccess: (_result, variables) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['trainer', 'roster', variables.courseId],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['trainer', 'college-students'],
-      });
-    },
-  });
-}
-
 // Real Trainer dashboard data from database
 export function useTrainerDashboardData() {
   const {
     data: courses,
     isLoading: coursesLoading,
   } = useTeachingCourses();
+
+  const { data: stats, isLoading: statsLoading } = useQuery({
+    queryKey: ['trainer', 'dashboard-stats'],
+    queryFn: () => apiRequest<{ stats: { studentsAssigned: number; coursesTeaching: number; sessionsToday: number; pendingGrading: number } }>(
+      '/api/courses/trainer-dashboard-stats'
+    ).then((response) => response.stats),
+  });
 
   const rosterQueries = useQueries({
     queries: (courses ?? []).map((course) => ({
@@ -158,16 +69,6 @@ export function useTrainerDashboardData() {
         apiRequest<{ roster: RosterEntryDto[] }>(
           `/api/courses/${course.id}/roster`
         ).then((r) => r.roster),
-    })),
-  });
-
-  const sessionQueries = useQueries({
-    queries: (courses ?? []).map((course) => ({
-      queryKey: ['trainer', 'sessions', course.id],
-      queryFn: () =>
-        apiRequest<{ sessions: CourseSessionDto[] }>(
-          `/api/courses/${course.id}/sessions`
-        ).then((r) => r.sessions),
     })),
   });
 
@@ -181,35 +82,13 @@ export function useTrainerDashboardData() {
     }))
   );
 
-  const uniqueStudentIds = new Set(
-    students.map((student) => student.studentId)
-  );
-
-  const today = new Date().toDateString();
-
-  const sessionsToday = sessionQueries.reduce((total, query) => {
-    return (
-      total +
-      (query.data ?? []).filter(
-        (session) =>
-          new Date(session.scheduledDate).toDateString() === today &&
-          session.status === 'scheduled'
-      ).length
-    );
-  }, 0);
-
   return {
     courses: courses ?? [],
     students,
-    stats: {
-      studentsAssigned: uniqueStudentIds.size,
-      coursesTeaching: courses?.length ?? 0,
-      sessionsToday,
-    },
+    stats: stats ?? { studentsAssigned: 0, coursesTeaching: 0, sessionsToday: 0, pendingGrading: 0 },
     isLoading:
       coursesLoading ||
-      rosterQueries.some((query) => query.isLoading) ||
-      sessionQueries.some((query) => query.isLoading),
+      statsLoading || rosterQueries.some((query) => query.isLoading),
   };
 }
 
@@ -258,16 +137,20 @@ export function useUpdateSession(courseId: string | undefined) {
       sessionId,
       status,
       cancelReason,
+      scheduledDate,
+      meetingLink,
     }: {
       sessionId: string;
-      status: 'completed' | 'cancelled';
+      status?: 'completed' | 'cancelled';
       cancelReason?: string;
+      scheduledDate?: string;
+      meetingLink?: string | null;
     }) =>
       apiRequest<{ session: CourseSessionDto }>(
         `/api/sessions/${sessionId}`,
         {
           method: 'PATCH',
-          body: { status, cancelReason },
+          body: { status, cancelReason, scheduledDate, meetingLink },
         }
       ).then((r) => r.session),
 
@@ -300,6 +183,8 @@ export function useCreateAssessment(courseId: string | undefined) {
       title: string;
       type: AssessmentType;
       scheduledDate: string;
+      sessionId?: string;
+      topic?: string;
     }) =>
       apiRequest<{ assessment: AssessmentDto }>(
         `/api/courses/${courseId}/assessments`,
@@ -313,6 +198,36 @@ export function useCreateAssessment(courseId: string | undefined) {
       void queryClient.invalidateQueries({
         queryKey: ['course', 'assessments', courseId],
       });
+    },
+  });
+}
+
+export function usePublishClassQuiz(courseId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: {
+      sessionId: string;
+      title?: string;
+      instructions?: string | null;
+      questions: ClassQuizQuestionInput[];
+    }) =>
+      apiRequest<{ assessment: AssessmentDto }>(
+        `/api/assessments/sessions/${input.sessionId}/daily-quiz`,
+        {
+          method: 'POST',
+          body: {
+            title: input.title,
+            instructions: input.instructions,
+            questions: input.questions,
+          },
+        }
+      ).then((response) => response.assessment),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['course', 'assessments', courseId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['assessments'] });
     },
   });
 }

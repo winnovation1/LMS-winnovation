@@ -1,7 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  CollegeAssignmentDto,
+  CollegeAssignmentSummaryDto,
   CollegeAttendanceStudentRowDto,
   CollegeCertificateRowDto,
+  CollegeClassActivityDto,
+  CollegeCourseAttendanceDetailDto,
   CollegeCourseOverviewDto,
   CollegeDashboardSummaryDto,
   CollegeFacultyDetailDto,
@@ -29,6 +33,7 @@ export function useCollegeSummary() {
     queryKey: ['college', 'summary'],
     queryFn: () =>
       apiRequest<{ summary: CollegeDashboardSummaryDto }>('/api/colleges/mine/summary').then((r) => r.summary),
+    refetchInterval: 15_000,
   });
 }
 
@@ -66,16 +71,47 @@ export function useCollegeStudentAttendance(filter: ReportFilter) {
       apiRequest<{ rows: CollegeAttendanceStudentRowDto[] }>(
         `/api/colleges/mine/attendance/students${qs({ ...filter })}`
       ).then((r) => r.rows),
+    refetchInterval: 15_000,
   });
 }
 
-export function useCollegeProgress(filter: ReportFilter) {
+export function useCollegeClassActivity(filter: ReportFilter, enabled = true) {
+  return useQuery({
+    queryKey: ['college', 'class-activity', filter],
+    queryFn: () =>
+      apiRequest<{ courses: CollegeClassActivityDto[] }>(
+        `/api/colleges/mine/class-activity${qs({ ...filter })}`
+      ).then((r) => r.courses),
+    enabled,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useCollegeCourseAttendanceDetails(courseId: string | null, filter: ReportFilter = {}) {
+  return useQuery({
+    queryKey: ['college', 'attendance-course-details', courseId, filter.batchId],
+    queryFn: () => {
+      if (!courseId) {
+        throw new Error('A course is required to load attendance details.');
+      }
+      return apiRequest<{ report: CollegeCourseAttendanceDetailDto }>(
+        `/api/colleges/mine/attendance/courses/${encodeURIComponent(courseId)}${qs({
+          batchId: filter.batchId,
+        })}`
+      ).then((r) => r.report);
+    },
+    enabled: Boolean(courseId),
+  });
+}
+
+export function useCollegeProgress(filter: ReportFilter, enabled = true) {
   return useQuery({
     queryKey: ['college', 'progress', filter],
     queryFn: () =>
       apiRequest<{ rows: CollegeProgressRowDto[] }>(`/api/colleges/mine/progress${qs({ ...filter })}`).then(
         (r) => r.rows
       ),
+    enabled,
   });
 }
 
@@ -86,6 +122,29 @@ export function useCollegeCertificates(filter: ReportFilter) {
       apiRequest<{ certificates: CollegeCertificateRowDto[] }>(
         `/api/colleges/mine/certificates${qs({ ...filter })}`
       ).then((r) => r.certificates),
+  });
+}
+
+export function useCollegeAssignmentSummaries() {
+  return useQuery({
+    queryKey: ['college', 'assignment-summaries'],
+    queryFn: () =>
+      apiRequest<{ courses: CollegeAssignmentSummaryDto[] }>('/api/colleges/mine/assignments').then(
+        (r) => r.courses
+      ),
+  });
+}
+
+export function useCollegeCourseAssignments(courseId: string | null) {
+  return useQuery({
+    queryKey: ['college', 'assignments', courseId],
+    queryFn: () => {
+      if (!courseId) throw new Error('A course is required to load assignments.');
+      return apiRequest<{ assignments: CollegeAssignmentDto[] }>(
+        `/api/colleges/mine/assignments/${encodeURIComponent(courseId)}`
+      ).then((r) => r.assignments);
+    },
+    enabled: Boolean(courseId),
   });
 }
 

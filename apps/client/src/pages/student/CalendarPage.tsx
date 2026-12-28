@@ -105,7 +105,7 @@ interface CalendarCell {
 }
 
 export function CalendarPage() {
-  const { data: initialEntries, isLoading } = useCalendarEntries();
+  const { data: initialEntries, isLoading: eventsLoading } = useCalendarEntries();
 
   // Local state allowing user to add events dynamically
   const [customEntries, setCustomEntries] = useState<CalendarEntry[]>([]);
@@ -284,7 +284,7 @@ export function CalendarPage() {
     }, 3500);
   }
 
-  if (isLoading) {
+  if (eventsLoading) {
     return <PageLoading />;
   }
 
@@ -744,6 +744,7 @@ export function CalendarPage() {
                             <span className="flex items-center gap-1">
                               <MapPin size={12} /> {entry.location}
                             </span>
+                            {entry.link && <a href={entry.link} target="_blank" rel="noreferrer" className="mt-1 rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-700 hover:bg-blue-100" onClick={(event) => event.stopPropagation()}>Join Class</a>}
                           </div>
                         </div>
                       );

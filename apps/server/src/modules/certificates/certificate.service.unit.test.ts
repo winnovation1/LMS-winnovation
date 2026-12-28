@@ -248,7 +248,7 @@ describe('issueCertificate', () => {
 });
 
 describe('issueCertificate eligibility gate', () => {
-  it('refuses an online student who has not finished every lesson, with the reason, before uploading', async () => {
+  it('refuses an online student below 80% progress before uploading', async () => {
     completion.loadCompletion.mockResolvedValue({
       modulesCompleted: 1,
       modulesTotal: 2,

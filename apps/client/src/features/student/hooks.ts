@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../auth/AuthContext';
+import { useInfiniteQuery, useMutation, useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
 import type {
   AssessmentDto,
   AttendanceHistoryEntryDto,
@@ -13,6 +14,7 @@ import type {
   EventDto,
   NotificationDto,
   ProblemStatementDto,
+  StudentCourseClassroomDto,
   TeamSprintsDto,
   VideoProgressDto,
 } from '@forge-loom/shared-types';
@@ -82,6 +84,7 @@ function toCourseSummary(enrollment: EnrollmentDto, index: number): CourseSummar
     id: enrollment.courseId,
     name: enrollment.course?.title ?? 'Course',
     level: 'Beginner',
+    timeSpent: enrollment.course?.timeSpent,
     status: enrollmentStatusToCourseStatus(enrollment.status),
     progressPercent: enrollment.status === 'completed' ? 100 : 0,
     updatedLabel: pending
@@ -114,7 +117,9 @@ function onePerCourse(enrollments: EnrollmentDto[]): EnrollmentDto[] {
 }
 
 export function useStudentCourses() {
-  return useQuery({
+ const { user } = useAuth();
+ const studentId = user?.id;
+ const query = useQuery({
     queryKey: ['student', 'courses'],
     queryFn: async () => {
       try {
@@ -126,6 +131,24 @@ export function useStudentCourses() {
       }
     },
   });
+  const courses = query.data ?? [];
+  const progressQueries = useQueries({
+    queries: courses.map((course) => ({
+      queryKey: ['student', 'course-progress', studentId, course.id],
+      queryFn: () =>
+        apiRequest<{ progress: CourseProgressDto }>(
+        `/api/students/${studentId}/course-progress?courseId=${course.id}`, 
+        ).then((r) => r.progress),
+      enabled: Boolean(studentId),
+    })),
+  });
+  return {
+    ...query,
+    data: courses.map((course, i) => ({
+      ...course,
+      progressPercent: progressQueries[i]?.data?.overallPercent ?? 0,
+    })),
+  };
 }
 
 export const CATALOG_PAGE_SIZE = 12;
@@ -255,26 +278,24 @@ export function useStudentMentor() {
           return {
             name: 'No Mentor Assigned',
             title: 'Book a 1-on-1 session to connect',
-            rating: 0,
-            reviewCount: 0,
             initials: 'MN',
+            bookingId: null,
           };
         }
         const name = first.mentorEmail.split('@')[0] || 'Mentor';
         return {
           name,
           title: '1-on-1 Advisory Mentor',
-          rating: 5.0,
-          reviewCount: res.bookings.length,
           initials: name.slice(0, 2).toUpperCase(),
+          bookingId: first.id,
+          bookingTitle: first.title,
         };
       } catch {
         return {
           name: 'Mentor Advisory',
           title: 'Book a session from Mentor tab',
-          rating: 0,
-          reviewCount: 0,
           initials: 'MA',
+          bookingId: null,
         };
       }
     },
@@ -401,10 +422,11 @@ export function useWeeklyProgress() {
           )
         );
 
-        // Only sessions with attendance marked count (null = not held/marked yet).
-        const records = results
-          .flatMap((r) => r.attendance ?? [])
-          .filter((r) => r.status !== null);
+       // Count completed sessions. A completed session with no marked attendance
+// (null) counts as absent, so it lowers the percentage.
+const records = results
+  .flatMap((r) => r.attendance ?? [])
+  .filter((r) => r.status !== null || r.session.status === 'completed');
         const percentOf = (rows: typeof records) =>
           rows.length > 0
             ? Math.round((rows.filter((r) => r.status === 'present').length / rows.length) * 100)
@@ -871,7 +893,6 @@ export function useCreateBooking() {
     },
   });
 }
-
 export function useRescheduleBooking() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -944,8 +965,9 @@ type CalendarEntryItem = {
   timeLabel: string;
   location: string;
   date: string;
-  category: 'event';
+  category: 'event' | 'course';
   categoryLabel: string;
+  link?: string;
 };
 function eventToCalendarEntry(e: EventDto): CalendarEntryItem {
   const start = new Date(e.scheduledAt);
@@ -967,13 +989,34 @@ export function useCalendarEntries() {
   return useQuery({
     queryKey: ['student', 'calendar-entries'],
     queryFn: async () => {
-      try {
-        const r = await apiRequest<{ events: EventDto[] }>('/api/events');
-        return (r.events ?? []).map(eventToCalendarEntry);
-      } catch (err) {
-        console.warn('Could not fetch calendar events:', err);
-        return [] as CalendarEntryItem[];
-      }
+      const [eventResult, classroomResult] = await Promise.allSettled([
+        apiRequest<{ events: EventDto[] }>('/api/events'),
+        apiRequest<{ courses: StudentCourseClassroomDto[] }>('/api/students/me/classroom'),
+      ]);
+      const events = eventResult.status === 'fulfilled' ? eventResult.value.events.map(eventToCalendarEntry) : [];
+      const classes: CalendarEntryItem[] = classroomResult.status === 'fulfilled'
+        ? classroomResult.value.courses.flatMap((course) => course.sessions
+            .filter(({ session }) => session.status !== 'cancelled')
+            .map(({ session }) => {
+              const start = new Date(session.scheduledDate);
+              const end = session.endsAt ? new Date(session.endsAt) : null;
+              const pad = (n: number) => String(n).padStart(2, '0');
+              return {
+                id: session.id,
+                title: session.title ?? `Day ${session.dayNumber}`,
+                subtitle: `${course.courseTitle}${session.batchName ? ` · ${session.batchName}` : ''}${session.description ? ` · ${session.description}` : ''}`,
+                timeLabel: `${start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${end ? ` – ${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`,
+                location: session.mode === 'offline'
+                  ? 'In person'
+                  : session.meetingPlatform?.replaceAll('_', ' ') ?? 'Online',
+                date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+                category: 'course',
+                categoryLabel: 'Class',
+                link: session.meetingLink ?? undefined,
+              };
+            }))
+        : [];
+      return [...events, ...classes];
     },
   });
 }

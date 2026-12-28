@@ -44,7 +44,7 @@ describe('evaluateEligibility', () => {
       ...overrides,
     });
 
-  it('online: eligible once every lesson is complete', () => {
+  it('online: eligible at 80% progress and above', () => {
     expect(online()).toEqual({ status: 'eligible', policy: 'online_all_lessons', reasons: [] });
   });
 
@@ -52,12 +52,16 @@ describe('evaluateEligibility', () => {
     expect(online({ enrollmentStatus: 'completed' }).status).toBe('eligible');
   });
 
-  it('online: not eligible with lessons remaining, and says how many', () => {
+  it('online: not eligible below 80% progress, and says how many', () => {
     expect(online({ completion: HALF })).toEqual({
       status: 'not_eligible',
       policy: 'online_all_lessons',
-      reasons: ['1 of 2 lessons completed — every lesson must be finished first.'],
+      reasons: ['1 of 2 lessons completed (50%) - at least 80% course progress is required.'],
     });
+  });
+
+  it('online: exactly 80% is eligible', () => {
+    expect(online({ completion: { modulesCompleted: 4, modulesTotal: 5, percent: 80, isComplete: false } }).status).toBe('eligible');
   });
 
   it('online: a course with no lessons is never eligible', () => {
@@ -124,7 +128,7 @@ describe('evaluateEligibility', () => {
       expect(offline(attendance(3, 5))).toEqual({
         status: 'not_eligible',
         policy: 'offline_attendance',
-        reasons: ['Attended 3 of 5 held sessions (60%) — at least 80% is required.'],
+        reasons: ['Attended 3 of 5 held sessions (60%) - at least 80% course progress is required.'],
       });
     });
 

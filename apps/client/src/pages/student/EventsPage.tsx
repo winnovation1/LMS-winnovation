@@ -6,7 +6,7 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs } from '../../components/ui/Tabs';
 import { Button } from '../../components/ui/Button';
-
+import { EventsGallery } from '../../components/events/EventsGallery';
 type TabValue = 'all' | EventStatus;
 
 const TABS: { value: TabValue; label: string }[] = [
@@ -188,6 +188,7 @@ export function EventsPage() {
           </Card>
         )}
       </div>
+      <EventsGallery />
     </div>
   );
 }

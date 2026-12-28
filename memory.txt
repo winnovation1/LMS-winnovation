@@ -88,8 +88,18 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 
 **Requested:** Connect the frontend and backend, then run the app.
 **Delivered:** Confirmed the client already targets `http://localhost:4000`; frontend remains available on port 5173. Generated the missing Prisma client. Backend startup then exposed an invalid PostgreSQL URL format in `apps/server/.env.local`; the temporary dev server was stopped. An unrelated trailing-whitespace change in `apps/server/.env.example` was left untouched.
-**Open questions / next steps:** Correct `DATABASE_URL` locally so it starts with `postgresql://` or `postgres://`, then retry backend startup and verify API health/CORS. Docker engine is unavailable; local S3/MinIO is not running.
+**Open questions / next steps:** Correct `DATABASE_URL` locally so it starts with `postgresql://` or `postgres://`, then retry backend startup and verify API health/CORS. Docker engine is unavailable; local S3/MinIO is not run
+## 2026-12-12 — Application running locally
 
+**Requested:** Run the application quickly.
+**Delivered:** Started the full Vite/Express stack with `npm run dev`. Frontend is live at `http://localhost:5173`; backend health is live at `http://localhost:4000/health`. Corrected local `CLIENT_ORIGIN` to `http://localhost:5173` so auth refresh/CORS matches the Vite origin. No source code changes made.
+**Open questions / next steps:** Docker Desktop/Linux engine remains stopped, so local PostgreSQL/Redis/MinIO containers are not used; the app is configured to use hosted Neon/Redis services. Local S3/MinIO-dependent flows remain dependent on external/local service availability.
+
+## 2026-12-17 — Conflict resolution and end-to-end verification
+
+**Requested:** Complete and verify the app end-to-end.
+**Delivered:** Resolved the remaining student `CoursesPage` and `TrackerPage` merge conflicts, refreshed the generated Prisma client, and ran monorepo typecheck/build successfully. Resolved the existing lint errors and updated stale server unit mocks. Client unit tests pass 87/87 and server unit tests pass 262/262. Lint has only 5 existing React Hook/Fast Refresh warnings and no errors. Started the full Vite/Express stack; backend health is live at `http://localhost:4000/health` and frontend is live at `http://localhost:5173`. Browser-verified registration/login redirects, Student Home, Courses, and Progress Tracker. Created a temporary browser test account (`copilot-test@forgeloom.dev`) in the configured database for verification.
+**Open questions / next steps:** The seeded `student1@forgeloom.dev` login did not exist or was invalid in the currently configured database, while registration/login worked with a newly created account. Integration tests still require `DATABASE_URL` pointing explicitly at `forgeloom_test`; Docker/Postgres test infrastructure was not available in this session. Real Razorpay and S3/MinIO external flows remain environment-depende
 ## 2026-12-11 — Full database reset & realistic reseed (Vansh)
 
 **Requested:** Clear the entire (shared Neon) database and reseed realistic data for every module (Kriti, Poonam, Anurag and Vansh), keeping the existing certificate format, replacing student1/mentor1-style accounts with real-world names, and listing all logins.
@@ -117,4 +127,105 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 
 **Requested:** Implement the College Admin Implementation Plan (sidebar of dedicated pages, compact dashboard per mockup, fixes to existing actions) in the same branch; also fix teammates' local errors.
 **Delivered:** `npm run db:migrate` (loads .env.local; baselines db-push databases on P3005) + clear startup errors; typecheck builds shared-types first. College API: /api/colleges/mine/{summary,students,faculty-details,courses,attendance/students,progress,certificates}, all server-scoped to the admin's college. Enrollment decisions are atomic (concurrent approvals → one 200 + 409s), session generation after approval is best effort, student/trainer/admin notifications (migration 20261211130000), ?status filter, student names. Attendance returns null (Not recorded / N/A online) instead of 0%. UI: Dashboard (KPIs, active batches, pending requests with approve/reject, attendance overview, placements, independent loading/error per section), Students (search, course/batch filters, pagination, profile), Batches (read-only), Courses, Trainers & Mentors, Enrollment Requests (tabs + history), Attendance (course- and student-wise, refresh, Excel), Progress Reports, Certificates (verify links + awaiting list), Teams, Events. College Admin no longer manages batch members (role boundaries). New college.test.ts; server 25/25, client 87/87.
-**Open (team decisions from the plan):** who approves new Trainer/Mentor/College Admin accounts (status is shown as verified/unverified, no approval flow yet); trainer-requested enrollments stay free; "active student" = has an active/completed enrollment; one course/trainer/mentor per batch.
+**Open (team decisions from the plan):** who approves new Trainer/Mentor/College Admin accounts (status is shown as verified/unverified, no approval flow yet); trainer-requested enrollments stay free; "active student" = has an active/completed enrollment; one course/trainer/mentor per batch
+
+## 2026-12-17 — Running the connected app
+
+**Requested:** Run the complete app and connect frontend/backend.
+**Delivered:** Confirmed the Vite frontend is responsive at `http://localhost:5173` (HTTP 200) and Express API at `http://localhost:4000` (`/health` returns `ok`). Verified the frontend registration flow loads college options from the API; an unauthenticated catalog request reaches the API and correctly returns 401. Left the full stack running.
+**Open questions / next steps:** Docker is unavailable; the server relies on configured hosted database/Redis services for functionality beyond health checks.
+
+## 2026-12-20 — Local stack launch
+
+**Requested:** Run this project.
+**Delivered:** Installed/restored npm dependencies, ran `npm run db:migrate` successfully against the configured Neon database, generated Prisma Client, and started `npm run dev`. Vite frontend is live at `http://localhost:5173` (HTTP 200) and Express backend health is live at `http://localhost:4000/health` (`{"status":"ok"}`). The backend and frontend processes remain running in the background.
+**Open questions / next steps:** Docker Desktop/Linux engine was unavailable, so local PostgreSQL, Redis, and MinIO containers were not started; the server uses the hosted database/Redis settings in `apps/server/.env.local`. Payment and local object-storage flows may require their external credentials/services.
+
+## 2026-12-20 — Student dashboard render error
+
+**Requested:** Diagnose and quickly fix the student dashboard error shown in the screenshot.
+**Delivered:** Removed an orphaned `useFeaturedEvent()` invocation from `apps/client/src/pages/student/HomePage.tsx`; the event card already derives its data from calendar/events hooks. This invocation caused `ReferenceError: useFeaturedEvent is not defined`, preventing the shared student layout from rendering. Client TypeScript and production build pass; frontend route and API health endpoint return HTTP 200.
+**Open questions / next steps:** Refresh the browser tab to load the updated HMR module.
+
+## 2026-12-23 — Run project
+
+**Requested:** Run the project properly.
+**Delivered:** Confirmed the existing Vite client (`http://localhost:5173`) and Express API (`http://localhost:4000/health`) were running and returned HTTP 200; confirmed a read-only Prisma query connects to the configured Neon database; `npm run typecheck` passed across all workspaces. No application source files were changed or database rows modified.
+**Open questions / next steps:** File uploads still need Cloudinary configuration; external services and authenticated user flows were not exercised in this startup check.
+
+## 2026-12-23 — College Admin faculty, attendance, and progress update
+
+**Requested:** Implement the supplied College Admin faculty, attendance, and progress prompt and ZIP pack.
+**Delivered:** Kept faculty read-only; enhanced attendance and progress report UX/Excel exports; added a college-scoped read-only class activity/submission API (`GET /api/colleges/mine/attendance/activity`) and DTO; applied batch and completed-session scoping to attendance reports. No database schema changes or migration. Validation: workspace typecheck passed; focused server unit tests passed (7/7); client export tests passed (3/3); client production build passed. Added integration assertions for faculty scope/read-only routes, but did not run database integration tests.
+**Open questions / next steps:** Run `apps/server/src/__tests__/college.test.ts` against a separately configured test database and manually verify the College Admin screens with seeded course/session/submission data.
+
+## 2026-12-23 — App runtime check
+
+**Requested:** Run the app fully.
+**Delivered:** Confirmed the existing Vite client and Express API are running on localhost ports 5173 and 4000. Client returned HTTP 200; `/health` returned HTTP 200 with `{"status":"ok"}`; College attendance activity route returned 401 unauthenticated, confirming it is mounted and enforcing auth. Server startup waits for Prisma to connect before listening.
+**Open questions / next steps:** Sign in with an application account for role-based UI verification; authenticated/manual flows were not exercised in this check.
+
+## 2026-12-23 — College Admin attendance and progress reports
+
+**Requested:** Complete the College Admin attendance, faculty directory, and progress report implementation.
+**Delivered:** Added day-wise, completed-session attendance detail and export; expanded course/batch progress details with persisted assignment, assessment, enrollment, and faculty-mapping data; scoped class activity and submissions to the College Admin's college/course/batch. Added `GET /api/colleges/mine/attendance/courses/:courseId?batchId=`. No database schema changes or migrations. Validation: workspace typecheck passed; server unit suite 284/284; client unit suite 89/89; client production build passed; frontend and API returned HTTP 200 and protected attendance API returned 401 unauthenticated.
+**Open questions / next steps:** Database integration tests were not run because no isolated test database was confirmed; perform an authenticated seeded-data browser check.
+
+## 2026-12-17 — Trainer scheduling and daily MCQ quiz
+
+**Requested:** Schedule trainer-led classes and add one five-question, four-option, automatically scored quiz per ended class.
+**Delivered:** Reused CourseSession and Assessment/AssessmentSubmission; added class scheduling details and quiz linkage, trainer publishing/results, student attempts, and single-attempt scoring.
+**Verification:** Shared-types, typechecks and unit suites passed at implementation time. The daily quiz migration was pending until the 2026-12-19 fix below.
+
+## 2026-12-18 — Classwork, student classroom and admin integration
+
+**Requested:** Add PDF assignments, written student responses, trainer grading and role-scoped College/Course Admin visibility without duplicating existing systems.
+**Delivered:** Added class-linked PDF assignment workflow and student classroom reporting, reusing sessions, assessment submissions, attendance, cohorts and notifications. The classwork migration changes assessment uniqueness to one assessment per class and type. No migration had been deployed at this checkpoint.
+**Verification:** Shared-types, Prisma generation, server/client typechecks and the then-current unit suites passed; no database reset, seed or record deletion.
+
+## 2026-12-19 — College attendance and PDF publishing fixes
+
+**Requested:** Trace and fix College Admin attendance mismatches and trainer PDF-assessment publishing.
+**Delivered:** Scoped College attendance reports to enrolled student/course pairs and completed sessions; excluded canceled/unheld sessions from attendance figures; added batch filtering to the course-wise report; made attendance upserts and session completion atomic; refreshed College attendance/dashboard queries every 15 seconds. Added focused attendance tests.
+**PDF root cause:** The configured database had the existing daily-quiz and classwork migrations pending, leaving class-linked Assessment fields/indexes unavailable. Applied those two existing migrations; status now reports the database up to date. No migration files were added and no data rows were deleted.
+**Verification:** Shared-types build; server/client TypeScript checks; server unit tests 293/293; client unit tests 87/87; API health returned 200. Prisma client generation after migration hit Windows `EPERM` because the running server held the query-engine DLL; the existing generated client was verified to contain `Assessment.courseSessionId` and `AssessmentQuestion`, and both typechecks passed.
+**Open questions / manual verification:** The authenticated trainer/student/College Admin workflows could not be exercised in the browser because no authenticated session was available. The workspace env files checked here lack Cloudinary credentials; unless runtime environment variables supply them, `/api/uploads` returns 503. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the server runtime, restart, then verify upload/publish/submit/grading with authorized accounts.
+
+## 2026-12-19 — PDF upload error message
+
+**Requested:** Diagnose the Trainer Panel's generic PDF assignment publishing failure without replacing the assessment system.
+**Findings:** The modal posts base64 JSON to `/api/uploads` before creating an assessment; this matches the upload router and is not multipart/multer. The workspace environment lacks Cloudinary configuration, and the shared formatter hid 5xx server messages behind the generic fallback.
+**Delivered:** The modal now displays server 5xx messages; the upload configuration error tells admins to configure server storage instead of suggesting a link field the modal does not provide. Added focused client tests.
+**Verification:** Server and client TypeScript checks passed; all 89 client unit tests passed; `git diff --check` passed.
+**Open question:** Cloudinary credentials must be configured in the server runtime before PDF uploads can succeed. No authenticated request/log capture was available, so the 503 was identified from the configured environment and upload guard, not reproduced with a trainer session.
+
+## 2026-12-19 — Course Admin batch management integration
+
+**Requested:** Implement the approved batch management workflow across Course Admin, Mentor, Student, Trainer and College Admin while reusing the existing Cohort, CohortMember, Enrollment, session, attendance, assessment and notification systems.
+**Delivered:** Added Course Admin batch create/edit/archive and roster management, authorized cohort APIs, same-college assignment validation, transactional membership/enrollment updates, notifications, cross-panel query refreshes and a persisted active/archived status with additive migration `20261219120000_cohort_lifecycle`. Hardened updates to re-read the batch and current membership inside the serializable transaction.
+**Verification:** Shared-types build, server TypeScript check, client production build, server unit tests (293/293), client unit tests (89/89) and `git diff --check` passed. The database-backed batch integration test was not run because `DATABASE_URL` is unset; the migration remains unapplied and authenticated browser workflows remain unverified. No database reset or seed was run.
+
+## 2026-12-19 — Batch creation failure fix
+
+**Requested:** Diagnose and fix Course Admin batch creation failing with a generic error.
+**Root cause / delivered:** The configured database had the already-created `20261219120000_cohort_lifecycle` migration pending. Batch creation writes `Cohort.status`, so the missing database column caused the Prisma missing-column path; the server returned a safe 503, but the client masked all 5xx messages with its generic fallback. Applied only that additive migration (no data reset/deletion) and changed API error formatting to display safe server messages while retaining the generic fallback for `Internal server error`. Added focused client error-format tests.
+**Verification:** Migration status is up to date; shared-types build, server/client TypeScript checks, client production build, 92 client unit tests and `git diff --check` passed. Could not capture an authenticated failing POST or run the database-backed batch test: the browser has no Course Admin session and the configured database is not an isolated `forgeloom_test` database. End-to-end creation and role-panel refresh remain unverified.
+
+## 2026-12-19 — Reviewed integration pack follow-up
+
+**Requested:** Review the supplied end-to-end integration pack and repair the reported post-commit batch/session failure window without replacing existing systems.
+**Delivered:** Made `ensureSessionsForCourse` accept a transaction client and moved offline session generation into the same serializable transaction as batch creation, course reassignment, membership additions and imports. Extended the batch integration test to create an offline-course batch and assert its session exists.
+**Verification:** Shared-types build; server/client TypeScript checks; full `npm run build`; server unit tests (293/293); client unit tests (92/92); targeted ESLint; and `git diff --check` passed. Did not run root `npm test` or the database-backed batch integration test because the configured DB is not the isolated test database; did not run authenticated browser workflows. No migration was applied in this follow-up.
+**Security note:** The supplied audit report warns that the source ZIP may have included `.env` and `.env.local`; if those files contained real credentials, rotate them.
+
+## 2026-12-28 — All open branches merged through `All-merge-check`
+
+**Requested:** Merge every branch with new work (vansh, poonam-student-fixes, madhavi, anurag_work, poonam-shukl) safely into `All-merge-check`, then into `main`.
+**Delivered / decisions:**
+- madhavi and anurag_work had both built class scheduling and class quizzes. Both flows are kept on one service: quiz questions may be stored inline (`Assessment.quizQuestions`) or as `AssessmentQuestion` rows, with one submission and scoring path and one attempt. Work published from a finished class is locked; assignments planned with a topic stay editable.
+- A student gets one `class_scheduled` notice per class (dedupe key `class:<sessionId>:<studentId>`). Saving a class without changing it sends nothing. Batch-only classes and their joining links are visible to that batch only.
+- Enrollment is done by the Course Admin. Trainers can no longer create enrollment requests, but the College Admin review page stays so that pending requests can be decided.
+- Certificates are issued automatically at 80%. For offline courses the rule from `main` was kept: nothing is issued while sessions are still scheduled.
+- `memory.txt` history was kept in full. Context dump files and `.vscode` settings from anurag_work were left out.
+**Verification:** Server and client typechecks, 98 client and 338 server unit tests, 27 integration tests on a throwaway local database, production build, migration of a `main` database and of a `db push` database with no schema drift, and a browser pass over 62 pages in all 12 roles.
+**Next steps:** Run `npm run db:migrate` on the hosted database (the Render build does not run migrations). If it reports `column "courseSessionId" already exists`, the database has 20261220120000 without the 20261217–20261219 migrations: stop and fix the history by hand, never reset. Set the Cloudinary variables for PDF uploads. Replace the placeholder achievers and gallery photos on the student Home and Events pages.

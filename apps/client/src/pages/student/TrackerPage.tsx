@@ -32,9 +32,7 @@ function CourseVideoStat({ courseId }: { courseId: string }) {
   const videos = data ?? [];
   const completed = videos.filter((v) => v.completed).length;
   const avg = videos.length > 0 ? Math.round(videos.reduce((sum, v) => sum + v.percentWatched, 0) / videos.length) : 0;
-  if (videos.length === 0) return
-  <span className="text-slate-500
-  text-xs">No videos yet</span>;
+  if (videos.length === 0) return <span className="text-slate-500 text-xs">No videos yet</span>;
   return <span className="text-slate-500 text-xs">Videos: {completed} completed, avg {avg}%</span>;
 }
 function CourseProgressBar({ courseId }: { courseId: string }) {
@@ -434,7 +432,7 @@ export function TrackerPage() {
                 <div className="flex items-center justify-between md:justify-end gap-5 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
                     <FileText size={13} className="text-slate-400" />
-                    <span>
+                    <span className="flex items-center gap-2">
                       <CourseLessonStat courseId={course.id} />Lessons
                       <CourseVideoStat
                         courseId={course.id} />

@@ -80,8 +80,23 @@ export interface CourseAdminCourseDto extends CourseDto {
 /** An assignable trainer for the course editor's dropdown. */
 export interface TrainerOptionDto {
   id: string;
+  name: string;
   email: string;
   collegeName?: string;
+}
+
+/** Accurate, owner-scoped figures for the Course Admin dashboard. */
+export interface CourseAdminDashboardStatsDto {
+  courses: number;
+  activeBatches: number;
+  studentsEnrolled: number;
+  completionPercent: number;
+  toGrade: number;
+  completedClasses: number;
+  scheduledClasses: number;
+  classAssignments: number;
+  classSubmissions: number;
+  classWorkToGrade: number;
 }
 
 export type CatalogSort = 'newest' | 'price_asc' | 'price_desc' | 'title_asc' | 'duration_asc';

@@ -38,7 +38,7 @@ export function BatchList({
       (b.course?.title.toLowerCase().includes(q) ?? false) ||
       (b.trainer?.name.toLowerCase().includes(q) ?? false) ||
       (b.collegeName?.toLowerCase().includes(q) ?? false);
-    const st = batchStatus(b.startDate, b.endDate).label.toLowerCase();
+    const st = batchStatus(b.startDate, b.endDate, new Date(), b.status).label.toLowerCase();
     return matches && (status === 'all' || st === status);
   });
 
@@ -65,6 +65,7 @@ export function BatchList({
           <option value="running">Running</option>
           <option value="upcoming">Upcoming</option>
           <option value="ended">Ended</option>
+          <option value="archived">Archived</option>
         </select>
       </div>
 
@@ -75,7 +76,7 @@ export function BatchList({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((b) => {
-            const st = batchStatus(b.startDate, b.endDate);
+            const st = batchStatus(b.startDate, b.endDate, new Date(), b.status);
             return (
               <div
                 key={b.id}

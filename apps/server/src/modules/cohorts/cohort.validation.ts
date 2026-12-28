@@ -14,6 +14,7 @@ export const createCohortSchema = z
     description: z.string().max(1000).nullable().optional(),
     startDate: isoDate,
     endDate: isoDate,
+    status: z.enum(['active', 'archived']).default('active'),
     courseId: optionalId,
     trainerId: optionalId,
     mentorId: optionalId,
@@ -30,6 +31,7 @@ export const updateCohortSchema = z.object({
   description: z.string().max(1000).nullable().optional(),
   startDate: isoDate.optional(),
   endDate: isoDate.optional(),
+  status: z.enum(['active', 'archived']).optional(),
   courseId: optionalId,
   trainerId: optionalId,
   mentorId: optionalId,
@@ -37,6 +39,10 @@ export const updateCohortSchema = z.object({
 
 export const updateCohortPhaseSchema = z.object({
   phase: z.enum(['activation', 'bootcamp', 'citadel']),
+});
+
+export const assignCohortMentorSchema = z.object({
+  mentorId: z.string().min(1).nullable(),
 });
 
 export const addCohortMembersSchema = z.object({
@@ -54,5 +60,6 @@ export const importCohortMembersSchema = z.object({
 export type CreateCohortInput = z.infer<typeof createCohortSchema>;
 export type UpdateCohortInput = z.infer<typeof updateCohortSchema>;
 export type UpdateCohortPhaseInput = z.infer<typeof updateCohortPhaseSchema>;
+export type AssignCohortMentorInput = z.infer<typeof assignCohortMentorSchema>;
 export type AddCohortMembersInput = z.infer<typeof addCohortMembersSchema>;
 export type ImportCohortMembersInput = z.infer<typeof importCohortMembersSchema>;

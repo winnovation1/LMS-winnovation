@@ -5,20 +5,21 @@ import { authorize } from '../../middleware/authorize.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   addMembers,
+  assignMentor,
   advancePhase,
   create,
   getOne,
   importMembers,
   list,
+  listMentorCandidates,
+  options,
   remove,
   removeMember,
   update,
 } from './cohort.controller.js';
 
-// Batches are stored as cohorts. Super Admin (Forge Admin) owns their
-// lifecycle; every other role reads only the batches it is part of (scoping
-// lives in cohort.service#visibleCohortsWhere). Students can be added by the
-// Super Admin or the batch trainer; College Admins only read batches.
+// Batches are stored as cohorts. Course Admin mutations are additionally
+// constrained to courses owned by that admin in cohort.service.
 export const cohortRouter = Router();
 
 const READERS = [
@@ -29,12 +30,26 @@ const READERS = [
   Role.CourseAdmin,
   Role.Student,
 ];
-const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.Trainer];
+const BATCH_MANAGERS = [Role.ForgeAdmin, Role.CourseAdmin];
+const MEMBER_MANAGERS = [Role.ForgeAdmin, Role.CourseAdmin];
 
-cohortRouter.post('/', authenticate, authorize(Role.ForgeAdmin), asyncHandler(create));
+cohortRouter.get('/options', authenticate, authorize(Role.CourseAdmin), asyncHandler(options));
+cohortRouter.post('/', authenticate, authorize(...BATCH_MANAGERS), asyncHandler(create));
 cohortRouter.get('/', authenticate, authorize(...READERS), asyncHandler(list));
 cohortRouter.get('/:id', authenticate, authorize(...READERS), asyncHandler(getOne));
-cohortRouter.patch('/:id', authenticate, authorize(Role.ForgeAdmin), asyncHandler(update));
+cohortRouter.get(
+  '/:id/mentor-candidates',
+  authenticate,
+  authorize(Role.ForgeAdmin, Role.CourseAdmin),
+  asyncHandler(listMentorCandidates)
+);
+cohortRouter.patch(
+  '/:id/mentor',
+  authenticate,
+  authorize(Role.ForgeAdmin, Role.CourseAdmin),
+  asyncHandler(assignMentor)
+);
+cohortRouter.patch('/:id', authenticate, authorize(...BATCH_MANAGERS), asyncHandler(update));
 cohortRouter.delete('/:id', authenticate, authorize(Role.ForgeAdmin), asyncHandler(remove));
 cohortRouter.patch(
   '/:id/phase',
