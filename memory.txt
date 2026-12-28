@@ -170,3 +170,50 @@ All 10 phases shipped and were the live, working app as of 2026-08-29. Establish
 **Requested:** Complete the College Admin attendance, faculty directory, and progress report implementation.
 **Delivered:** Added day-wise, completed-session attendance detail and export; expanded course/batch progress details with persisted assignment, assessment, enrollment, and faculty-mapping data; scoped class activity and submissions to the College Admin's college/course/batch. Added `GET /api/colleges/mine/attendance/courses/:courseId?batchId=`. No database schema changes or migrations. Validation: workspace typecheck passed; server unit suite 284/284; client unit suite 89/89; client production build passed; frontend and API returned HTTP 200 and protected attendance API returned 401 unauthenticated.
 **Open questions / next steps:** Database integration tests were not run because no isolated test database was confirmed; perform an authenticated seeded-data browser check.
+
+## 2026-12-17 — Trainer scheduling and daily MCQ quiz
+
+**Requested:** Schedule trainer-led classes and add one five-question, four-option, automatically scored quiz per ended class.
+**Delivered:** Reused CourseSession and Assessment/AssessmentSubmission; added class scheduling details and quiz linkage, trainer publishing/results, student attempts, and single-attempt scoring.
+**Verification:** Shared-types, typechecks and unit suites passed at implementation time. The daily quiz migration was pending until the 2026-12-19 fix below.
+
+## 2026-12-18 — Classwork, student classroom and admin integration
+
+**Requested:** Add PDF assignments, written student responses, trainer grading and role-scoped College/Course Admin visibility without duplicating existing systems.
+**Delivered:** Added class-linked PDF assignment workflow and student classroom reporting, reusing sessions, assessment submissions, attendance, cohorts and notifications. The classwork migration changes assessment uniqueness to one assessment per class and type. No migration had been deployed at this checkpoint.
+**Verification:** Shared-types, Prisma generation, server/client typechecks and the then-current unit suites passed; no database reset, seed or record deletion.
+
+## 2026-12-19 — College attendance and PDF publishing fixes
+
+**Requested:** Trace and fix College Admin attendance mismatches and trainer PDF-assessment publishing.
+**Delivered:** Scoped College attendance reports to enrolled student/course pairs and completed sessions; excluded canceled/unheld sessions from attendance figures; added batch filtering to the course-wise report; made attendance upserts and session completion atomic; refreshed College attendance/dashboard queries every 15 seconds. Added focused attendance tests.
+**PDF root cause:** The configured database had the existing daily-quiz and classwork migrations pending, leaving class-linked Assessment fields/indexes unavailable. Applied those two existing migrations; status now reports the database up to date. No migration files were added and no data rows were deleted.
+**Verification:** Shared-types build; server/client TypeScript checks; server unit tests 293/293; client unit tests 87/87; API health returned 200. Prisma client generation after migration hit Windows `EPERM` because the running server held the query-engine DLL; the existing generated client was verified to contain `Assessment.courseSessionId` and `AssessmentQuestion`, and both typechecks passed.
+**Open questions / manual verification:** The authenticated trainer/student/College Admin workflows could not be exercised in the browser because no authenticated session was available. The workspace env files checked here lack Cloudinary credentials; unless runtime environment variables supply them, `/api/uploads` returns 503. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the server runtime, restart, then verify upload/publish/submit/grading with authorized accounts.
+
+## 2026-12-19 — PDF upload error message
+
+**Requested:** Diagnose the Trainer Panel's generic PDF assignment publishing failure without replacing the assessment system.
+**Findings:** The modal posts base64 JSON to `/api/uploads` before creating an assessment; this matches the upload router and is not multipart/multer. The workspace environment lacks Cloudinary configuration, and the shared formatter hid 5xx server messages behind the generic fallback.
+**Delivered:** The modal now displays server 5xx messages; the upload configuration error tells admins to configure server storage instead of suggesting a link field the modal does not provide. Added focused client tests.
+**Verification:** Server and client TypeScript checks passed; all 89 client unit tests passed; `git diff --check` passed.
+**Open question:** Cloudinary credentials must be configured in the server runtime before PDF uploads can succeed. No authenticated request/log capture was available, so the 503 was identified from the configured environment and upload guard, not reproduced with a trainer session.
+
+## 2026-12-19 — Course Admin batch management integration
+
+**Requested:** Implement the approved batch management workflow across Course Admin, Mentor, Student, Trainer and College Admin while reusing the existing Cohort, CohortMember, Enrollment, session, attendance, assessment and notification systems.
+**Delivered:** Added Course Admin batch create/edit/archive and roster management, authorized cohort APIs, same-college assignment validation, transactional membership/enrollment updates, notifications, cross-panel query refreshes and a persisted active/archived status with additive migration `20261219120000_cohort_lifecycle`. Hardened updates to re-read the batch and current membership inside the serializable transaction.
+**Verification:** Shared-types build, server TypeScript check, client production build, server unit tests (293/293), client unit tests (89/89) and `git diff --check` passed. The database-backed batch integration test was not run because `DATABASE_URL` is unset; the migration remains unapplied and authenticated browser workflows remain unverified. No database reset or seed was run.
+
+## 2026-12-19 — Batch creation failure fix
+
+**Requested:** Diagnose and fix Course Admin batch creation failing with a generic error.
+**Root cause / delivered:** The configured database had the already-created `20261219120000_cohort_lifecycle` migration pending. Batch creation writes `Cohort.status`, so the missing database column caused the Prisma missing-column path; the server returned a safe 503, but the client masked all 5xx messages with its generic fallback. Applied only that additive migration (no data reset/deletion) and changed API error formatting to display safe server messages while retaining the generic fallback for `Internal server error`. Added focused client error-format tests.
+**Verification:** Migration status is up to date; shared-types build, server/client TypeScript checks, client production build, 92 client unit tests and `git diff --check` passed. Could not capture an authenticated failing POST or run the database-backed batch test: the browser has no Course Admin session and the configured database is not an isolated `forgeloom_test` database. End-to-end creation and role-panel refresh remain unverified.
+
+## 2026-12-19 — Reviewed integration pack follow-up
+
+**Requested:** Review the supplied end-to-end integration pack and repair the reported post-commit batch/session failure window without replacing existing systems.
+**Delivered:** Made `ensureSessionsForCourse` accept a transaction client and moved offline session generation into the same serializable transaction as batch creation, course reassignment, membership additions and imports. Extended the batch integration test to create an offline-course batch and assert its session exists.
+**Verification:** Shared-types build; server/client TypeScript checks; full `npm run build`; server unit tests (293/293); client unit tests (92/92); targeted ESLint; and `git diff --check` passed. Did not run root `npm test` or the database-backed batch integration test because the configured DB is not the isolated test database; did not run authenticated browser workflows. No migration was applied in this follow-up.
+**Security note:** The supplied audit report warns that the source ZIP may have included `.env` and `.env.local`; if those files contained real credentials, rotate them.

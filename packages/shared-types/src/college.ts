@@ -1,4 +1,5 @@
 import type { CohortPhase } from './cohort.js';
+import type { AttendanceStatus, CourseSessionDto } from './session.js';
 
 // No enum values were specified in the architecture doc for partnerTier —
 // this three-tier scheme is a disclosed invention, not a spec'd contract.
@@ -159,53 +160,6 @@ export interface CollegeAttendanceStudentRowDto {
   attendancePercent: number | null;
 }
 
-export interface CollegeClassActivityDto {
-  courseId: string;
-  courseTitle: string;
-  sessions: {
-    session: {
-      id: string;
-      dayNumber: number;
-      title: string | null;
-      description: string | null;
-      scheduledDate: string;
-      endsAt: string | null;
-      meetingLink: string | null;
-    };
-    attendance: {
-      present: number;
-      absent: number;
-      excused: number;
-      records: {
-        studentId: string;
-        studentName: string;
-        studentEmail: string;
-        status: 'present' | 'absent' | 'excused';
-        markedAt: string;
-      }[];
-    };
-    classWorks: {
-      id: string;
-      title: string;
-      maxScore: number;
-      attachmentUrl: string | null;
-      dueDate: string | null;
-      instructions: string | null;
-      submissions: {
-        id: string;
-        studentName: string;
-        studentEmail: string;
-        status: 'submitted' | 'graded';
-        score: number | null;
-        submittedAt: string;
-        responseUrl: string | null;
-        notes: string | null;
-        feedback: string | null;
-      }[];
-    }[];
-  }[];
-}
-
 export interface CollegeProgressRowDto {
   studentId: string;
   name: string;
@@ -291,8 +245,57 @@ export interface CollegeDashboardSummaryDto {
   batches: number;
   courses: number;
   faculty: number;
+  pendingRequests: number;
   /** null when no attendance has been recorded for the college. */
   attendancePercent: number | null;
   averageProgress: number;
   certificatesIssued: number;
+  scheduledClasses: number;
+  completedClasses: number;
+  classWorksPublished: number;
+  classWorkSubmissions: number;
+  classWorksToGrade: number;
+}
+
+export interface CollegeClassActivitySubmissionDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  responseUrl: string | null;
+  notes: string | null;
+  status: 'submitted' | 'graded';
+  score: number | null;
+  feedback: string | null;
+  submittedAt: string;
+  gradedAt: string | null;
+}
+
+export interface CollegeClassActivityDto {
+  courseId: string;
+  courseTitle: string;
+  sessions: {
+    session: CourseSessionDto;
+    attendance: {
+      present: number;
+      absent: number;
+      excused: number;
+      records: {
+        studentId: string;
+        studentName: string;
+        studentEmail: string;
+        status: AttendanceStatus;
+        markedAt: string;
+      }[];
+    };
+    classWorks: {
+      id: string;
+      title: string;
+      instructions: string | null;
+      attachmentUrl: string | null;
+      dueDate: string | null;
+      maxScore: number;
+      submissions: CollegeClassActivitySubmissionDto[];
+    }[];
+  }[];
 }

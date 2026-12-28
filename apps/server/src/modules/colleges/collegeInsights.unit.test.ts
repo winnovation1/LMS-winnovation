@@ -110,9 +110,9 @@ describe('College Admin read-only insights', () => {
     db.course.findMany.mockResolvedValue([{ id: 'course-1', title: 'Offline', deliveryMode: 'offline' }]);
     db.courseSession.groupBy.mockResolvedValue([{ courseId: 'course-1', _count: { _all: 4 } }]);
     db.attendanceRecord.findMany.mockResolvedValue([
-      { studentId: 'student-1', status: 'present', session: { courseId: 'course-1' } },
-      { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1' } },
-      { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1' } },
+      { studentId: 'student-1', status: 'present', session: { courseId: 'course-1', status: 'completed' } },
+      { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1', status: 'completed' } },
+      { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1', status: 'completed' } },
     ]);
 
     const rows = await listStudentAttendance('college-a', { courseId: 'course-1' });
@@ -157,68 +157,56 @@ describe('College Admin read-only insights', () => {
     expect(db.attendanceRecord.findMany).not.toHaveBeenCalled();
   });
 
-  it('keeps class activity and submissions within the selected college course and enrolled students', async () => {
-    db.cohortMember.findMany.mockResolvedValue([{ studentId: 'student-1' }]);
+  it('keeps class activity and submissions within the selected college course and batch', async () => {
+    db.cohortMember.findMany.mockResolvedValue([{ studentId: 'student-1', cohortId: 'batch-a' }]);
     db.enrollment.findMany.mockResolvedValue([
       { studentId: 'student-1', courseId: 'course-1', status: 'active' },
     ]);
-    db.course.findMany.mockResolvedValue([{ id: 'course-1', title: 'Course 1' }]);
-    db.courseSession.findMany.mockResolvedValue([
+    db.cohort.findMany.mockResolvedValue([{ id: 'batch-a', courseId: 'course-1' }]);
+    db.course.findMany.mockResolvedValue([
       {
-        id: 'session-1',
-        courseId: 'course-1',
-        dayNumber: 1,
-        title: 'Day one',
-        description: null,
-        scheduledDate: new Date('2026-12-01T10:00:00.000Z'),
-        endsAt: null,
-        meetingLink: null,
-      },
-    ]);
-    db.attendanceRecord.findMany.mockResolvedValue([
-      {
-        sessionId: 'session-1',
-        studentId: 'student-1',
-        status: 'present',
-        markedAt: new Date('2026-12-01T10:30:00.000Z'),
-      },
-      {
-        sessionId: 'session-1',
-        studentId: 'outside-student',
-        status: 'absent',
-        markedAt: new Date('2026-12-01T10:30:00.000Z'),
-      },
-    ]);
-    db.assessment.findMany.mockResolvedValue([
-      {
-        id: 'assignment-1',
-        courseId: 'course-1',
-        courseSessionId: 'session-1',
-        title: 'Assignment',
-        maxScore: 10,
-        attachmentUrl: null,
-        dueDate: null,
-        instructions: null,
-        submissions: [
+        id: 'course-1',
+        title: 'Course 1',
+        sessions: [
           {
-            id: 'submission-1',
-            studentId: 'student-1',
-            status: 'graded',
-            score: 9,
-            submittedAt: new Date('2026-12-01T11:00:00.000Z'),
-            responseUrl: null,
-            notes: null,
-            feedback: 'Good',
-          },
-          {
-            id: 'outside-submission',
-            studentId: 'outside-student',
-            status: 'submitted',
-            score: null,
-            submittedAt: new Date('2026-12-01T11:00:00.000Z'),
-            responseUrl: null,
-            notes: null,
-            feedback: null,
+            id: 'session-1',
+            courseId: 'course-1',
+            status: 'completed',
+            mode: 'offline',
+            dayNumber: 1,
+            title: 'Day one',
+            scheduledDate: new Date('2026-12-01T10:00:00.000Z'),
+            endsAt: null,
+            attendanceRecords: [
+              {
+                studentId: 'student-1',
+                status: 'present',
+                markedAt: new Date('2026-12-01T10:30:00.000Z'),
+              },
+            ],
+            assessments: [
+              {
+                id: 'assignment-1',
+                title: 'Assignment',
+                maxScore: 10,
+                attachmentUrl: null,
+                dueDate: null,
+                instructions: null,
+                submissions: [
+                  {
+                    id: 'submission-1',
+                    studentId: 'student-1',
+                    status: 'graded',
+                    score: 9,
+                    submittedAt: new Date('2026-12-01T11:00:00.000Z'),
+                    gradedAt: null,
+                    responseUrl: null,
+                    notes: null,
+                    feedback: 'Good',
+                  },
+                ],
+              },
+            ],
           },
         ],
       },
@@ -243,11 +231,20 @@ describe('College Admin read-only insights', () => {
         },
       })
     );
-    expect(db.courseSession.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { courseId: { in: ['course-1'] }, status: 'completed' },
-      })
-    );
+    // Rows of other students, and batch-only classes of other colleges, are never loaded.
+    const ownStudents = { studentId: { in: ['student-1'] } };
+    expect(db.course.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: { in: ['course-1'] } },
+      select: {
+        sessions: {
+          where: { OR: [{ cohortId: null }, { cohort: { collegeId: 'college-a' } }] },
+          include: {
+            attendanceRecords: { where: ownStudents },
+            assessments: { select: { submissions: { where: ownStudents } } },
+          },
+        },
+      },
+    });
   });
 
   it('builds a day-wise matrix from completed sessions and labels missing marks Not Marked', async () => {
@@ -433,9 +430,9 @@ describe('College Admin read-only insights', () => {
       { assessmentId: 'quiz-1', studentId: 'student-1', status: 'graded', score: 8 },
     ]);
     db.attendanceRecord.findMany.mockResolvedValue([
-      { studentId: 'student-1', status: 'present', session: { courseId: 'course-1' } },
-      { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1' } },
-      { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1' } },
+      { studentId: 'student-1', status: 'present', session: { courseId: 'course-1', status: 'completed' } },
+      { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1', status: 'completed' } },
+      { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1', status: 'completed' } },
     ]);
 
     await expect(listProgress('college-a', { courseId: 'course-1' })).resolves.toMatchObject([

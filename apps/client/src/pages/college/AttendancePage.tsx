@@ -329,11 +329,10 @@ export function AttendancePage() {
                 </Card>
               )}
 
-              {report.sessions.length > 0 && (
-                <Card>
-                  <h3 className="mb-1 font-semibold text-slate-900">Class work and submissions</h3>
+              <Card>
+                  <h3 className="mb-1 font-semibold text-slate-900">Classes, class work and submissions</h3>
                   <p className="mb-3 text-xs text-slate-500">
-                    Activity is limited to completed sessions and enrolled students in your college.
+                    Scheduled, completed and cancelled classes. Only students and batches of your college are shown.
                   </p>
                   <QueryState
                     isLoading={activityQuery.isLoading}
@@ -345,7 +344,7 @@ export function AttendancePage() {
                         <details key={session.id} className="border-t border-slate-100 py-2">
                           <summary className="cursor-pointer text-sm text-slate-700">
                             {session.title || `Day ${session.dayNumber}`} ·{' '}
-                            {new Date(session.scheduledDate).toLocaleString()}
+                            {new Date(session.scheduledDate).toLocaleString()} · {session.status}
                           </summary>
                           <div className="space-y-2 pl-3 pt-2">
                             {session.description && <p className="text-xs text-slate-600">{session.description}</p>}
@@ -426,8 +425,7 @@ export function AttendancePage() {
                       ))
                     )}
                   </QueryState>
-                </Card>
-              )}
+              </Card>
             </>
           )}
         </QueryState>

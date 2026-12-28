@@ -5,35 +5,47 @@ import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadError, PageHeader } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { useBatches, useClassResources, useMyAssessments } from '../../features/batches/api';
+import { useBatches, useClassResources, useMyAssessments, useMyClassroom } from '../../features/batches/api';
 import { batchStatus, formatDate, PHASE_LABEL, PHASE_TONE } from '../../features/batches/format';
 import { errorText } from '../../features/batches/errorText';
+import { StudentCourseActivity } from '../../features/sessions/StudentCourseActivity';
 
 /** Student: the batches they were added to, with course, trainer, mentor and shortcuts. */
 export function BatchesPage() {
   const { data: batches = [], isLoading, error, refetch } = useBatches();
   const { data: resources = [] } = useClassResources();
   const { data: assessments = [] } = useMyAssessments();
+  const { data: classrooms = [], isLoading: classroomLoading } = useMyClassroom();
 
-  if (isLoading) return <PageLoading />;
+  if (isLoading || classroomLoading) return <PageLoading />;
 
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="My Batches" subtitle="Your batch, its course, trainer and mentor — plus the class content and assignments shared with it." />
       {error && <LoadError message={errorText(error, "Couldn't load your batches.")} onRetry={() => void refetch()} />}
-      {batches.length === 0 && !error ? (
-        <EmptyState icon={<Layers size={28} />} title="You're not in a batch yet" description="When your college or the Forge team adds you to a batch, it will show up here." />
+      {batches.length === 0 && classrooms.length === 0 && !error ? (
+        <EmptyState icon={<Layers size={28} />} title="You're not in a batch yet" description="When a Course Admin or your college adds you to a batch, it will show up here." />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {batches.map((b) => (
-            <BatchCard
-              key={b.id}
-              batch={b}
-              resourceCount={resources.filter((r) => r.cohortId === b.id || (r.cohortId === null && r.courseId === b.course?.id)).length}
-              assignments={assessments.filter((a) => a.courseId === b.course?.id && (a.cohortId === null || a.cohortId === b.id))}
-            />
-          ))}
-        </div>
+        <>
+          {batches.length > 0 && (
+            <div className="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {batches.map((b) => (
+                <BatchCard
+                  key={b.id}
+                  batch={b}
+                  resourceCount={resources.filter((r) => r.cohortId === b.id || (r.cohortId === null && r.courseId === b.course?.id)).length}
+                  assignments={assessments.filter((a) => a.courseId === b.course?.id && (a.cohortId === null || a.cohortId === b.id))}
+                />
+              ))}
+            </div>
+          )}
+          {classrooms.length > 0 && (
+            <>
+              <h2 className="mb-3 text-lg font-semibold text-slate-900">My course schedule</h2>
+              <StudentCourseActivity courses={classrooms} />
+            </>
+          )}
+        </>
       )}
     </div>
   );
@@ -48,7 +60,7 @@ function BatchCard({
   resourceCount: number;
   assignments: { submission: unknown }[];
 }) {
-  const st = batchStatus(batch.startDate, batch.endDate);
+  const st = batchStatus(batch.startDate, batch.endDate, new Date(), batch.status);
   const todo = assignments.filter((a) => !a.submission).length;
   return (
     <Card>

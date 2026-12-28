@@ -14,6 +14,7 @@ export * from './sprint.js';
 export * from './certificate.js';
 export * from './booking.js';
 export * from './notification.js';
+export * from './notice.js';
 export * from './event.js';
 export * from './accessRequest.js';
 export * from './communityPost.js';

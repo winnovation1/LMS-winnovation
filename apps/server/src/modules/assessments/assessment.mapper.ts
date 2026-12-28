@@ -32,6 +32,7 @@ export function toAssessmentDto(assessment: Assessment, includeAnswers = false):
   return {
     id: assessment.id,
     courseId: assessment.courseId,
+    courseSessionId: assessment.courseSessionId,
     cohortId: assessment.cohortId,
     sessionId: assessment.courseSessionId,
     topic: assessment.topic,

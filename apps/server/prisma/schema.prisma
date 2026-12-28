@@ -62,6 +62,13 @@ enum CourseSessionMode {
   self_paced
 }
 
+enum MeetingPlatform {
+  google_meet
+  zoom
+  microsoft_teams
+  other
+}
+
 enum CourseSessionStatus {
   scheduled
   completed
@@ -105,6 +112,11 @@ enum CohortPhase {
   activation
   bootcamp
   citadel
+}
+
+enum CohortStatus {
+  active
+  archived
 }
 
 enum ProblemStatementSource {
@@ -159,6 +171,23 @@ enum NotificationType {
   assessment_graded
   enrollment_request
   enrollment_decided
+  notice_published
+}
+
+enum NoticeCategory {
+  general_announcement
+  academic_update
+  important_information
+  examination
+  event
+  holiday
+  emergency_notice
+}
+
+enum NoticePriority {
+  normal
+  important
+  urgent
 }
 
 enum EventType {
@@ -220,6 +249,7 @@ model User {
 
   // 1-1 role profiles (Cascade: profile has no purpose without the account)
   studentProfile         StudentProfile?
+  studentInvitation      StudentInvitation?
   mentorProfile          MentorProfile?
   trainerProfile         TrainerProfile?
   speakerProfile         SpeakerProfile?
@@ -241,6 +271,7 @@ model User {
   bookingsRequested                 Booking[]                  @relation("BookingRequester")
   bookingsAsMentor                  Booking[]                  @relation("BookingMentor")
   notifications                     Notification[]
+  noticesPublished                  Notice[]                   @relation("NoticePublisher")
   communityPosts                    CommunityPost[]
   eventsHosted                      Event[]                    @relation("EventHost")
   eventRegistrations                EventRegistration[]
@@ -306,6 +337,18 @@ model StudentProfile {
 
   // Talent Pool scoping/filter â€” mirrors Mongo compound index {collegeId,domain,builderScore desc}
   @@index([collegeId, domain, builderScore(sort: Desc)])
+}
+
+model StudentInvitation {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([expiresAt])
 }
 
 model MentorProfile {
@@ -516,6 +559,40 @@ model College {
   teams                     Team[]
   events                    Event[]
   trainerEnrollmentRequests TrainerEnrollmentRequest[]
+  notices                   Notice[]
+}
+
+model Notice {
+  id             String             @id @default(cuid())
+  title          String
+  description    String
+  category       NoticeCategory
+  priority       NoticePriority     @default(normal)
+  collegeId      String
+  college        College            @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  publisherId    String
+  publisher      User               @relation("NoticePublisher", fields: [publisherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  idempotencyKey String
+  publishedAt    DateTime           @default(now())
+  attachments    NoticeAttachment[]
+  notifications  Notification[]
+
+  @@unique([publisherId, idempotencyKey])
+  @@index([collegeId, publishedAt(sort: Desc)])
+  @@index([publisherId, publishedAt(sort: Desc)])
+}
+
+model NoticeAttachment {
+  id        String   @id @default(cuid())
+  noticeId  String
+  notice    Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  publicId  String   @unique
+  fileName  String
+  mimeType  String
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([noticeId])
 }
 
 model Course {
@@ -564,27 +641,34 @@ model SyllabusDay {
 }
 
 model CourseSession {
-  id            String              @id @default(cuid())
-  courseId      String
-  course        Course              @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  dayNumber     Int
-  title         String?
-  description   String?
-  scheduledDate DateTime
-  endsAt        DateTime?
-  mode          CourseSessionMode
-  status        CourseSessionStatus @default(scheduled)
-  cancelReason  String?
-  meetingLink   String?
-  trainerId     String?
-  trainer       User?               @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  id              String              @id @default(cuid())
+  courseId        String
+  course          Course              @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cohortId        String?
+  cohort          Cohort?             @relation(fields: [cohortId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  dayNumber       Int
+  scheduledDate   DateTime
+  endsAt          DateTime?
+  title           String?
+  description     String?
+  topic           String?
+  instructions    String?
+  meetingLink     String?
+  meetingPlatform MeetingPlatform?
+  mode            CourseSessionMode
+  status          CourseSessionStatus @default(scheduled)
+  cancelReason    String?
+  trainerId       String?
+  trainer         User?               @relation("CourseSessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   attendanceRecords AttendanceRecord[]
   assessments       Assessment[]
 
   @@unique([courseId, dayNumber])
+  @@index([cohortId, scheduledDate])
+  @@index([trainerId, scheduledDate])
 }
 
 model Enrollment {
@@ -675,10 +759,10 @@ model Assessment {
   id              String         @id @default(cuid())
   courseId        String
   course          Course         @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  courseSessionId String?
+  courseSession   CourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   cohortId        String?
   cohort          Cohort?        @relation(fields: [cohortId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  courseSessionId String?
-  courseSession   CourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   topic           String?
   title           String
   type            AssessmentType
@@ -693,10 +777,24 @@ model Assessment {
   updatedAt       DateTime       @updatedAt
 
   submissions AssessmentSubmission[]
+  questions   AssessmentQuestion[]
 
   @@unique([courseSessionId, type])
   @@index([courseId])
   @@index([cohortId])
+}
+
+model AssessmentQuestion {
+  id            String     @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  position      Int
+  prompt        String
+  options       String[]
+  correctOption Int
+  createdAt     DateTime   @default(now())
+
+  @@unique([assessmentId, position])
 }
 
 model Certificate {
@@ -723,28 +821,30 @@ model Certificate {
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 model Cohort {
-  id          String      @id @default(cuid())
+  id          String       @id @default(cuid())
   collegeId   String
-  college     College     @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   name        String
   description String?
   startDate   DateTime
   endDate     DateTime
-  phase       CohortPhase @default(activation)
+  phase       CohortPhase  @default(activation)
+  status      CohortStatus @default(active)
   // Batch assignments — one course, one primary trainer and one primary
   // mentor per batch (Super Admin proposal §4). All optional so existing
   // phase-only cohorts keep working.
   courseId    String?
-  course      Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  course      Course?      @relation(fields: [courseId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   trainerId   String?
-  trainer     User?       @relation("CohortTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  trainer     User?        @relation("CohortTrainer", fields: [trainerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   mentorId    String?
-  mentor      User?       @relation("CohortMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  mentor      User?        @relation("CohortMentor", fields: [mentorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   members     CohortMember[]
   resources   ClassResource[]
+  sessions    CourseSession[]
   assessments Assessment[]
 
   @@index([collegeId])
@@ -1039,7 +1139,10 @@ model Notification {
   read      Boolean          @default(false)
   dedupeKey String?          @unique
   createdAt DateTime         @default(now())
+  noticeId  String?
+  notice    Notice?          @relation(fields: [noticeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  @@unique([noticeId, userId])
   @@index([userId, createdAt(sort: Desc)])
 }
 

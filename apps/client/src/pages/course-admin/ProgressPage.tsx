@@ -1,20 +1,34 @@
 import { Link } from 'react-router-dom';
 import { Award, ArrowRight } from 'lucide-react';
+import { useQueries } from '@tanstack/react-query';
+import type { RosterEntryDto } from '@forge-loom/shared-types';
 import { Card } from '../../components/ui/Card';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { EmptyState, PageHeader } from '../../components/ui/PageHeader';
 import { PageLoading } from '../../components/ui/PageLoading';
 import { useMyCourses } from '../../features/course-admin/hooks';
 import { useBatches } from '../../features/batches/api';
+import { apiRequest } from '../../lib/apiClient';
 
 export function ProgressPage() {
   const { data: courses = [], isLoading } = useMyCourses();
   const { data: batches = [], isLoading: batchesLoading } = useBatches();
-  if (isLoading || batchesLoading) return <PageLoading />;
+  const rosters = useQueries({
+    queries: courses.map((course) => ({
+      queryKey: ['trainer', 'roster', course.id],
+      queryFn: () => apiRequest<{ roster: RosterEntryDto[] }>(`/api/courses/${course.id}/roster`).then((r) => r.roster),
+      enabled: Boolean(course.id),
+    })),
+  });
+  if (isLoading || batchesLoading || rosters.some((query) => query.isLoading)) return <PageLoading />;
 
   return (
     <div className="space-y-6">
       <PageHeader title="Progress & Certificates" subtitle="Course-wise and batch-wise completion. Open a course to see each student and issue certificates." />
+      <div role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900">
+        Certificate eligibility requires at least 80% course progress.
+      </div>
+      {rosters.some((query) => query.isError) && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Some course rosters could not be loaded. Their averages may be incomplete.</p>}
       <Card>
         <h2 className="mb-4 font-semibold text-slate-900">Course-wise</h2>
         {courses.length === 0 ? (
@@ -33,13 +47,16 @@ export function ProgressPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {courses.map((c) => {
-                  const pct = c.stats.enrolledCount ? Math.round((c.stats.completedCount / c.stats.enrolledCount) * 100) : 0;
+                  const roster = rosters[courses.indexOf(c)]?.data ?? [];
+                  const avg = roster.length ? Math.round(roster.reduce((sum, entry) => sum + entry.completion.percent, 0) / roster.length) : 0;
+                  const completed = roster.filter((entry) => entry.completion.percent >= 80).length;
+                  const completionRate = roster.length ? Math.round((completed / roster.length) * 100) : 0;
                   return (
                     <tr key={c.id}>
                       <td className="py-2.5 pr-3 font-medium text-slate-800">{c.title}</td>
-                      <td className="px-3 py-2.5">{c.stats.enrolledCount}</td>
-                      <td className="px-3 py-2.5">{c.stats.completedCount}</td>
-                      <td className="w-40 px-3 py-2.5"><div className="mb-1 text-xs text-slate-500">{pct}%</div><ProgressBar percent={pct} colorClassName="bg-emerald-500" /></td>
+                      <td className="px-3 py-2.5">{roster.length || c.stats.enrolledCount}</td>
+                      <td className="px-3 py-2.5">{completed} ({completionRate}%)</td>
+                      <td className="w-40 px-3 py-2.5"><div className="mb-1 text-xs text-slate-500">Average {avg}%</div><ProgressBar percent={avg} colorClassName="bg-emerald-500" /></td>
                       <td className="py-2.5 pl-3 text-right">
                         <Link to={`/course-admin/courses/${c.id}/students`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
                           <Award size={13} /> Students & certificates <ArrowRight size={12} />

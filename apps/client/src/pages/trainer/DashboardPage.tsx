@@ -1,5 +1,6 @@
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import {
@@ -10,15 +11,11 @@ import {
   Users,
   BookOpen,
   ArrowRight,
-  UserPlus,
-  Send,
 } from 'lucide-react';
 
 import {
   useMyTeams,
   useTrainerDashboardData,
-  useCollegeStudents,
-  useCreateTrainerEnrollmentRequest,
 } from '../../features/trainer/hooks';
 
 import { useManagedAssessments, useBatches } from '../../features/batches/api';
@@ -26,9 +23,12 @@ import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { PageLoading } from '../../components/ui/PageLoading';
-import { BulkEnrollmentRequestPanel } from '../../features/trainer/BulkEnrollmentRequestPanel';
+import { useAuth } from '../../auth/AuthContext';
+import { apiRequest } from '../../lib/apiClient';
+import type { CohortDetailDto } from '@forge-loom/shared-types';
 
 export function DashboardPage() {
+  const { user } = useAuth();
   const {
     stats,
     students,
@@ -41,27 +41,23 @@ export function DashboardPage() {
     isLoading: teamsLoading,
   } = useMyTeams();
 
-  const {
-    data: collegeStudents,
-    isLoading: studentsLoading,
-    error: studentsError,
-  } = useCollegeStudents();
-
-  const enrollmentRequest = useCreateTrainerEnrollmentRequest();
   const { data: assessments = [] } = useManagedAssessments();
-  const { data: batches = [] } = useBatches();
+  const { data: batches = [], isLoading: batchesLoading } = useBatches();
+  const trainerBatches = batches.filter((batch) => batch.trainer?.id === user?.id && batch.course);
+  const batchDetailQueries = useQueries({
+    queries: trainerBatches.map((batch) => ({
+      queryKey: ['batches', 'detail', batch.id],
+      queryFn: () => apiRequest<{ cohort: CohortDetailDto }>(`/api/cohorts/${batch.id}`).then((response) => response.cohort),
+    })),
+  });
   const [studentQuery, setStudentQuery] = useState('');
   const [studentCourse, setStudentCourse] = useState('');
 
-  const [selectedCourseId, setSelectedCourseId] = useState('');
-  const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
 
-  if (dashboardLoading || teamsLoading) {
+  if (dashboardLoading || teamsLoading || batchesLoading || batchDetailQueries.some((query) => query.isLoading)) {
     return <PageLoading />;
   }
 
-  const pendingGrading = assessments.reduce((sum, a) => sum + a.pendingGradingCount, 0);
   const toGrade = assessments.filter((a) => a.pendingGradingCount > 0);
   const upcomingAssessments = assessments
     .filter((a) => new Date(a.dueDate ?? a.scheduledDate) >= new Date())
@@ -69,8 +65,21 @@ export function DashboardPage() {
 
   // One row per student; students in several of your courses list them all.
   const studentQ = studentQuery.trim().toLowerCase();
+  const batchStudents = trainerBatches.flatMap((batch, index) =>
+    (batchDetailQueries[index]?.data?.members ?? [])
+      .filter((member) => member.enrollmentStatus === 'active' || member.enrollmentStatus === 'completed')
+      .map((member) => ({
+        id: `${batch.course?.id}-${member.studentId}`,
+        studentId: member.studentId,
+        email: member.email,
+        course: batch.course?.title ?? 'Assigned batch course',
+        enrollmentStatus: member.enrollmentStatus as 'active' | 'completed',
+      }))
+  );
+  const allStudentRows = [...students, ...batchStudents];
+  const uniqueStudentRows = [...new Map(allStudentRows.map((row) => [`${row.studentId}:${row.course}`, row])).values()];
   const groupedStudents = [
-    ...students
+    ...uniqueStudentRows
       .reduce((map, row) => {
         const entry = map.get(row.studentId) ?? { studentId: row.studentId, email: row.email, courses: [] as string[], statuses: [] as string[] };
         entry.courses.push(row.course);
@@ -84,34 +93,6 @@ export function DashboardPage() {
       (!studentQ || row.email.toLowerCase().includes(studentQ)) &&
       (!studentCourse || row.courses.includes(studentCourse))
   );
-
-  const publishedCourses = courses.filter(
-    (course) => course.status === 'published'
-  );
-
-  function handleEnrollmentRequest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSuccessMessage('');
-
-    if (!selectedCourseId || !selectedStudentId) {
-      return;
-    }
-
-    enrollmentRequest.mutate(
-      {
-        courseId: selectedCourseId,
-        studentId: selectedStudentId,
-      },
-      {
-        onSuccess: () => {
-          setSuccessMessage(
-            'Enrollment request sent successfully to College Admin.'
-          );
-          setSelectedStudentId('');
-        },
-      }
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -127,166 +108,38 @@ export function DashboardPage() {
 
       {/* Statistics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Link to="/trainer/batches" aria-label="Students assigned, view batches" className="block rounded-xl transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <StatCard
           image="/images/dashboard/students.svg"
           label="Students Assigned"
           value={String(stats.studentsAssigned)}
         />
+        </Link>
 
+        <Link to="/trainer/courses" aria-label="Courses teaching, view assigned courses" className="block rounded-xl transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <StatCard
           image="/images/dashboard/courses.svg"
           label="Courses Teaching"
           value={String(stats.coursesTeaching)}
         />
+        </Link>
 
+        <Link to="/trainer/sessions?date=today" aria-label="Sessions today, view today's sessions" className="block rounded-xl transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <StatCard
           image="/images/dashboard/clock.svg"
           label="Sessions Today"
           value={String(stats.sessionsToday)}
         />
+        </Link>
 
+        <Link to="/trainer/assessments?status=pending" aria-label="Pending grading, view submissions awaiting grading" className="block rounded-xl transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <StatCard
           image="/images/dashboard/tasks.svg"
           label="Pending Grading"
-          value={String(pendingGrading)}
+          value={String(stats.pendingGrading)}
         />
+        </Link>
       </div>
-
-      {/* Request Enrollment */}
-      <Card>
-        <div className="mb-4">
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-            <UserPlus size={18} />
-            Request Student Enrollment
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Select an existing student from your college and request
-            enrollment in one of your assigned courses.
-            College Admin approval is required.
-          </p>
-        </div>
-
-        <form onSubmit={handleEnrollmentRequest} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="enrollment-course"
-                className="mb-1.5 block text-sm font-medium text-slate-700"
-              >
-                Select Course
-              </label>
-
-              <select
-                id="enrollment-course"
-                value={selectedCourseId}
-                onChange={(event) => {
-                  setSelectedCourseId(event.target.value);
-                  setSuccessMessage('');
-                  enrollmentRequest.reset();
-                }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                required
-              >
-                <option value="">Choose a published course</option>
-
-                {publishedCourses.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.title}
-                  </option>
-                ))}
-              </select>
-
-              {!publishedCourses.length && (
-                <p className="mt-1 text-xs text-amber-600">
-                  No published courses are assigned to you.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="enrollment-student"
-                className="mb-1.5 block text-sm font-medium text-slate-700"
-              >
-                Select Existing Student
-              </label>
-
-              <select
-                id="enrollment-student"
-                value={selectedStudentId}
-                onChange={(event) => {
-                  setSelectedStudentId(event.target.value);
-                  setSuccessMessage('');
-                  enrollmentRequest.reset();
-                }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                disabled={studentsLoading || !collegeStudents?.length}
-                required
-              >
-                <option value="">
-                  {studentsLoading
-                    ? 'Loading students...'
-                    : 'Choose a student'}
-                </option>
-
-                {(collegeStudents ?? []).map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.email}
-                  </option>
-                ))}
-              </select>
-
-              {!studentsLoading &&
-                collegeStudents &&
-                collegeStudents.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-600">
-                    No active students found in your college.
-                  </p>
-                )}
-            </div>
-          </div>
-
-          {studentsError && (
-            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-              Unable to load college students. Please refresh and try again.
-            </p>
-          )}
-
-          {enrollmentRequest.isError && (
-            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-              {enrollmentRequest.error instanceof Error
-                ? enrollmentRequest.error.message
-                : 'Unable to send enrollment request. Please try again.'}
-            </p>
-          )}
-
-          {successMessage && (
-            <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
-              {successMessage}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={
-              !selectedCourseId ||
-              !selectedStudentId ||
-              enrollmentRequest.isPending ||
-              studentsLoading ||
-              publishedCourses.length === 0
-            }
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Send size={15} />
-            {enrollmentRequest.isPending
-              ? 'Sending Request...'
-              : 'Send Enrollment Request'}
-          </button>
-        </form>
-      </Card>
-
-      <BulkEnrollmentRequestPanel courses={publishedCourses} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 
@@ -325,7 +178,7 @@ export function DashboardPage() {
           <div className="flex max-h-80 flex-col divide-y divide-slate-100 overflow-y-auto">
             {!groupedStudents.length ? (
               <p className="py-4 text-sm text-slate-400">
-                {students.length
+                  {allStudentRows.length
                   ? 'No students match your search.'
                   : 'No active or completed students enrolled in your courses yet.'}
               </p>

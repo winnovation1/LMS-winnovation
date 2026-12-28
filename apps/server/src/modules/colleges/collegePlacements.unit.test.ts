@@ -59,9 +59,9 @@ describe('getCollegePlacements', () => {
         },
       ]);
       db.attendanceRecord.findMany.mockResolvedValue([
-        { studentId: 'student-1', status: 'present', session: { courseId: 'course-1' } },
-        { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1' } },
-        { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1' } },
+        { studentId: 'student-1', status: 'present', session: { courseId: 'course-1', status: 'completed' } },
+        { studentId: 'student-1', status: 'absent', session: { courseId: 'course-1', status: 'completed' } },
+        { studentId: 'student-1', status: 'excused', session: { courseId: 'course-1', status: 'completed' } },
       ]);
 
       const report = await getCollegeAttendanceReport('college-1', {

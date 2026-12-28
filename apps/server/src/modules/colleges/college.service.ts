@@ -341,13 +341,23 @@ export async function getCollegeAttendanceReport(
       session: {
         select: {
           courseId: true,
+          status: true,
         },
       },
     },
   });
+  const enrolledPairs = new Set(
+    enrollments.map((enrollment) => `${enrollment.courseId}:${enrollment.studentId}`)
+  );
 
   // Aggregate attendance course-wise
   for (const record of attendanceRecords) {
+    if (
+      record.session.status !== 'completed' ||
+      !enrolledPairs.has(`${record.session.courseId}:${record.studentId}`)
+    ) {
+      continue;
+    }
     const course = courseMap.get(record.session.courseId);
 
     if (!course || !course.studentIds.has(record.studentId)) continue;

@@ -9,12 +9,12 @@ import type {
   CourseDto,
   CourseListPageDto,
   CourseProgressDto,
-  CourseSessionDto,
   CreateEnrollmentResponseDto,
   EnrollmentDto,
   EventDto,
   NotificationDto,
   ProblemStatementDto,
+  StudentCourseClassroomDto,
   TeamSprintsDto,
   VideoProgressDto,
 } from '@forge-loom/shared-types';
@@ -966,7 +966,7 @@ type CalendarEntryItem = {
   date: string;
   category: 'event' | 'course';
   categoryLabel: string;
-  joinUrl?: string;
+  link?: string;
 };
 function eventToCalendarEntry(e: EventDto): CalendarEntryItem {
   const start = new Date(e.scheduledAt);
@@ -988,51 +988,36 @@ export function useCalendarEntries() {
   return useQuery({
     queryKey: ['student', 'calendar-entries'],
     queryFn: async () => {
-      try {
-        const r = await apiRequest<{ events: EventDto[] }>('/api/events');
-        return (r.events ?? []).map(eventToCalendarEntry);
-      } catch (err) {
-        console.warn('Could not fetch calendar events:', err);
-        return [] as CalendarEntryItem[];
-      }
+      const [eventResult, classroomResult] = await Promise.allSettled([
+        apiRequest<{ events: EventDto[] }>('/api/events'),
+        apiRequest<{ courses: StudentCourseClassroomDto[] }>('/api/students/me/classroom'),
+      ]);
+      const events = eventResult.status === 'fulfilled' ? eventResult.value.events.map(eventToCalendarEntry) : [];
+      const classes: CalendarEntryItem[] = classroomResult.status === 'fulfilled'
+        ? classroomResult.value.courses.flatMap((course) => course.sessions
+            .filter(({ session }) => session.status !== 'cancelled')
+            .map(({ session }) => {
+              const start = new Date(session.scheduledDate);
+              const end = session.endsAt ? new Date(session.endsAt) : null;
+              const pad = (n: number) => String(n).padStart(2, '0');
+              return {
+                id: session.id,
+                title: session.title ?? `Day ${session.dayNumber}`,
+                subtitle: `${course.courseTitle}${session.batchName ? ` · ${session.batchName}` : ''}${session.description ? ` · ${session.description}` : ''}`,
+                timeLabel: `${start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${end ? ` – ${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`,
+                location: session.mode === 'offline'
+                  ? 'In person'
+                  : session.meetingPlatform?.replaceAll('_', ' ') ?? 'Online',
+                date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+                category: 'course',
+                categoryLabel: 'Class',
+                link: session.meetingLink ?? undefined,
+              };
+            }))
+        : [];
+      return [...events, ...classes];
     },
   });
-}
-
-export function useStudentClasses() {
-  const coursesQuery = useStudentCourses();
-  const sessionQueries = useQueries({
-    queries: (coursesQuery.data ?? []).map((course) => ({
-      queryKey: ['student', 'classes', course.id],
-      queryFn: () =>
-        apiRequest<{ sessions: CourseSessionDto[] }>(`/api/courses/${course.id}/sessions`).then(
-          (response) => response.sessions
-        ),
-    })),
-  });
-  const classes = (coursesQuery.data ?? []).flatMap((course, index) =>
-    (sessionQueries[index]?.data ?? [])
-      .filter((session) => session.status !== 'cancelled')
-      .map((session): CalendarEntryItem => {
-        const start = new Date(session.scheduledDate);
-        const pad = (value: number) => String(value).padStart(2, '0');
-        return {
-          id: `class-${session.id}`,
-          title: session.topic || `Day ${session.dayNumber}`,
-          subtitle: course.name,
-          timeLabel: start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-          location: session.meetingLink ? 'Online' : session.mode === 'offline' ? 'In person' : 'Online',
-          date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
-          category: 'course',
-          categoryLabel: 'Class',
-          joinUrl: session.meetingLink ?? undefined,
-        };
-      })
-  );
-  return {
-    data: classes,
-    isLoading: coursesQuery.isLoading || sessionQueries.some((query) => query.isLoading),
-  };
 }
 
 export function useCourseDetail(courseId: string | undefined) {

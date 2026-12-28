@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CollegeAssignmentDto,
   CollegeAssignmentSummaryDto,
@@ -33,6 +33,7 @@ export function useCollegeSummary() {
     queryKey: ['college', 'summary'],
     queryFn: () =>
       apiRequest<{ summary: CollegeDashboardSummaryDto }>('/api/colleges/mine/summary').then((r) => r.summary),
+    refetchInterval: 15_000,
   });
 }
 
@@ -70,17 +71,19 @@ export function useCollegeStudentAttendance(filter: ReportFilter) {
       apiRequest<{ rows: CollegeAttendanceStudentRowDto[] }>(
         `/api/colleges/mine/attendance/students${qs({ ...filter })}`
       ).then((r) => r.rows),
+    refetchInterval: 15_000,
   });
 }
 
 export function useCollegeClassActivity(filter: ReportFilter, enabled = true) {
   return useQuery({
-    queryKey: ['college', 'attendance-activity', filter],
+    queryKey: ['college', 'class-activity', filter],
     queryFn: () =>
       apiRequest<{ courses: CollegeClassActivityDto[] }>(
-        `/api/colleges/mine/attendance/activity${qs({ ...filter })}`
+        `/api/colleges/mine/class-activity${qs({ ...filter })}`
       ).then((r) => r.courses),
     enabled,
+    refetchInterval: 15_000,
   });
 }
 
@@ -142,5 +145,46 @@ export function useCollegeCourseAssignments(courseId: string | null) {
       ).then((r) => r.assignments);
     },
     enabled: Boolean(courseId),
+  });
+}
+
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'paid';
+
+export interface CollegeRequestRow {
+  id: string;
+  status: RequestStatus;
+  requestedAt: string;
+  decidedAt: string | null;
+  student: { id: string; email: string; studentProfile: { name: string } | null };
+  trainer: { id: string; email: string };
+  course: { id: string; title: string };
+  reviewer: { id: string; email: string } | null;
+}
+
+export function useCollegeRequests(status: RequestStatus | 'all' = 'all') {
+  return useQuery({
+    queryKey: ['college', 'enrollment-requests', status],
+    queryFn: () =>
+      apiRequest<{ requests: CollegeRequestRow[] }>(
+        `/api/colleges/mine/enrollment-requests${status === 'all' ? '' : `?status=${status}`}`
+      ).then((r) => r.requests),
+  });
+}
+
+/**
+ * Approve / reject. Refreshes every college view the decision can change
+ * (requests, summary, students, courses, progress, attendance, programs).
+ */
+export function useDecideRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { requestId: string; decision: 'approved' | 'rejected' }) =>
+      apiRequest(`/api/colleges/mine/enrollment-requests/${input.requestId}/decision`, {
+        method: 'POST',
+        body: { decision: input.decision },
+      }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['college'] });
+    },
   });
 }

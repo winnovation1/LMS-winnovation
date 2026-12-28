@@ -18,7 +18,7 @@ export function BatchesPage() {
 
   return (
     <div>
-      <PageHeader title="Batches" subtitle="Your college's batches — course, trainer, mentor, students, dates and progress. The Super Admin manages batch membership." />
+      <PageHeader title="Batches" subtitle="Your college's batches — course, trainer, mentor, students, dates and progress. Course Admins and Forge Admin manage batch membership." />
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard icon={Layers} label="Batches" value={String(batches.length)} />
         <StatCard icon={Users} iconClassName="bg-emerald-50 text-emerald-600" label="Students in batches" value={String(students)} />
@@ -29,7 +29,7 @@ export function BatchesPage() {
         showCollege={false}
         onOpen={(b) => setOpenId(b.id)}
         emptyTitle="No batches yet"
-        emptyDescription="The Super Admin creates batches for your college."
+        emptyDescription="Course Admins create batches for their courses at your college."
       />
       {batchesError && (
         <LoadError message={errorText(batchesError, "Couldn't load this page.")} onRetry={() => void batchesRefetch()} />

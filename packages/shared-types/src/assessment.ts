@@ -10,6 +10,7 @@ export interface QuizQuestionDto {
 export interface AssessmentDto {
   id: string;
   courseId: string;
+  courseSessionId: string | null;
   cohortId: string | null;
   sessionId: string | null;
   topic: string | null;
@@ -21,6 +22,19 @@ export interface AssessmentDto {
   quizQuestions: QuizQuestionDto[] | null;
   scheduledDate: string;
   dueDate: string | null;
+}
+
+export interface ClassQuizQuestionInput {
+  prompt: string;
+  options: [string, string, string, string];
+  correctOption: number;
+}
+
+export interface StudentQuizQuestionDto {
+  id: string;
+  position: number;
+  prompt: string;
+  options: string[];
 }
 
 export interface AssessmentSubmissionDto {
@@ -43,6 +57,10 @@ export interface AssessmentSubmissionDto {
 export interface ManagedAssessmentDto extends AssessmentDto {
   courseTitle: string;
   cohortName: string | null;
+  courseSessionTitle: string | null;
+  courseSessionDayNumber: number | null;
+  /** Published from a finished class: students were notified, so no edit or delete. */
+  locked: boolean;
   /** Students who can submit (active/completed enrollments, or batch members). */
   eligibleCount: number;
   submittedCount: number;
@@ -54,5 +72,7 @@ export interface ManagedAssessmentDto extends AssessmentDto {
 export interface StudentAssessmentDto extends AssessmentDto {
   courseTitle: string;
   cohortName: string | null;
+  courseSessionTitle: string | null;
   submission: AssessmentSubmissionDto | null;
+  questions: StudentQuizQuestionDto[] | null;
 }

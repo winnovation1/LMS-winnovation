@@ -15,7 +15,7 @@ export function AssessmentsPage() {
   return (
     <div>
       <PageHeader title="Assessments" subtitle="Create assignments, quizzes and exams; review submissions and grade with feedback." />
-      <AssessmentsManager courses={options} batches={batches} focusId={params.get('open')} />
+      <AssessmentsManager courses={options} batches={batches} focusId={params.get('open')} initialFilter={params.get('status') === 'pending' ? 'pending' : 'all'} />
     </div>
   );
 }

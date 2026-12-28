@@ -129,7 +129,7 @@ export async function myCourseAttendanceDetails(req: Request, res: Response): Pr
   res.json({ report });
 }
 
-export async function myAttendanceActivity(req: Request, res: Response): Promise<void> {
+export async function myClassActivity(req: Request, res: Response): Promise<void> {
   const filter = reportFilterSchema.parse(req.query);
   res.json({ courses: await insights.listCollegeClassActivity(requireOwnCollegeId(req), filter) });
 }

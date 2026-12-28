@@ -12,7 +12,8 @@ export type NotificationType =
   | 'resource_shared'
   | 'assessment_graded'
   | 'enrollment_request'
-  | 'enrollment_decided';
+  | 'enrollment_decided'
+  | 'notice_published';
 
 export interface NotificationDto {
   id: string;
@@ -21,4 +22,5 @@ export interface NotificationDto {
   body?: string;
   read: boolean;
   createdAt: string;
+  noticeId?: string;
 }

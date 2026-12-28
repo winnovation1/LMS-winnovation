@@ -22,6 +22,9 @@ const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((m) => ({ def
 const RegisterPage = lazy(() =>
   import('./pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
 );
+const StudentSetupPage = lazy(() =>
+  import('./pages/auth/StudentSetupPage').then((m) => ({ default: m.StudentSetupPage }))
+);
 const VerifyCertificatePage = lazy(() =>
   import('./pages/public/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage }))
 );
@@ -55,6 +58,8 @@ const MentorSessionsPage = lazy(() =>
 const EventsPage = lazy(() =>
   import('./pages/student/EventsPage').then((m) => ({ default: m.EventsPage }))
 );
+const NoticesPage = lazy(() => import('./pages/notices/NoticesPage').then((m) => ({ default: m.NoticesPage })));
+const NoticeDetailPage = lazy(() => import('./pages/notices/NoticesPage').then((m) => ({ default: m.NoticeDetailPage })));
 const CitadelHubPage = lazy(() =>
   import('./pages/student/citadel/CitadelHubPage').then((m) => ({ default: m.CitadelHubPage }))
 );
@@ -145,6 +150,9 @@ const CollegeCoursesPage = lazy(() =>
 const CollegeFacultyPage = lazy(() =>
   import('./pages/college/FacultyPage').then((m) => ({ default: m.FacultyPage }))
 );
+const CollegeRequestsPage = lazy(() =>
+  import('./pages/college/RequestsPage').then((m) => ({ default: m.RequestsPage }))
+);
 const CollegeAssignmentsPage = lazy(() =>
   import('./pages/college/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
 );
@@ -208,6 +216,12 @@ const CourseAdminAssessmentsPage = lazy(() =>
 const CourseAdminProgressPage = lazy(() =>
   import('./pages/course-admin/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
+const CourseAdminStudentEnrollmentPage = lazy(() =>
+  import('./pages/course-admin/StudentEnrollmentPage').then((m) => ({ default: m.StudentEnrollmentPage }))
+);
+const CourseAdminClassSchedulingPage = lazy(() =>
+  import('./pages/course-admin/ClassSchedulingPage').then((m) => ({ default: m.ClassSchedulingPage }))
+);
 const CourseListPage = lazy(() =>
   import('./pages/course-admin/CourseListPage').then((m) => ({ default: m.CourseListPage }))
 );
@@ -259,6 +273,7 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/student/setup" element={<StudentSetupPage />} />
             <Route path="/verify/:token" element={<VerifyCertificatePage />} />
 
             <Route element={<RequireAuth />}>
@@ -287,6 +302,8 @@ export function App() {
                     <Route path="assignments" element={<StudentAssignmentsPage />} />
                     <Route path="certifications" element={<CertificationsPage />} />
                     <Route path="events" element={<EventsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -337,6 +354,8 @@ export function App() {
                     <Route path="sessions" element={<TrainerSessionsPage />} />
                     <Route path="assessments" element={<TrainerAssessmentsPage />} />
                     <Route path="teams" element={<TrainerTeamsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -360,12 +379,15 @@ export function App() {
                     <Route path="batches" element={<CollegeBatchesPage />} />
                     <Route path="courses" element={<CollegeCoursesPage />} />
                     <Route path="faculty" element={<CollegeFacultyPage />} />
+                    <Route path="requests" element={<CollegeRequestsPage />} />
                     <Route path="assignments" element={<CollegeAssignmentsPage />} />
                     <Route path="attendance" element={<CollegeAttendancePage />} />
                     <Route path="progress" element={<CollegeProgressPage />} />
                     <Route path="certificates" element={<CollegeCertificatesPage />} />
                     <Route path="teams" element={<CollegeTeamsPage />} />
                     <Route path="events" element={<CollegeEventsPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -387,6 +409,8 @@ export function App() {
                     <Route path="course-admins" element={<AdminCourseAdminsPage />} />
                     <Route path="colleges" element={<AdminCollegesPage />} />
                     <Route path="users" element={<AdminUsersPage />} />
+                    <Route path="notices" element={<NoticesPage />} />
+                    <Route path="notices/:id" element={<NoticeDetailPage />} />
                   </>
                 )}
               </Route>
@@ -401,6 +425,9 @@ export function App() {
                     <Route path="content" element={<CourseAdminContentPage />} />
                     <Route path="assessments" element={<CourseAdminAssessmentsPage />} />
                     <Route path="progress" element={<CourseAdminProgressPage />} />
+                    <Route path="students" element={<CourseStudentsPage />} />
+                    <Route path="enrollment" element={<CourseAdminStudentEnrollmentPage />} />
+                    <Route path="scheduling" element={<CourseAdminClassSchedulingPage />} />
                     <Route path="courses/new" element={<CourseEditorPage />} />
                     <Route path="courses/:id/edit" element={<CourseEditorPage />} />
                     <Route path="courses/:id/students" element={<CourseStudentsPage />} />
