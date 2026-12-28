@@ -62,11 +62,11 @@ describe('completionLabel / completionPercent', () => {
     expect(completionLabel(lessons(0, 0), 'online_all_lessons')).toBe('No lessons yet');
   });
 
-  it('offline shows attendance of HELD sessions, not progress through the syllabus', () => {
+  it('offline labels attendance of HELD sessions, while the bar shows progress through the syllabus', () => {
     expect(completionLabel(attendance(4, 5), 'offline_attendance')).toBe(
       'Attended 4 of 5 held sessions (80%)'
     );
-    expect(completionPercent(attendance(4, 5), 'offline_attendance')).toBe(80);
+    expect(completionPercent(attendance(4, 5), 'offline_attendance')).toBe(40);
     expect(completionLabel(attendance(0, 0, 3), 'offline_attendance')).toBe('No sessions held yet');
   });
 });
