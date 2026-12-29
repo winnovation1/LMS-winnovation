@@ -220,7 +220,7 @@ export function HomePage() {
         </section>
 {/* 3. RECENT COURSES (My Courses removal approved by Rahul sir) */}
       <section className="forge-dashboard-card p-6 sm:p-7">
-        <h2 className="mb-4 text-[18px] font-bold text-[#15213D]">Recent Courses</h2>
+        <h2 className="mb-4 text-[18px] font-bold text-[#15213D]">Upcoming / Newly Launched courses</h2>
         {allCourseCards.length === 0 ? (
           <p className="text-[13px] text-[#617594]">Abhi koi course nahi hai.</p>
         ) : (

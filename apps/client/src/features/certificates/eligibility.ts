@@ -47,8 +47,11 @@ export function completionLabel(
 /** The bar to draw: course progress for every course. Attendance is shown as text in completionLabel. */
 export function completionPercent(
   completion: CourseCompletionDto,
-  _policy: CertificateEligibilityPolicy
+  policy: CertificateEligibilityPolicy
 ): number {
+  if (policy === 'offline_attendance') {
+    return completion.attendance?.percent ?? 0;
+  }
   return completion.percent;
 }
 

@@ -4,42 +4,68 @@ type Achiever = {
   id: string;
   name: string;
   company: string;
-  package: string;
-  photo: string;
-  achievement?: string;
+  pkg: string;
+  initials: string;
+  gradient: string;
 };
 
-// Static data abhi ke liye. API baad mein Super Admin panel se aayega.
+// DUMMY data. Real achiever data Super Admin se aane ke baad yahin se aayega.
 const ACHIEVERS: Achiever[] = [
-  { id: '1', name: 'Student Name 1', company: 'Company A', package: '6.5 LPA', photo: '' },
-  { id: '2', name: 'Student Name 2', company: 'Company B', package: '8 LPA', photo: '' },
-  { id: '3', name: 'Student Name 3', company: '', package: '', photo: '', achievement: 'Competitive exam qualified' },
+  { id: 'a1', name: 'Student Name 1', company: 'Company A', pkg: '6.5 LPA', initials: 'SN', gradient: 'from-indigo-500 to-purple-600' },
+  { id: 'a2', name: 'Student Name 2', company: 'Company B', pkg: '5.2 LPA', initials: 'SN', gradient: 'from-emerald-500 to-teal-600' },
+  { id: 'a3', name: 'Student Name 3', company: 'Company C', pkg: '4.8 LPA', initials: 'SN', gradient: 'from-orange-500 to-rose-600' },
 ];
 
-const SLIDE_MS = 1500; // 1–1.5 second ke beech
+// Meeting decision: har slide 1 se 1.5 second par badle.
+const SLIDE_MS = 1500;
 
 export function AchieversSlider() {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => {
+    if (ACHIEVERS.length < 2) return;
+    const timer = window.setInterval(() => {
       setIndex((i) => (i + 1) % ACHIEVERS.length);
     }, SLIDE_MS);
-    return () => clearInterval(id);
+    return () => window.clearInterval(timer);
   }, []);
 
-  const current = ACHIEVERS[index];
-  if (!current) return null;
+  const item = ACHIEVERS[index];
+  if (!item) return null;
+
   return (
-    <div className="rounded-2xl bg-slate-700 p-5 text-white shadow-lg">
-      <p className="text-[11px] font-bold uppercase tracking-wider">Our Achievers</p>
-      <div className="mt-3 flex items-center gap-4">
-        <div className="h-16 w-16 shrink-0 rounded-full bg-white/20" />
-        <div>
-          <p className="text-lg font-semibold">{current.name}</p>
-          <p className="text-sm opacity-80">{current.achievement ?? current.company}</p>
-          {current.package && <p className="text-sm font-bold">{current.package}</p>}
+    <section className="rounded-2xl bg-slate-900 p-5 text-white shadow-sm">
+      <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-300">
+        Our Achievers
+      </h3>
+
+      <div className="flex h-72 flex-col overflow-hidden rounded-xl bg-white text-slate-900">
+        {/* Photo area: card ka lagbhag 60% */}
+        <div
+         className={"flex flex-[3] items-center justify-center bg-gradient-to-br " + item.gradient}  >
+          <span className="text-5xl font-bold text-white/90">{item.initials}</span>
+        </div>
+
+        {/* Details: neeche naam, company aur package */}
+        <div className="flex flex-[2] flex-col justify-center gap-1 px-4">
+          <p className="text-base font-semibold">{item.name}</p>
+          <p className="text-sm text-slate-600">{item.company}</p>
+          <p className="text-sm font-bold text-indigo-600">{item.pkg}</p>
         </div>
       </div>
-    </div>
-  );}
+
+      <div className="mt-4 flex justify-center gap-1.5">
+        {ACHIEVERS.map((a, i) => (
+          <span
+            key={a.id}
+            className={`h-1.5 rounded-full transition-all ${
+              i === index ? 'w-4 bg-white' : 'w-1.5 bg-slate-500'
+            }`}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default AchieversSlider;
