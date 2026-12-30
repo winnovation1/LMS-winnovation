@@ -50,7 +50,7 @@ export function completionPercent(
   policy: CertificateEligibilityPolicy
 ): number {
   if (policy === 'offline_attendance') {
-    return completion.attendance?.percent ?? 0;
+    return completion.percent;
   }
   return completion.percent;
 }
@@ -82,7 +82,7 @@ export function studentCertificateState(entry: {
       kind: 'in_progress',
       message:
         attendance && attendance.remaining > 0
-          ? `Attend at least ${OFFLINE_MIN_ATTENDANCE_PERCENT}% of sessions — ${attendance.remaining} still to come.`
+          ? `Great progress! Keep going, ${attendance.remaining} sessions left.`
           : `At least ${OFFLINE_MIN_ATTENDANCE_PERCENT}% attendance of held sessions is required.`,
     };
   }

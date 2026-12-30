@@ -111,7 +111,7 @@ describe('studentCertificateState', () => {
       })
     ).toEqual({
       kind: 'in_progress',
-      message: 'Attend at least 80% of sessions — 3 still to come.',
+      message: 'Great progress! Keep going, 3 sessions left.'
     });
   });
 

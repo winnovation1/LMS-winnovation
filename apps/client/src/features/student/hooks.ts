@@ -1,3 +1,6 @@
+import type { StudentCertificateStatusDto } from '@forge-loom/shared-types';
+import { completionPercent } from '../certificates/eligibility';
+import { certificateStatusKey } from '../course-player/hooks';
 import { useRef } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useInfiniteQuery, useMutation, useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
@@ -142,12 +145,30 @@ export function useStudentCourses() {
       enabled: Boolean(studentId),
     })),
   });
+  const statusQuery = useQuery({
+    queryKey: certificateStatusKey,
+    queryFn: () =>
+      apiRequest<{ courses: StudentCertificateStatusDto[] }>('/api/certificates/status').then(
+        (r) => r.courses ?? [],
+      ),
+    enabled: Boolean(studentId),
+  });
+  const statusList = statusQuery.data ?? [];
+  const progressPercentFor = (courseId: string, i: number): number => {
+    const status = statusList.find((s) => s.courseId === courseId);
+    if (status) return completionPercent(status.completion, status.eligibility.policy);
+    return progressQueries[i]?.data?.overallPercent ?? 0;
+  };
   return {
     ...query,
-    data: courses.map((course, i) => ({
-      ...course,
-      progressPercent: progressQueries[i]?.data?.overallPercent ?? 0,
-    })),
+    data: courses.map((course, i) => {
+      const percent = progressPercentFor(course.id, i);
+      return {
+        ...course,
+        progressPercent: percent,
+        status: percent >= 100 ? 'completed' : course.status,
+      };
+    }),
   };
 }
 

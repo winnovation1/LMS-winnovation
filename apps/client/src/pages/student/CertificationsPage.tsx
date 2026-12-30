@@ -135,7 +135,14 @@ function CourseProgressSection() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {pending.map((course) => (
+         {[...pending]
+  .sort((a, b) => {
+    const diff =
+      completionPercent(b.completion, b.eligibility.policy) -
+      completionPercent(a.completion, a.eligibility.policy);
+    return diff !== 0 ? diff : a.courseTitle.localeCompare(b.courseTitle);
+  })
+  .map((course) => (
             <CourseStatusCard key={course.enrollmentId} course={course} />
           ))}
         </div>
